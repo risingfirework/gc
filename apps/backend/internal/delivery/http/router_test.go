@@ -56,10 +56,12 @@ func (s cbtStub) GetScreenLock(context.Context, string, string) (*domain.ReportV
 func (s cbtStub) GetTimerStatus(context.Context, string, string) (*domain.ExamTimerStatus, error) {
 	return &domain.ExamTimerStatus{}, nil
 }
-func (s cbtStub) PauseUserExam(context.Context, string) error { return nil }
-func (s cbtStub) ResumeUserExam(context.Context, string) error { return nil }
+func (s cbtStub) PauseUserExam(context.Context, string) error       { return nil }
+func (s cbtStub) ResumeUserExam(context.Context, string) error      { return nil }
 func (s cbtStub) ResetUserExamDevice(context.Context, string) error { return nil }
-func (s cbtStub) GetUserExamAnswers(context.Context, string, string) (map[string]string, error) { return nil, nil }
+func (s cbtStub) GetUserExamAnswers(context.Context, string, string) (map[string]string, error) {
+	return nil, nil
+}
 
 func (s authStub) Register(ctx context.Context, input domain.RegisterRequest) (*domain.RegisterResponse, error) {
 	return s.register(ctx, input)

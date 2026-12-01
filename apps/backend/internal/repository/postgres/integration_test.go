@@ -315,6 +315,10 @@ func TestIntegrationExamLifecycleAndShuffle(t *testing.T) {
 	if gotAttempt.ID != attempt.ID || exam.ID != examID {
 		t.Fatalf("get user exam mismatch: %+v %+v", gotAttempt, exam)
 	}
+	// device_id belum di-set pada attempt baru; scan harus menerima NULL.
+	if gotAttempt.DeviceID != "" {
+		t.Fatalf("device_id = %q, want empty for unset device", gotAttempt.DeviceID)
+	}
 	if exam.PackageExamType != "cbt" {
 		t.Fatalf("GetUserExam must load package exam_type, got %q", exam.PackageExamType)
 	}

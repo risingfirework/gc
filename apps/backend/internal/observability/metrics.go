@@ -65,8 +65,8 @@ func (m *Metrics) Gather() (map[string]any, error) {
 	result := map[string]any{}
 	for _, f := range families {
 		name := f.GetName()
-		switch {
-		case name == "tka_http_requests_total":
+		switch name {
+		case "tka_http_requests_total":
 			total := 0.0
 			errors5xx := 0.0
 			for _, metric := range f.GetMetric() {
@@ -82,7 +82,7 @@ func (m *Metrics) Gather() (map[string]any, error) {
 			}
 			result["requests_total"] = total
 			result["errors_5xx_total"] = errors5xx
-		case name == "tka_http_in_flight_requests":
+		case "tka_http_in_flight_requests":
 			if len(f.GetMetric()) > 0 {
 				result["in_flight"] = f.GetMetric()[0].GetGauge().GetValue()
 			}

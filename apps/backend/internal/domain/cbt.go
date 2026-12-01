@@ -25,10 +25,10 @@ var (
 	ErrScoreNotReleased         = errors.New("nilai ujian belum dirilis oleh penyelenggara")
 	ErrScreenLockNotCBT         = errors.New("penguncian layar hanya berlaku untuk mode ujian CBT")
 	ErrScreenLockNotLocked      = errors.New("layar siswa tidak sedang terkunci")
-	ErrExamPaused              = errors.New("ujian sedang dijeda oleh pengawas")
-	ErrExamDeviceMismatch      = errors.New("ujian sedang dibuka di perangkat lain")
-	ErrDeviceConflict          = errors.New("akun sedang digunakan di perangkat lain")
-	ErrAccountInExam          = errors.New("akun sedang digunakan di perangkat lain dan sedang mengerjakan ujian")
+	ErrExamPaused               = errors.New("ujian sedang dijeda oleh pengawas")
+	ErrExamDeviceMismatch       = errors.New("ujian sedang dibuka di perangkat lain")
+	ErrDeviceConflict           = errors.New("akun sedang digunakan di perangkat lain")
+	ErrAccountInExam            = errors.New("akun sedang digunakan di perangkat lain dan sedang mengerjakan ujian")
 )
 
 // Mode rilis nilai ujian CBT.
@@ -68,13 +68,13 @@ type SubmitExamResponse struct {
 }
 
 type ExamTimer struct {
-	UserExamID     string
-	UserID         string
-	ExamID         string
-	StartedAt      time.Time
-	ExpiresAt      time.Time
-	PausedAt       *time.Time
-	PausedSeconds  int
+	UserExamID    string
+	UserID        string
+	ExamID        string
+	StartedAt     time.Time
+	ExpiresAt     time.Time
+	PausedAt      *time.Time
+	PausedSeconds int
 }
 
 type ExamTimerStatus struct {

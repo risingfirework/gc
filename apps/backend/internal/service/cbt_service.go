@@ -130,7 +130,7 @@ func (s *CBTService) StartExam(ctx context.Context, userID, examID, token, devic
 	if attempt.Status == "submitted" {
 		return nil, domain.ErrExamAlreadySubmitted
 	}
-	expiresAt := attempt.StartedAt.Add(time.Duration(exam.DurationMinutes)*time.Minute).Add(time.Duration(attempt.PausedSeconds) * time.Second)
+	expiresAt := attempt.StartedAt.Add(time.Duration(exam.DurationMinutes) * time.Minute).Add(time.Duration(attempt.PausedSeconds) * time.Second)
 	paused := attempt.PausedAt != nil
 	if !paused && !now.Before(expiresAt) {
 		_, _ = s.SubmitExam(ctx, userID, attempt.ID)
@@ -167,10 +167,10 @@ func (s *CBTService) StartExam(ctx context.Context, userID, examID, token, devic
 		RemainingSeconds: remaining, DurationMinutes: exam.DurationMinutes,
 		ExamType:          exam.PackageExamType,
 		ScreenLockEnabled: s.screenLockEnforced(exam.PackageExamType, exam.ScreenLockEnabled),
-		Paused:           paused,
-		PausedAt:         attempt.PausedAt,
-		Answers:          answers,
-		Questions:        publicQuestions,
+		Paused:            paused,
+		PausedAt:          attempt.PausedAt,
+		Answers:           answers,
+		Questions:         publicQuestions,
 	}, nil
 }
 
@@ -328,7 +328,7 @@ func (s *CBTService) SyncAnswer(ctx context.Context, userID string, input domain
 	if attempt.PausedAt != nil {
 		return nil, domain.ErrExamPaused
 	}
-	expiresAt := attempt.StartedAt.Add(time.Duration(exam.DurationMinutes)*time.Minute).Add(time.Duration(attempt.PausedSeconds) * time.Second)
+	expiresAt := attempt.StartedAt.Add(time.Duration(exam.DurationMinutes) * time.Minute).Add(time.Duration(attempt.PausedSeconds) * time.Second)
 	if !now.Before(expiresAt) {
 		_, _ = s.SubmitExam(ctx, userID, input.ExamID)
 		return nil, domain.ErrExamExpired
@@ -457,7 +457,7 @@ func (s *CBTService) GetTimerStatus(ctx context.Context, userID, userExamID stri
 		return nil, domain.ErrExamAlreadySubmitted
 	}
 	now := s.now().UTC()
-	expiresAt := attempt.StartedAt.Add(time.Duration(exam.DurationMinutes)*time.Minute).Add(time.Duration(attempt.PausedSeconds) * time.Second)
+	expiresAt := attempt.StartedAt.Add(time.Duration(exam.DurationMinutes) * time.Minute).Add(time.Duration(attempt.PausedSeconds) * time.Second)
 	paused := attempt.PausedAt != nil
 	remaining := remainingSeconds(expiresAt, now)
 	if paused && attempt.PausedAt != nil {
@@ -484,7 +484,7 @@ func (s *CBTService) PauseUserExam(ctx context.Context, userExamID string) error
 		return err
 	}
 	// update cache
-	expiresAt := attempt.StartedAt.Add(time.Duration(exam.DurationMinutes)*time.Minute).Add(time.Duration(attempt.PausedSeconds) * time.Second)
+	expiresAt := attempt.StartedAt.Add(time.Duration(exam.DurationMinutes) * time.Minute).Add(time.Duration(attempt.PausedSeconds) * time.Second)
 	pausedAt := now
 	_ = s.cache.SetTimer(ctx, domain.ExamTimer{UserExamID: attempt.ID, UserID: attempt.UserID, ExamID: exam.ID, StartedAt: attempt.StartedAt, ExpiresAt: expiresAt, PausedAt: &pausedAt, PausedSeconds: attempt.PausedSeconds})
 	return nil
@@ -506,7 +506,7 @@ func (s *CBTService) ResumeUserExam(ctx context.Context, userExamID string) erro
 	if err != nil {
 		return err
 	}
-	expiresAt := attempt.StartedAt.Add(time.Duration(exam.DurationMinutes)*time.Minute).Add(time.Duration(newPaused) * time.Second)
+	expiresAt := attempt.StartedAt.Add(time.Duration(exam.DurationMinutes) * time.Minute).Add(time.Duration(newPaused) * time.Second)
 	_ = s.cache.SetTimer(ctx, domain.ExamTimer{UserExamID: attempt.ID, UserID: attempt.UserID, ExamID: exam.ID, StartedAt: attempt.StartedAt, ExpiresAt: expiresAt, PausedSeconds: newPaused})
 	return nil
 }

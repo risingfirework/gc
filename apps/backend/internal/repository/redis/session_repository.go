@@ -15,8 +15,8 @@ const defaultSessionPrefix = "tka:auth:session:"
 const defaultDevicePrefix = "tka:auth:device:"
 
 type SessionRepository struct {
-	client goredis.UniversalClient
-	prefix string
+	client       goredis.UniversalClient
+	prefix       string
 	devicePrefix string
 }
 

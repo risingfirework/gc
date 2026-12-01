@@ -79,9 +79,11 @@ func (f *fakeExamRepository) ListExpiredUserExams(context.Context, int) ([]domai
 	return f.expired, nil
 }
 func (f *fakeExamRepository) PauseUserExam(context.Context, string, time.Time) error { return nil }
-func (f *fakeExamRepository) ResumeUserExam(context.Context, string, time.Time) (int, error) { return f.attempt.PausedSeconds, nil }
+func (f *fakeExamRepository) ResumeUserExam(context.Context, string, time.Time) (int, error) {
+	return f.attempt.PausedSeconds, nil
+}
 func (f *fakeExamRepository) SetUserExamDevice(context.Context, string, string) error { return nil }
-func (f *fakeExamRepository) ClearUserExamDevice(context.Context, string) error { return nil }
+func (f *fakeExamRepository) ClearUserExamDevice(context.Context, string) error       { return nil }
 func (f *fakeExamRepository) GetUserExamByID(context.Context, string) (*domain.UserExam, *domain.Exam, error) {
 	attempt, exam := f.attempt, f.exam
 	return &attempt, &exam, nil

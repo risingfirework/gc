@@ -14,17 +14,17 @@ import (
 	"tka/apps/backend/internal/domain"
 	"tka/apps/backend/internal/observability"
 
-	goredis "github.com/redis/go-redis/v9"
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	goredis "github.com/redis/go-redis/v9"
 )
 
 type AdminHandler struct {
-	service  domain.AdminService
-	logger   *slog.Logger
-	metrics  *observability.Metrics
-	db       *pgxpool.Pool
-	redis    goredis.UniversalClient
+	service domain.AdminService
+	logger  *slog.Logger
+	metrics *observability.Metrics
+	db      *pgxpool.Pool
+	redis   goredis.UniversalClient
 }
 
 func NewAdminHandler(service domain.AdminService, logger *slog.Logger, metrics ...*observability.Metrics) *AdminHandler {
@@ -451,21 +451,27 @@ func (h *AdminHandler) ResetParticipantScreenLock(w http.ResponseWriter, r *http
 
 func (h *AdminHandler) PauseParticipantExam(w http.ResponseWriter, r *http.Request) {
 	if err := h.service.PauseParticipantExam(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "userExamId")); err != nil {
-		if writeAdminError(h.logger, w, r, err) { return }
+		if writeAdminError(h.logger, w, r, err) {
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"paused": true})
 }
 
 func (h *AdminHandler) ResumeParticipantExam(w http.ResponseWriter, r *http.Request) {
 	if err := h.service.ResumeParticipantExam(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "userExamId")); err != nil {
-		if writeAdminError(h.logger, w, r, err) { return }
+		if writeAdminError(h.logger, w, r, err) {
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"resumed": true})
 }
 
 func (h *AdminHandler) ResetParticipantDevice(w http.ResponseWriter, r *http.Request) {
 	if err := h.service.ResetParticipantDevice(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "userExamId")); err != nil {
-		if writeAdminError(h.logger, w, r, err) { return }
+		if writeAdminError(h.logger, w, r, err) {
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"reset": true})
 }
@@ -518,7 +524,9 @@ func (h *AdminHandler) Monitoring(w http.ResponseWriter, r *http.Request) {
 func (h *AdminHandler) ParticipantExamResult(w http.ResponseWriter, r *http.Request) {
 	result, err := h.service.GetParticipantExamResult(r.Context(), chi.URLParam(r, "id"), chi.URLParam(r, "userExamId"))
 	if err != nil {
-		if writeAdminError(h.logger, w, r, err) { return }
+		if writeAdminError(h.logger, w, r, err) {
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, result)
 }

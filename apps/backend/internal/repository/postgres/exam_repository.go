@@ -220,9 +220,10 @@ func (r *ExamRepository) StartOrGetUserExam(ctx context.Context, userID, examID 
 }
 
 func (r *ExamRepository) GetUserExam(ctx context.Context, userExamID, userID string) (*domain.UserExam, *domain.Exam, error) {
+	// device_id nullable (migrasi 000061); attempt lama belum punya perangkat.
 	const query = `
 		SELECT ue.id, ue.user_id, ue.exam_id, ue.status, ue.started_at, ue.finished_at, ue.total_score,
-		       ue.device_id, ue.paused_at, ue.paused_seconds,
+		       COALESCE(ue.device_id, '') AS device_id, ue.paused_at, ue.paused_seconds,
 		       e.id, e.package_id, e.title, e.duration_minutes, e.total_questions, e.passing_score, e.scoring_method, e.created_at,
 		       p.exam_type, e.screen_lock_enabled, e.screen_lock_seconds
 		FROM user_exams ue
@@ -643,7 +644,7 @@ func (r *ExamRepository) ClearUserExamDevice(ctx context.Context, userExamID str
 func (r *ExamRepository) GetUserExamByID(ctx context.Context, userExamID string) (*domain.UserExam, *domain.Exam, error) {
 	const query = `
 		SELECT ue.id, ue.user_id, ue.exam_id, ue.status, ue.started_at, ue.finished_at, ue.total_score,
-		       ue.device_id, ue.paused_at, ue.paused_seconds,
+		       COALESCE(ue.device_id, '') AS device_id, ue.paused_at, ue.paused_seconds,
 		       e.id, e.package_id, e.title, e.duration_minutes, e.total_questions, e.passing_score, e.scoring_method, e.created_at,
 		       p.exam_type, e.screen_lock_enabled, e.screen_lock_seconds
 		FROM user_exams ue

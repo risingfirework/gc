@@ -11,8 +11,8 @@ import (
 	sentryhttp "github.com/getsentry/sentry-go/http"
 	"github.com/go-chi/chi/v5"
 	chimiddleware "github.com/go-chi/chi/v5/middleware"
-	goredis "github.com/redis/go-redis/v9"
 	"github.com/jackc/pgx/v5/pgxpool"
+	goredis "github.com/redis/go-redis/v9"
 
 	"tka/apps/backend/internal/delivery/http/handler"
 	"tka/apps/backend/internal/delivery/http/middleware"
@@ -155,7 +155,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 	}
 	if opts.Admin != nil {
 		adminHandler := handler.NewAdminHandler(opts.Admin, logger, opts.Metrics)
-	adminHandler.ConfigureInfra(opts.DB, opts.Redis)
+		adminHandler.ConfigureInfra(opts.DB, opts.Redis)
 		router.Get("/api/v1/settings", adminHandler.SiteSettings)
 		router.Route("/api/v1/admin", func(router chi.Router) {
 			router.Use(middleware.RequireAuth(auth))
