@@ -5,11 +5,28 @@ const LEGACY_TOKEN_KEY = "tka_token";
 const USER_KEY = "tka_current_user";
 export const SESSION_INVALID_EVENT = "tka:session-invalid";
 
-export function scoreCategory(score: number): { label: string; tone: string } {
-  if (score >= 95) return { label: "Istimewa", tone: "passed" };
-  if (score >= 76.67) return { label: "Baik", tone: "passed" };
-  if (score >= 50) return { label: "Memadai", tone: "warn" };
-  return { label: "Kurang", tone: "failed" };
+export type ScoreCategory = { id:string; nama:string; min_score:number; tone:string; is_passing:boolean; sort_order:number };
+export type PassingMode = "manual" | "category";
+
+// Dipakai hanya jika API belum mengirim daftar kategori (kompatibilitas mundur).
+const FALLBACK_SCORE_CATEGORIES: ScoreCategory[] = [
+  { id: "", nama: "Istimewa", min_score: 95, tone: "passed", is_passing: false, sort_order: 4 },
+  { id: "", nama: "Baik", min_score: 76.67, tone: "passed", is_passing: true, sort_order: 3 },
+  { id: "", nama: "Memadai", min_score: 50, tone: "warn", is_passing: false, sort_order: 2 },
+  { id: "", nama: "Kurang", min_score: 0, tone: "failed", is_passing: false, sort_order: 1 },
+];
+
+export function scoreCategory(score: number, categories?: ScoreCategory[]): { label: string; tone: string } {
+  const list = (categories?.length ? categories : FALLBACK_SCORE_CATEGORIES).slice().sort((a, b) => b.min_score - a.min_score);
+  const match = list.find((item) => score >= item.min_score);
+  if (match) return { label: match.nama, tone: match.tone };
+  const lowest = list[list.length - 1];
+  return { label: lowest?.nama ?? "Kurang", tone: lowest?.tone ?? "failed" };
+}
+
+export function passingScoreFromCategories(categories?: ScoreCategory[]): number {
+  const list = categories?.length ? categories : FALLBACK_SCORE_CATEGORIES;
+  return list.find((item) => item.is_passing)?.min_score ?? 0;
 }
 let accessToken: string | null = null;
 
@@ -168,7 +185,7 @@ export type SubmitExamResponse = { user_exam_id: string; exam_id: string; status
 export type Package = { id: string; title: string; kode: string; description: string; price: number; validity_days: number; status: Status; jenjang: string; exam_type: "sell" | "cbt"; publisher_email?: string; sales_count:number; view_count:number; exam_count:number; question_count:number; created_at: string };
 export type HeroSlide = { id:string; image_data_url:string; title:string };
 export type YouTubeVideo = { id:string; title:string; url:string };
-export type SiteSettings = { platform_name:string; platform_tagline:string; logo_data_url:string; favicon_data_url:string; support_email:string; whatsapp:string; instagram_url:string; youtube_url:string; youtube_videos:YouTubeVideo[]; hero_interval_ms:number; catalog_interval_ms:number; default_package_validity_days:number; default_exam_duration_minutes:number; default_exam_total_questions:number; default_passing_score:number; hero_slides:HeroSlide[]; updated_at?:string };
+export type SiteSettings = { platform_name:string; platform_tagline:string; logo_data_url:string; favicon_data_url:string; support_email:string; whatsapp:string; instagram_url:string; youtube_url:string; youtube_videos:YouTubeVideo[]; hero_interval_ms:number; catalog_interval_ms:number; default_package_validity_days:number; default_exam_duration_minutes:number; default_exam_total_questions:number; default_passing_score:number; hero_slides:HeroSlide[]; score_categories:ScoreCategory[]; updated_at?:string };
 export type OwnedPackage = Package & { expired_at: string; paid_at: string };
 export type PackageExam = {
   id: string;
@@ -177,6 +194,7 @@ export type PackageExam = {
   duration_minutes: number;
   total_questions: number;
   passing_score: number;
+  passing_mode?: PassingMode;
   scoring_method: string;
   publish_pembahasan: boolean;
   score_release?: string;
@@ -208,7 +226,7 @@ export type TeacherPayoutAccount = { teacher_id:string; method:"bank_transfer"|"
 export type TeacherWithdrawalRequest = { id:string; teacher_id:string; teacher_email:string; amount:number; status:"submitted"|"approved"|"rejected"|"cancelled"|"paid"; payout_method:"bank_transfer"|"e_wallet"; provider:string; account_number:string; account_holder_name:string; phone:string; admin_note:string; transfer_reference:string; proof_url:string; submitted_at:string; reviewed_at?:string; paid_at?:string; updated_at:string };
 export type TeacherCommissionSummary = { upload_fees:number; sales_bonus:number; held:number; available:number; paid:number };
 export type FinanceDashboardData = { overview:FinanceOverview; settings:FinanceSettings; users:UserFinanceProfile[]; commissions:TeacherCommission[]; payouts:TeacherPayout[]; payout_accounts:TeacherPayoutAccount[]; payout_requests:TeacherWithdrawalRequest[]; commission_summary:TeacherCommissionSummary };
-export type AdminExam = { id: string; package_id: string; title: string; package_title: string; mapel_id: string; tahun_ajaran_id: string; duration_minutes: number; total_questions: number; passing_score: number; status: Status; publish_pembahasan: boolean; shuffle_questions: boolean; shuffle_options: boolean; created_at: string };
+export type AdminExam = { id: string; package_id: string; title: string; package_title: string; mapel_id: string; tahun_ajaran_id: string; duration_minutes: number; total_questions: number; passing_score: number; passing_mode: PassingMode; status: Status; publish_pembahasan: boolean; shuffle_questions: boolean; shuffle_options: boolean; created_at: string };
 export type AdminTransaction = { id: string; invoice_number: string; user_email: string; package_title: string; amount: number; status: string; created_at: string };
 export type AdminPackage = { id: string; title: string; kode: string; description: string; price: number; validity_days: number; status: Status; jenjang: string; exam_type: "sell" | "cbt"; cbt_token?: string; start_date?: string; end_date?: string; kategori_id?: string; kategori_name?: string; kelas_id?: string; kelas_name?: string; publisher_email?: string; sales_count:number; view_count:number; created_at: string };
 export type AdminQuestion = { id: string; exam_id: string; exam_title: string; subject_name: string; chapter_name: string; content_text: string; options: QuestionOption[]; correct_answer: string; score_weight: number; explanation_text: string; status: Status } & TKAQuestionFields;
@@ -223,14 +241,14 @@ export type AdminUsersPage = AdminPage<User> & { summary: UserRoleSummary };
 export type AdminPackagesPage = AdminPage<AdminPackage> & { counts: { active: number; inactive: number; active_teacher: number; inactive_teacher: number } };
 export type CBTLookupExam = { exam_id: string; title: string; duration_minutes: number; total_questions: number; passing_score: number; submitted: boolean; publish_pembahasan: boolean; score_release?: string; score_released?: boolean; review_available?: boolean; user_exam_id?: string };
 export type CBTLookupPackage = { id: string; title: string; kode: string; jenjang: string; price: number; exams: CBTLookupExam[] };
-export type CBTPublishSetting = { exam_id: string; package_id: string; package_title: string; package_kode: string; jenjang: string; exam_title: string; duration_minutes: number; total_questions: number; passing_score: number; shuffle_questions: boolean; shuffle_options: boolean; publish_pembahasan: boolean; score_release: string; screen_lock_enabled: boolean; screen_lock_seconds: number; participated: number; publisher_email: string };
+export type CBTPublishSetting = { exam_id: string; package_id: string; package_title: string; package_kode: string; jenjang: string; exam_title: string; duration_minutes: number; total_questions: number; passing_score: number; passing_mode: PassingMode; shuffle_questions: boolean; shuffle_options: boolean; publish_pembahasan: boolean; score_release: string; screen_lock_enabled: boolean; screen_lock_seconds: number; participated: number; publisher_email: string };
 export type CBTParticipant = { user_exam_id: string; user_id: string; name: string; email: string; school_level: string; status: "ongoing" | "submitted"; started_at?: string; finished_at?: string; total_questions: number; current_question?: number; total_score: number; passing_score: number; passed: boolean; screen_locked?: boolean; lock_until?: string; lock_count?: number; last_lock_at?: string; paused_at?: string; paused_seconds?: number; paused?: boolean };
 export type AdminDashboardData = { overview: AdminOverview; levels: string[]; jenjangs: MasterItem[]; mapels: MasterItem[]; academic_years: MasterItem[]; kategoris: MasterItem[]; kelas: MasterItem[]; users: User[]; packages: AdminPackage[]; exams: AdminExam[]; transactions: AdminTransaction[]; questions: AdminQuestion[] };
 export type TeacherOverview = { total_packages: number; total_exams: number; total_questions: number; total_sales: number; total_revenue: number };
 export type TeacherDashboardData = { overview: TeacherOverview; levels: string[]; mapels: MasterItem[]; academic_years: MasterItem[]; kategoris: MasterItem[]; kelas: MasterItem[]; packages: AdminPackage[]; exams: AdminExam[]; questions: AdminQuestion[]; transactions: AdminTransaction[]; finance_settings:FinanceSettings; commission_summary:TeacherCommissionSummary; commissions:TeacherCommission[]; payouts:TeacherPayout[]; payout_account:TeacherPayoutAccount; payout_requests:TeacherWithdrawalRequest[] };
 export type AffiliateReferral = { user_id:string; email:string; name:string; referred_at:string; first_purchase_at?:string; commission_id?:string; commission_amount?:number };
 export type AffiliateDashboardData = { referral_code:string; referral_link:string; payout_account:TeacherPayoutAccount; referrals:AffiliateReferral[]; commissions:TeacherCommission[]; commission_summary:TeacherCommissionSummary; payouts:TeacherPayout[]; payout_requests:TeacherWithdrawalRequest[]; finance_settings:FinanceSettings };
-export type ExamEntry = { title: string; mapel_id: string; tahun_ajaran_id: string; duration_minutes: number; total_questions: number; passing_score: number; status: Status; shuffle_questions: boolean; shuffle_options: boolean };
+export type ExamEntry = { title: string; mapel_id: string; tahun_ajaran_id: string; duration_minutes: number; total_questions: number; passing_score: number; passing_mode: PassingMode; status: Status; shuffle_questions: boolean; shuffle_options: boolean };
 export type QuestionEntry = { subject_name: string; chapter_name: string; content_text: string; options: QuestionOption[]; correct_answer: string; score_weight: number; explanation_text: string; status: Status } & TKAQuestionFields;
 export type PackageEntry = { title: string; kode: string; description: string; price: number; validity_days: number; status: Status; jenjang: string; exam_type: "sell" | "cbt"; cbt_token?: string; start_date?: string; end_date?: string; kategori_id: string; kelas_id: string };
 export type PackageBundleCreate = { package: PackageEntry; exam?: ExamEntry; questions?: QuestionEntry[] };
@@ -428,8 +446,8 @@ export const api = {
   async createAdminPackageBundle(input:PackageBundleCreate) { return (await http.post<{package:AdminPackage}>("/admin/packages/bundle",input)).data.package; },
   async updateAdminPackage(id:string,input:PackageEntry) { return (await http.put<{package:AdminPackage}>(`/admin/packages/${id}`,input)).data.package; },
   async deleteAdminPackage(id:string) { await http.delete(`/admin/packages/${id}`); },
-  async createAdminExam(input:{package_id:string;title:string;duration_minutes:number;total_questions:number;passing_score:number;status:Status;shuffle_questions?:boolean;shuffle_options?:boolean}) { return (await http.post<{exam:AdminExam}>("/admin/exams",input)).data.exam; },
-  async updateAdminExam(id:string,input:{package_id:string;title:string;mapel_id:string;tahun_ajaran_id:string;duration_minutes:number;total_questions:number;passing_score:number;status:Status;shuffle_questions:boolean;shuffle_options:boolean}) { return (await http.put<{exam:AdminExam}>(`/admin/exams/${id}`,input)).data.exam; },
+  async createAdminExam(input:{package_id:string;title:string;duration_minutes:number;total_questions:number;passing_score:number;passing_mode:PassingMode;status:Status;shuffle_questions?:boolean;shuffle_options?:boolean}) { return (await http.post<{exam:AdminExam}>("/admin/exams",input)).data.exam; },
+  async updateAdminExam(id:string,input:{package_id:string;title:string;mapel_id:string;tahun_ajaran_id:string;duration_minutes:number;total_questions:number;passing_score:number;passing_mode:PassingMode;status:Status;shuffle_questions:boolean;shuffle_options:boolean}) { return (await http.put<{exam:AdminExam}>(`/admin/exams/${id}`,input)).data.exam; },
   async deleteAdminExam(id:string) { await http.delete(`/admin/exams/${id}`); },
   async createAdminQuestion(input:QuestionEntry & {exam_id:string}) { return (await http.post<{question:AdminQuestion}>("/admin/questions",input)).data.question; },
   async updateAdminQuestion(id:string,input:QuestionEntry & {exam_id:string}) { return (await http.put<{question:AdminQuestion}>(`/admin/questions/${id}`,input)).data.question; },
@@ -460,8 +478,8 @@ export const api = {
   async createTeacherPackageBundle(input:PackageBundleCreate) { return (await http.post<{package:AdminPackage}>("/teacher/packages/bundle",input)).data.package; },
   async updateTeacherPackage(id:string,input:PackageEntry) { return (await http.put<{package:AdminPackage}>(`/teacher/packages/${id}`,input)).data.package; },
   async deleteTeacherPackage(id:string) { await http.delete(`/teacher/packages/${id}`); },
-  async createTeacherExam(input:{package_id:string;title:string;duration_minutes:number;total_questions:number;passing_score:number;status:Status;shuffle_questions?:boolean;shuffle_options?:boolean}) { return (await http.post<{exam:AdminExam}>("/teacher/exams",input)).data.exam; },
-  async updateTeacherExam(id:string,input:{package_id:string;title:string;mapel_id:string;tahun_ajaran_id:string;duration_minutes:number;total_questions:number;passing_score:number;status:Status;shuffle_questions:boolean;shuffle_options:boolean}) { return (await http.put<{exam:AdminExam}>(`/teacher/exams/${id}`,input)).data.exam; },
+  async createTeacherExam(input:{package_id:string;title:string;duration_minutes:number;total_questions:number;passing_score:number;passing_mode:PassingMode;status:Status;shuffle_questions?:boolean;shuffle_options?:boolean}) { return (await http.post<{exam:AdminExam}>("/teacher/exams",input)).data.exam; },
+  async updateTeacherExam(id:string,input:{package_id:string;title:string;mapel_id:string;tahun_ajaran_id:string;duration_minutes:number;total_questions:number;passing_score:number;passing_mode:PassingMode;status:Status;shuffle_questions:boolean;shuffle_options:boolean}) { return (await http.put<{exam:AdminExam}>(`/teacher/exams/${id}`,input)).data.exam; },
   async deleteTeacherExam(id:string) { await http.delete(`/teacher/exams/${id}`); },
   async createTeacherQuestion(input:QuestionEntry & {exam_id:string}) { return (await http.post<{question:AdminQuestion}>("/teacher/questions",input)).data.question; },
   async updateTeacherQuestion(id:string,input:QuestionEntry & {exam_id:string}) { return (await http.put<{question:AdminQuestion}>(`/teacher/questions/${id}`,input)).data.question; },

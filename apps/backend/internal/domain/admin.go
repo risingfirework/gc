@@ -55,6 +55,29 @@ type MasterItem struct {
 	Nama string `json:"nama"`
 }
 
+// Mode penentuan nilai lulus ujian. "manual" memakai passing_score yang
+// diisi pengguna; "category" menurunkan passing_score dari kategori nilai
+// yang ditandai is_passing.
+const (
+	PassingModeManual   = "manual"
+	PassingModeCategory = "category"
+)
+
+// ScoreCategory adalah ambang kategori nilai yang dipakai untuk memberi label
+// hasil ujian sekaligus menentukan nilai lulus saat mode kategori.
+type ScoreCategory struct {
+	ID        string  `json:"id"`
+	Nama      string  `json:"nama"`
+	MinScore  float64 `json:"min_score"`
+	Tone      string  `json:"tone"`
+	IsPassing bool    `json:"is_passing"`
+	SortOrder int     `json:"sort_order"`
+}
+
+func ValidPassingMode(value string) bool {
+	return value == PassingModeManual || value == PassingModeCategory
+}
+
 type AdminPackage struct {
 	ID             string    `json:"id"`
 	Title          string    `json:"title"`
@@ -101,23 +124,24 @@ type YouTubeVideo struct {
 }
 
 type SiteSettings struct {
-	PlatformName               string         `json:"platform_name"`
-	PlatformTagline            string         `json:"platform_tagline"`
-	LogoDataURL                string         `json:"logo_data_url"`
-	FaviconDataURL             string         `json:"favicon_data_url"`
-	SupportEmail               string         `json:"support_email"`
-	WhatsApp                   string         `json:"whatsapp"`
-	InstagramURL               string         `json:"instagram_url"`
-	YouTubeURL                 string         `json:"youtube_url"`
-	YouTubeVideos              []YouTubeVideo `json:"youtube_videos"`
-	HeroIntervalMS             int            `json:"hero_interval_ms"`
-	CatalogIntervalMS          int            `json:"catalog_interval_ms"`
-	DefaultPackageValidityDays int            `json:"default_package_validity_days"`
-	DefaultExamDurationMinutes int            `json:"default_exam_duration_minutes"`
-	DefaultExamTotalQuestions  int            `json:"default_exam_total_questions"`
-	DefaultPassingScore        float64        `json:"default_passing_score"`
-	HeroSlides                 []HeroSlide    `json:"hero_slides"`
-	UpdatedAt                  time.Time      `json:"updated_at"`
+	PlatformName               string          `json:"platform_name"`
+	PlatformTagline            string          `json:"platform_tagline"`
+	LogoDataURL                string          `json:"logo_data_url"`
+	FaviconDataURL             string          `json:"favicon_data_url"`
+	SupportEmail               string          `json:"support_email"`
+	WhatsApp                   string          `json:"whatsapp"`
+	InstagramURL               string          `json:"instagram_url"`
+	YouTubeURL                 string          `json:"youtube_url"`
+	YouTubeVideos              []YouTubeVideo  `json:"youtube_videos"`
+	HeroIntervalMS             int             `json:"hero_interval_ms"`
+	CatalogIntervalMS          int             `json:"catalog_interval_ms"`
+	DefaultPackageValidityDays int             `json:"default_package_validity_days"`
+	DefaultExamDurationMinutes int             `json:"default_exam_duration_minutes"`
+	DefaultExamTotalQuestions  int             `json:"default_exam_total_questions"`
+	DefaultPassingScore        float64         `json:"default_passing_score"`
+	HeroSlides                 []HeroSlide     `json:"hero_slides"`
+	ScoreCategories            []ScoreCategory `json:"score_categories"`
+	UpdatedAt                  time.Time       `json:"updated_at"`
 }
 
 type AdminExam struct {
@@ -130,6 +154,7 @@ type AdminExam struct {
 	DurationMinutes   int       `json:"duration_minutes"`
 	TotalQuestions    int       `json:"total_questions"`
 	PassingScore      float64   `json:"passing_score"`
+	PassingMode       string    `json:"passing_mode"`
 	Status            string    `json:"status"`
 	PublishPembahasan bool      `json:"publish_pembahasan"`
 	ShuffleQuestions  bool      `json:"shuffle_questions"`
@@ -362,18 +387,19 @@ type AdminQuestion struct {
 }
 
 type AdminDashboard struct {
-	Overview      AdminOverview      `json:"overview"`
-	Levels        []string           `json:"levels"`
-	Jenjangs      []MasterItem       `json:"jenjangs"`
-	Mapels        []MasterItem       `json:"mapels"`
-	AcademicYears []MasterItem       `json:"academic_years"`
-	Kategoris     []MasterItem       `json:"kategoris"`
-	Kelas         []MasterItem       `json:"kelas"`
-	Users         []UserResponse     `json:"users"`
-	Packages      []AdminPackage     `json:"packages"`
-	Exams         []AdminExam        `json:"exams"`
-	Transactions  []AdminTransaction `json:"transactions"`
-	Questions     []AdminQuestion    `json:"questions"`
+	Overview        AdminOverview      `json:"overview"`
+	Levels          []string           `json:"levels"`
+	Jenjangs        []MasterItem       `json:"jenjangs"`
+	Mapels          []MasterItem       `json:"mapels"`
+	AcademicYears   []MasterItem       `json:"academic_years"`
+	Kategoris       []MasterItem       `json:"kategoris"`
+	Kelas           []MasterItem       `json:"kelas"`
+	Users           []UserResponse     `json:"users"`
+	Packages        []AdminPackage     `json:"packages"`
+	Exams           []AdminExam        `json:"exams"`
+	Transactions    []AdminTransaction `json:"transactions"`
+	Questions       []AdminQuestion    `json:"questions"`
+	ScoreCategories []ScoreCategory    `json:"score_categories"`
 }
 
 type AdminUpdateUserRequest struct {
@@ -412,6 +438,7 @@ type AdminExamRequest struct {
 	DurationMinutes  int     `json:"duration_minutes"`
 	TotalQuestions   int     `json:"total_questions"`
 	PassingScore     float64 `json:"passing_score"`
+	PassingMode      string  `json:"passing_mode"`
 	Status           string  `json:"status"`
 	ShuffleQuestions bool    `json:"shuffle_questions"`
 	ShuffleOptions   bool    `json:"shuffle_options"`
@@ -450,6 +477,7 @@ type PackageBundle struct {
 type AdminRepository interface {
 	GetSiteSettings(ctx context.Context) (*SiteSettings, error)
 	UpdateSiteSettings(ctx context.Context, input SiteSettings) (*SiteSettings, error)
+	ListScoreCategories(ctx context.Context) ([]ScoreCategory, error)
 	GetDashboard(ctx context.Context) (*AdminDashboard, error)
 	CreateUser(ctx context.Context, user User) (*UserResponse, error)
 	UpdateUser(ctx context.Context, userID, role, schoolLevel string) (*UserResponse, error)

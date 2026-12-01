@@ -297,8 +297,9 @@ func sanitizeMediaName(value string) string {
 		}
 		return r
 	}, value)
-	if len(value) > 180 {
-		value = value[:180]
+	if len([]rune(value)) > 180 {
+		runes := []rune(value)
+		value = string(runes[:180])
 	}
 	return value
 }

@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -149,8 +150,13 @@ func (s *TeacherService) CreatePackageBundle(ctx context.Context, publisherID st
 		input.Package.Status = domain.StatusActive
 	}
 	if input.Exam != nil {
-		input.Exam.Title = strings.TrimSpace(input.Exam.Title)
-		input.Exam.Status = normalizeAdminStatus(input.Exam.Status)
+		categories, err := s.repository.ListScoreCategories(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list score categories: %w", err)
+		}
+		if err := normalizeExamInput(categories, input.Exam); err != nil {
+			return nil, err
+		}
 	}
 	for index := range input.Questions {
 		input.Questions[index] = normalizeQuestion(input.Questions[index])
@@ -184,17 +190,21 @@ func (s *TeacherService) CreateExam(ctx context.Context, publisherID string, inp
 	if err := s.requireVerifiedTeacher(ctx, publisherID); err != nil {
 		return nil, err
 	}
-	input.Title = strings.TrimSpace(input.Title)
-	input.Status = normalizeAdminStatus(input.Status)
-	if validateAdminExam(input) != nil {
+	categories, err := s.repository.ListScoreCategories(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list score categories: %w", err)
+	}
+	if normalizeExamInput(categories, &input) != nil {
 		return nil, domain.ErrInvalidInput
 	}
 	return s.repository.CreateExam(ctx, publisherID, input)
 }
 func (s *TeacherService) UpdateExam(ctx context.Context, publisherID, id string, input domain.AdminExamRequest) (*domain.AdminExam, error) {
-	input.Title = strings.TrimSpace(input.Title)
-	input.Status = normalizeAdminStatus(input.Status)
-	if !validUUID(id) || validateAdminExam(input) != nil {
+	categories, err := s.repository.ListScoreCategories(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list score categories: %w", err)
+	}
+	if !validUUID(id) || normalizeExamInput(categories, &input) != nil {
 		return nil, domain.ErrInvalidInput
 	}
 	return s.repository.UpdateExam(ctx, publisherID, id, input)

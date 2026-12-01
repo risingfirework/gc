@@ -57,7 +57,7 @@ func (r *TeacherRepository) VerificationStatus(ctx context.Context, userID strin
 }
 
 func (r *TeacherRepository) GetDashboard(ctx context.Context, publisherID string) (*domain.TeacherDashboard, error) {
-	result := &domain.TeacherDashboard{Levels: []string{}, Mapels: []domain.MasterItem{}, AcademicYears: []domain.MasterItem{}, Kategoris: []domain.MasterItem{}, Kelas: []domain.MasterItem{}, Packages: []domain.AdminPackage{}, Exams: []domain.AdminExam{}, Questions: []domain.AdminQuestion{}, Transactions: []domain.AdminTransaction{}, Commissions: []domain.TeacherCommission{}, Payouts: []domain.TeacherPayout{}, PayoutRequests: []domain.TeacherWithdrawalRequest{}}
+	result := &domain.TeacherDashboard{Levels: []string{}, Mapels: []domain.MasterItem{}, AcademicYears: []domain.MasterItem{}, Kategoris: []domain.MasterItem{}, Kelas: []domain.MasterItem{}, Packages: []domain.AdminPackage{}, Exams: []domain.AdminExam{}, Questions: []domain.AdminQuestion{}, Transactions: []domain.AdminTransaction{}, Commissions: []domain.TeacherCommission{}, Payouts: []domain.TeacherPayout{}, PayoutRequests: []domain.TeacherWithdrawalRequest{}, ScoreCategories: []domain.ScoreCategory{}}
 	if err := r.db.QueryRow(ctx, `SELECT `+financeSettingsColumns+` FROM finance_settings WHERE singleton=TRUE`).Scan(&result.FinanceSettings.PlatformCommissionPercent, &result.FinanceSettings.DefaultDiscountPercent, &result.FinanceSettings.TaxPercent, &result.FinanceSettings.MinimumPayout, &result.FinanceSettings.PayoutCycle, &result.FinanceSettings.AutoPayout, &result.FinanceSettings.TeacherUploadFee, &result.FinanceSettings.TeacherSalesBonusPercent, &result.FinanceSettings.AffiliateRatePercent, &result.FinanceSettings.CommissionHoldDays, &result.FinanceSettings.UpdatedAt); err != nil {
 		return nil, fmt.Errorf("teacher finance settings: %w", err)
 	}
@@ -92,6 +92,9 @@ func (r *TeacherRepository) GetDashboard(ctx context.Context, publisherID string
 	if err := scanMasterList(ctx, r.db, domain.MasterKelas, &result.Kelas); err != nil {
 		return nil, err
 	}
+	if err := scanScoreCategories(ctx, r.db, &result.ScoreCategories); err != nil {
+		return nil, err
+	}
 	packages, err := r.db.Query(ctx, `SELECT `+adminPackageSelectColumns+` FROM packages p LEFT JOIN users pu ON pu.id=p.publisher_id WHERE p.publisher_id=$1 ORDER BY p.created_at DESC LIMIT 200`, publisherID)
 	if err != nil {
 		return nil, fmt.Errorf("teacher packages: %w", err)
@@ -107,14 +110,14 @@ func (r *TeacherRepository) GetDashboard(ctx context.Context, publisherID string
 	if err := packages.Err(); err != nil {
 		return nil, err
 	}
-	exams, err := r.db.Query(ctx, `SELECT e.id,e.package_id,e.title,p.title,COALESCE(e.mapel_id::text,''),COALESCE(e.tahun_ajaran_id::text,''),e.duration_minutes,e.total_questions,e.passing_score,e.status,e.publish_pembahasan,e.shuffle_questions,e.shuffle_options,e.created_at FROM exams e JOIN packages p ON p.id=e.package_id WHERE p.publisher_id=$1 ORDER BY e.created_at DESC LIMIT 100`, publisherID)
+	exams, err := r.db.Query(ctx, `SELECT e.id,e.package_id,e.title,p.title,COALESCE(e.mapel_id::text,''),COALESCE(e.tahun_ajaran_id::text,''),e.duration_minutes,e.total_questions,e.passing_score,e.passing_mode,e.status,e.publish_pembahasan,e.shuffle_questions,e.shuffle_options,e.created_at FROM exams e JOIN packages p ON p.id=e.package_id WHERE p.publisher_id=$1 ORDER BY e.created_at DESC LIMIT 100`, publisherID)
 	if err != nil {
 		return nil, fmt.Errorf("teacher exams: %w", err)
 	}
 	defer exams.Close()
 	for exams.Next() {
 		var item domain.AdminExam
-		if err := exams.Scan(&item.ID, &item.PackageID, &item.Title, &item.PackageTitle, &item.MapelID, &item.TahunAjaranID, &item.DurationMinutes, &item.TotalQuestions, &item.PassingScore, &item.Status, &item.PublishPembahasan, &item.ShuffleQuestions, &item.ShuffleOptions, &item.CreatedAt); err != nil {
+		if err := exams.Scan(&item.ID, &item.PackageID, &item.Title, &item.PackageTitle, &item.MapelID, &item.TahunAjaranID, &item.DurationMinutes, &item.TotalQuestions, &item.PassingScore, &item.PassingMode, &item.Status, &item.PublishPembahasan, &item.ShuffleQuestions, &item.ShuffleOptions, &item.CreatedAt); err != nil {
 			return nil, err
 		}
 		result.Exams = append(result.Exams, item)
@@ -489,16 +492,16 @@ func (r *TeacherRepository) DeletePackage(ctx context.Context, publisherID, id s
 }
 
 func (r *TeacherRepository) CreateExam(ctx context.Context, publisherID string, input domain.AdminExamRequest) (*domain.AdminExam, error) {
-	const query = `WITH changed AS (INSERT INTO exams(package_id,title,mapel_id,tahun_ajaran_id,duration_minutes,total_questions,passing_score,status,shuffle_questions,shuffle_options) SELECT $1,$2,NULLIF($3,'')::uuid,NULLIF($4,'')::uuid,$5,$6,$7,$8,$10,$11 FROM packages WHERE id=$1 AND publisher_id=$9 RETURNING *) SELECT c.id,c.package_id,c.title,p.title,COALESCE(c.mapel_id::text,''),COALESCE(c.tahun_ajaran_id::text,''),c.duration_minutes,c.total_questions,c.passing_score,c.status,c.publish_pembahasan,c.shuffle_questions,c.shuffle_options,c.created_at FROM changed c JOIN packages p ON p.id=c.package_id`
-	item, err := r.teacherExamRow(ctx, query, input.PackageID, input.Title, input.MapelID, input.TahunAjaranID, input.DurationMinutes, input.TotalQuestions, input.PassingScore, input.Status, publisherID, input.ShuffleQuestions, input.ShuffleOptions)
+	const query = `WITH changed AS (INSERT INTO exams(package_id,title,mapel_id,tahun_ajaran_id,duration_minutes,total_questions,passing_score,passing_mode,status,shuffle_questions,shuffle_options) SELECT $1,$2,NULLIF($3,'')::uuid,NULLIF($4,'')::uuid,$5,$6,$7,$12,$8,$10,$11 FROM packages WHERE id=$1 AND publisher_id=$9 RETURNING *) SELECT c.id,c.package_id,c.title,p.title,COALESCE(c.mapel_id::text,''),COALESCE(c.tahun_ajaran_id::text,''),c.duration_minutes,c.total_questions,c.passing_score,c.passing_mode,c.status,c.publish_pembahasan,c.shuffle_questions,c.shuffle_options,c.created_at FROM changed c JOIN packages p ON p.id=c.package_id`
+	item, err := r.teacherExamRow(ctx, query, input.PackageID, input.Title, input.MapelID, input.TahunAjaranID, input.DurationMinutes, input.TotalQuestions, input.PassingScore, input.Status, publisherID, input.ShuffleQuestions, input.ShuffleOptions, input.PassingMode)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrPackageNotFound
 	}
 	return item, err
 }
 func (r *TeacherRepository) UpdateExam(ctx context.Context, publisherID, id string, input domain.AdminExamRequest) (*domain.AdminExam, error) {
-	const query = `WITH changed AS (UPDATE exams SET package_id=$3,title=$4,mapel_id=NULLIF($5,'')::uuid,tahun_ajaran_id=NULLIF($6,'')::uuid,duration_minutes=$7,total_questions=$8,passing_score=$9,status=$10,shuffle_questions=$11,shuffle_options=$12 WHERE id=$1 AND package_id IN (SELECT id FROM packages WHERE publisher_id=$2) RETURNING *) SELECT c.id,c.package_id,c.title,p.title,COALESCE(c.mapel_id::text,''),COALESCE(c.tahun_ajaran_id::text,''),c.duration_minutes,c.total_questions,c.passing_score,c.status,c.publish_pembahasan,c.shuffle_questions,c.shuffle_options,c.created_at FROM changed c JOIN packages p ON p.id=c.package_id`
-	item, err := r.teacherExamRow(ctx, query, id, publisherID, input.PackageID, input.Title, input.MapelID, input.TahunAjaranID, input.DurationMinutes, input.TotalQuestions, input.PassingScore, input.Status, input.ShuffleQuestions, input.ShuffleOptions)
+	const query = `WITH changed AS (UPDATE exams SET package_id=$3,title=$4,mapel_id=NULLIF($5,'')::uuid,tahun_ajaran_id=NULLIF($6,'')::uuid,duration_minutes=$7,total_questions=$8,passing_score=$9,status=$10,shuffle_questions=$11,shuffle_options=$12,passing_mode=$13 WHERE id=$1 AND package_id IN (SELECT id FROM packages WHERE publisher_id=$2) RETURNING *) SELECT c.id,c.package_id,c.title,p.title,COALESCE(c.mapel_id::text,''),COALESCE(c.tahun_ajaran_id::text,''),c.duration_minutes,c.total_questions,c.passing_score,c.passing_mode,c.status,c.publish_pembahasan,c.shuffle_questions,c.shuffle_options,c.created_at FROM changed c JOIN packages p ON p.id=c.package_id`
+	item, err := r.teacherExamRow(ctx, query, id, publisherID, input.PackageID, input.Title, input.MapelID, input.TahunAjaranID, input.DurationMinutes, input.TotalQuestions, input.PassingScore, input.Status, input.ShuffleQuestions, input.ShuffleOptions, input.PassingMode)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrExamNotFound
 	}
@@ -506,7 +509,7 @@ func (r *TeacherRepository) UpdateExam(ctx context.Context, publisherID, id stri
 }
 func (r *TeacherRepository) teacherExamRow(ctx context.Context, query string, args ...any) (*domain.AdminExam, error) {
 	var item domain.AdminExam
-	err := r.db.QueryRow(ctx, query, args...).Scan(&item.ID, &item.PackageID, &item.Title, &item.PackageTitle, &item.MapelID, &item.TahunAjaranID, &item.DurationMinutes, &item.TotalQuestions, &item.PassingScore, &item.Status, &item.PublishPembahasan, &item.ShuffleQuestions, &item.ShuffleOptions, &item.CreatedAt)
+	err := r.db.QueryRow(ctx, query, args...).Scan(&item.ID, &item.PackageID, &item.Title, &item.PackageTitle, &item.MapelID, &item.TahunAjaranID, &item.DurationMinutes, &item.TotalQuestions, &item.PassingScore, &item.PassingMode, &item.Status, &item.PublishPembahasan, &item.ShuffleQuestions, &item.ShuffleOptions, &item.CreatedAt)
 	if err != nil {
 		return nil, adminMutationError(err)
 	}
@@ -526,7 +529,7 @@ func (r *TeacherRepository) DeleteExam(ctx context.Context, publisherID, id stri
 func (r *TeacherRepository) ListCBTPublishSettings(ctx context.Context, publisherID string) ([]domain.CBTPublishSetting, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT e.id, e.package_id, p.title, COALESCE(p.kode,''), p.jenjang,
-		       e.title, e.duration_minutes, e.total_questions, e.passing_score,
+		       e.title, e.duration_minutes, e.total_questions, e.passing_score, e.passing_mode,
 		       e.shuffle_questions, e.shuffle_options,
 		       e.publish_pembahasan,
 		       e.score_release,
@@ -546,7 +549,7 @@ func (r *TeacherRepository) ListCBTPublishSettings(ctx context.Context, publishe
 	for rows.Next() {
 		var item domain.CBTPublishSetting
 		if err := rows.Scan(&item.ExamID, &item.PackageID, &item.PackageTitle, &item.PackageKode, &item.Jenjang,
-			&item.ExamTitle, &item.DurationMinutes, &item.TotalQuestions, &item.PassingScore,
+			&item.ExamTitle, &item.DurationMinutes, &item.TotalQuestions, &item.PassingScore, &item.PassingMode,
 			&item.ShuffleQuestions, &item.ShuffleOptions,
 			&item.PublishPembahasan, &item.ScoreRelease, &item.ScreenLockEnabled, &item.ScreenLockSeconds, &item.Participated, &item.PublisherEmail); err != nil {
 			return nil, fmt.Errorf("scan cbt publish setting: %w", err)
@@ -610,7 +613,7 @@ func (r *TeacherRepository) SetExamPublishPembahasan(ctx context.Context, publis
 func (r *TeacherRepository) getCBTPublishSetting(ctx context.Context, publisherID, examID string) (*domain.CBTPublishSetting, error) {
 	const query = `
 		SELECT e.id, e.package_id, p.title, COALESCE(p.kode,''), p.jenjang,
-		       e.title, e.duration_minutes, e.total_questions, e.passing_score,
+		       e.title, e.duration_minutes, e.total_questions, e.passing_score, e.passing_mode,
 		       e.shuffle_questions, e.shuffle_options,
 		       e.publish_pembahasan,
 		       e.score_release,
@@ -623,7 +626,7 @@ func (r *TeacherRepository) getCBTPublishSetting(ctx context.Context, publisherI
 		WHERE e.id = $2 AND p.publisher_id = $1`
 	var item domain.CBTPublishSetting
 	err := r.db.QueryRow(ctx, query, publisherID, examID).Scan(&item.ExamID, &item.PackageID, &item.PackageTitle, &item.PackageKode, &item.Jenjang,
-		&item.ExamTitle, &item.DurationMinutes, &item.TotalQuestions, &item.PassingScore,
+		&item.ExamTitle, &item.DurationMinutes, &item.TotalQuestions, &item.PassingScore, &item.PassingMode,
 		&item.ShuffleQuestions, &item.ShuffleOptions,
 		&item.PublishPembahasan, &item.ScoreRelease, &item.ScreenLockEnabled, &item.ScreenLockSeconds, &item.Participated, &item.PublisherEmail)
 	if errors.Is(err, pgx.ErrNoRows) {

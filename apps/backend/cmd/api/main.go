@@ -243,7 +243,7 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 		// Unggah media dapat berukuran besar; batas baca diperpanjang dan
 		// batas tulis dibuat tanpa timeout agar streaming video tidak terputus.
-		ReadTimeout:  5 * time.Minute,
+		ReadTimeout:  10 * time.Minute,
 		WriteTimeout: 0,
 		IdleTimeout:  60 * time.Second,
 		ErrorLog:     log.New(os.Stderr, "http: ", log.LstdFlags),

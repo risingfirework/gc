@@ -5,10 +5,70 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"tka/apps/backend/internal/domain"
 )
 
 const siteSettingsColumns = `platform_name,platform_tagline,logo_data_url,favicon_data_url,support_email,whatsapp,instagram_url,youtube_url,youtube_videos,hero_interval_ms,catalog_interval_ms,default_package_validity_days,default_exam_duration_minutes,default_exam_total_questions,default_passing_score,hero_slides,updated_at`
+
+func scanScoreCategories(ctx context.Context, pool *pgxpool.Pool, out *[]domain.ScoreCategory) error {
+	rows, err := pool.Query(ctx, `SELECT id::text, nama, min_score, tone, is_passing, sort_order FROM score_categories ORDER BY sort_order DESC, min_score DESC, nama`)
+	if err != nil {
+		return fmt.Errorf("score categories: %w", err)
+	}
+	defer rows.Close()
+	*out = []domain.ScoreCategory{}
+	for rows.Next() {
+		var item domain.ScoreCategory
+		if err := rows.Scan(&item.ID, &item.Nama, &item.MinScore, &item.Tone, &item.IsPassing, &item.SortOrder); err != nil {
+			return fmt.Errorf("scan score category: %w", err)
+		}
+		*out = append(*out, item)
+	}
+	return rows.Err()
+}
+
+func (r *AdminRepository) ListScoreCategories(ctx context.Context) ([]domain.ScoreCategory, error) {
+	var items []domain.ScoreCategory
+	if err := scanScoreCategories(ctx, r.db, &items); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+func (r *TeacherRepository) ListScoreCategories(ctx context.Context) ([]domain.ScoreCategory, error) {
+	var items []domain.ScoreCategory
+	if err := scanScoreCategories(ctx, r.db, &items); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+// replaceScoreCategories menyimpan ambang kategori sekaligus menyelaraskan
+// passing_score semua ujian yang memakai mode kategori.
+func replaceScoreCategories(ctx context.Context, pool *pgxpool.Pool, categories []domain.ScoreCategory) error {
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin score categories: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `DELETE FROM score_categories`); err != nil {
+		return fmt.Errorf("delete score categories: %w", err)
+	}
+	for _, category := range categories {
+		if _, err := tx.Exec(ctx, `INSERT INTO score_categories(id,nama,min_score,tone,is_passing,sort_order) VALUES(NULLIF($1,'')::uuid,$2,$3,$4,$5,$6)`, category.ID, category.Nama, category.MinScore, category.Tone, category.IsPassing, category.SortOrder); err != nil {
+			return fmt.Errorf("insert score category: %w", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE exams SET passing_score = (SELECT min_score FROM score_categories WHERE is_passing) WHERE passing_mode = 'category' AND EXISTS (SELECT 1 FROM score_categories WHERE is_passing)`); err != nil {
+		return fmt.Errorf("sync category passing score: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit score categories: %w", err)
+	}
+	return nil
+}
 
 func (r *AdminRepository) GetSiteSettings(ctx context.Context) (*domain.SiteSettings, error) {
 	var item domain.SiteSettings
@@ -21,6 +81,9 @@ func (r *AdminRepository) GetSiteSettings(ctx context.Context) (*domain.SiteSett
 	}
 	if err := json.Unmarshal(videos, &item.YouTubeVideos); err != nil {
 		return nil, fmt.Errorf("decode youtube videos: %w", err)
+	}
+	if err := scanScoreCategories(ctx, r.db, &item.ScoreCategories); err != nil {
+		return nil, err
 	}
 	return &item, nil
 }
@@ -44,6 +107,14 @@ func (r *AdminRepository) UpdateSiteSettings(ctx context.Context, input domain.S
 		return nil, err
 	}
 	if err := json.Unmarshal(rawVideos, &item.YouTubeVideos); err != nil {
+		return nil, err
+	}
+	if len(input.ScoreCategories) > 0 {
+		if err := replaceScoreCategories(ctx, r.db, input.ScoreCategories); err != nil {
+			return nil, err
+		}
+	}
+	if err := scanScoreCategories(ctx, r.db, &item.ScoreCategories); err != nil {
 		return nil, err
 	}
 	return &item, nil

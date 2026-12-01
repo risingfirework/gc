@@ -131,6 +131,7 @@ type CBTPublishSetting struct {
 	DurationMinutes   int     `json:"duration_minutes"`
 	TotalQuestions    int     `json:"total_questions"`
 	PassingScore      float64 `json:"passing_score"`
+	PassingMode       string  `json:"passing_mode"`
 	ShuffleQuestions  bool    `json:"shuffle_questions"`
 	ShuffleOptions    bool    `json:"shuffle_options"`
 	PublishPembahasan bool    `json:"publish_pembahasan"`

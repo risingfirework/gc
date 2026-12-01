@@ -29,8 +29,8 @@ func createPackageBundle(ctx context.Context, db *pgxpool.Pool, publisherID *str
 
 	if input.Exam != nil {
 		var examID string
-		err = tx.QueryRow(ctx, `INSERT INTO exams(package_id,title,mapel_id,tahun_ajaran_id,duration_minutes,total_questions,passing_score,status) VALUES($1,$2,NULLIF($3,'')::uuid,NULLIF($4,'')::uuid,$5,$6,$7,$8) RETURNING id`,
-			pkg.ID, input.Exam.Title, input.Exam.MapelID, input.Exam.TahunAjaranID, input.Exam.DurationMinutes, input.Exam.TotalQuestions, input.Exam.PassingScore, input.Exam.Status,
+		err = tx.QueryRow(ctx, `INSERT INTO exams(package_id,title,mapel_id,tahun_ajaran_id,duration_minutes,total_questions,passing_score,passing_mode,status) VALUES($1,$2,NULLIF($3,'')::uuid,NULLIF($4,'')::uuid,$5,$6,$7,$9,$8) RETURNING id`,
+			pkg.ID, input.Exam.Title, input.Exam.MapelID, input.Exam.TahunAjaranID, input.Exam.DurationMinutes, input.Exam.TotalQuestions, input.Exam.PassingScore, input.Exam.Status, input.Exam.PassingMode,
 		).Scan(&examID)
 		if err != nil {
 			return nil, adminMutationError(err)

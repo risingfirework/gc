@@ -64,10 +64,12 @@ type TeacherDashboard struct {
 	PayoutAccount     TeacherPayoutAccount       `json:"payout_account"`
 	FinanceSettings   FinanceSettings            `json:"finance_settings"`
 	PayoutRequests    []TeacherWithdrawalRequest `json:"payout_requests"`
+	ScoreCategories   []ScoreCategory            `json:"score_categories"`
 }
 
 type TeacherRepository interface {
 	GetDashboard(ctx context.Context, publisherID string) (*TeacherDashboard, error)
+	ListScoreCategories(ctx context.Context) ([]ScoreCategory, error)
 	// VerificationStatus mengembalikan status verifikasi guru untuk membatasi
 	// publikasi konten sebelum disetujui operator.
 	VerificationStatus(ctx context.Context, userID string) (string, error)

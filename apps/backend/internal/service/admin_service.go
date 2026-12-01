@@ -66,6 +66,9 @@ func (s *AdminService) UpdateSiteSettings(ctx context.Context, actorID, actorEma
 	if input.PlatformName == "" || len(input.PlatformName) > 80 || len(input.PlatformTagline) > 180 || !validLogo || len(input.LogoDataURL) > 1400000 || !validFavicon || len(input.FaviconDataURL) > 1000000 || len(input.SupportEmail) > 160 || len(input.WhatsApp) > 32 || len(input.InstagramURL) > 300 || len(input.YouTubeURL) > 300 || input.HeroIntervalMS < 2000 || input.HeroIntervalMS > 30000 || input.CatalogIntervalMS < 2000 || input.CatalogIntervalMS > 30000 || input.DefaultPackageValidityDays < 1 || input.DefaultPackageValidityDays > 3650 || input.DefaultExamDurationMinutes < 1 || input.DefaultExamDurationMinutes > 1440 || input.DefaultExamTotalQuestions < 1 || input.DefaultExamTotalQuestions > 1000 || !validPercent(input.DefaultPassingScore) || len(input.HeroSlides) < 1 || len(input.HeroSlides) > 10 {
 		return nil, domain.ErrInvalidInput
 	}
+	if len(input.ScoreCategories) > 0 && !validScoreCategories(input.ScoreCategories) {
+		return nil, domain.ErrInvalidInput
+	}
 	for index := range input.HeroSlides {
 		slide := &input.HeroSlides[index]
 		slide.ID = strings.TrimSpace(slide.ID)
@@ -695,8 +698,13 @@ func (s *AdminService) CreatePackageBundle(ctx context.Context, input domain.Pac
 	input.Package.Status = normalizeAdminStatus(input.Package.Status)
 	applyPackagePolicies(&input.Package)
 	if input.Exam != nil {
-		input.Exam.Title = strings.TrimSpace(input.Exam.Title)
-		input.Exam.Status = normalizeAdminStatus(input.Exam.Status)
+		categories, err := s.repository.ListScoreCategories(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("list score categories: %w", err)
+		}
+		if err := normalizeExamInput(categories, input.Exam); err != nil {
+			return nil, err
+		}
 	}
 	for index := range input.Questions {
 		input.Questions[index] = normalizeQuestion(input.Questions[index])
@@ -713,24 +721,89 @@ func (s *AdminService) DeletePackage(ctx context.Context, id string) error {
 	}
 	return s.repository.DeletePackage(ctx, id)
 }
+func validScoreCategories(categories []domain.ScoreCategory) bool {
+	seenNames := map[string]bool{}
+	seenIDs := map[string]bool{}
+	passing := 0
+	for _, category := range categories {
+		name := strings.TrimSpace(category.Nama)
+		if name == "" || len(name) > 40 || seenNames[name] || category.MinScore < 0 || category.MinScore > 100 || category.SortOrder < 0 || category.SortOrder > 100 {
+			return false
+		}
+		if category.Tone != "passed" && category.Tone != "warn" && category.Tone != "failed" {
+			return false
+		}
+		if category.ID != "" {
+			if !validUUID(category.ID) || seenIDs[category.ID] {
+				return false
+			}
+			seenIDs[category.ID] = true
+		}
+		seenNames[name] = true
+		if category.IsPassing {
+			passing++
+		}
+	}
+	return len(categories) > 0 && passing == 1
+}
+
+func passingScoreFromCategories(categories []domain.ScoreCategory) (float64, bool) {
+	for _, category := range categories {
+		if category.IsPassing {
+			return category.MinScore, true
+		}
+	}
+	return 0, false
+}
+
 func validateAdminExam(input domain.AdminExamRequest) error {
-	if !validUUID(input.PackageID) || strings.TrimSpace(input.Title) == "" || len(input.Title) > 200 || input.DurationMinutes < 1 || input.TotalQuestions < 1 || input.PassingScore < 0 || input.PassingScore > 100 || !validAdminStatus(input.Status) {
+	mode := input.PassingMode
+	if mode == "" {
+		mode = domain.PassingModeManual
+	}
+	if !validUUID(input.PackageID) || strings.TrimSpace(input.Title) == "" || len(input.Title) > 200 || input.DurationMinutes < 1 || input.TotalQuestions < 1 || input.PassingScore < 0 || input.PassingScore > 100 || !validAdminStatus(input.Status) || !domain.ValidPassingMode(mode) {
 		return domain.ErrInvalidInput
 	}
 	return nil
 }
-func (s *AdminService) CreateExam(ctx context.Context, input domain.AdminExamRequest) (*domain.AdminExam, error) {
+
+// normalizeExamInput menurunkan passing_score dari ambang kategori sehingga
+// keputusan lulus/gagal tetap memakai satu sumber kebenaran di server.
+func normalizeExamInput(categories []domain.ScoreCategory, input *domain.AdminExamRequest) error {
 	input.Title = strings.TrimSpace(input.Title)
 	input.Status = normalizeAdminStatus(input.Status)
-	if err := validateAdminExam(input); err != nil {
+	if input.PassingMode == "" {
+		input.PassingMode = domain.PassingModeManual
+	}
+	if !domain.ValidPassingMode(input.PassingMode) {
+		return domain.ErrInvalidInput
+	}
+	if input.PassingMode == domain.PassingModeCategory {
+		score, ok := passingScoreFromCategories(categories)
+		if !ok {
+			return domain.ErrInvalidInput
+		}
+		input.PassingScore = score
+	}
+	return validateAdminExam(*input)
+}
+
+func (s *AdminService) CreateExam(ctx context.Context, input domain.AdminExamRequest) (*domain.AdminExam, error) {
+	categories, err := s.repository.ListScoreCategories(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list score categories: %w", err)
+	}
+	if err := normalizeExamInput(categories, &input); err != nil {
 		return nil, err
 	}
 	return s.repository.CreateExam(ctx, input)
 }
 func (s *AdminService) UpdateExam(ctx context.Context, id string, input domain.AdminExamRequest) (*domain.AdminExam, error) {
-	input.Title = strings.TrimSpace(input.Title)
-	input.Status = normalizeAdminStatus(input.Status)
-	if !validUUID(id) || validateAdminExam(input) != nil {
+	categories, err := s.repository.ListScoreCategories(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("list score categories: %w", err)
+	}
+	if !validUUID(id) || normalizeExamInput(categories, &input) != nil {
 		return nil, domain.ErrInvalidInput
 	}
 	return s.repository.UpdateExam(ctx, id, input)
