@@ -27,6 +27,8 @@ type IconName =
   | "shield"
   | "whatsapp"
   | "mail"
+  | "phone"
+  | "map"
   | "instagram"
   | "youtube";
 
@@ -49,6 +51,8 @@ const iconPaths: Record<IconName, ReactNode> = {
   shield: <><path d="M12 3 4.5 6v5c0 5 3.2 8 7.5 10 4.3-2 7.5-5 7.5-10V6L12 3Z" /><path d="m9 12 2 2 4-4" /></>,
   whatsapp: <><path d="M21 11.5a8.5 8.5 0 0 1-12.6 7.5L3 21l2-5.4A8.5 8.5 0 1 1 21 11.5Z" /><path d="M8.8 9.2c.2 2.8 2.2 4.8 5 5" /></>,
   mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m3 7 9 6 9-6" /></>,
+  phone: <><path d="M6.5 3h3l1.5 4-2 1.5a12 12 0 0 0 5.5 5.5L16 12l4 1.5v3a2 2 0 0 1-2.2 2A16 16 0 0 1 4.5 5.2 2 2 0 0 1 6.5 3Z" /></>,
+  map: <><path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" /></>,
   instagram: <><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="0.8" fill="currentColor" stroke="none" /></>,
   youtube: <><rect x="2.5" y="6" width="19" height="12" rx="4" /><path d="m10 9.5 5 2.5-5 2.5v-5Z" /></>,
 };
@@ -476,8 +480,10 @@ export default function MetroDashboard() {
         <div className={styles.footerLinks}>
           <Link href="/terms">Syarat Penggunaan</Link>
           <Link href="/privacy">Kebijakan Privasi</Link>
-          {settings?.support_email && <a href={`mailto:${settings.support_email}`}>Email</a>}
+          {settings?.support_email && <a href={`mailto:${settings.support_email}`}>{settings.support_email}</a>}
+          {settings?.support_phone && <a href={`tel:${settings.support_phone.replace(/[^\d+]/g, "")}`}>{settings.support_phone}</a>}
         </div>
+        {settings?.business_address && <span className={styles.footerBusiness}>{settings.business_address}</span>}
       </footer>
 
       <Modal
@@ -666,11 +672,23 @@ export default function MetroDashboard() {
               <div><strong>WhatsApp</strong><span>{settings.whatsapp}</span></div>
             </a>
           )}
+          {settings?.support_phone && (
+            <a className={styles.contactCard} href={`tel:${settings.support_phone.replace(/[^\d+]/g, "")}`}>
+              <Icon name="phone" />
+              <div><strong>Telepon</strong><span>{settings.support_phone}</span></div>
+            </a>
+          )}
           {settings?.support_email && (
             <a className={styles.contactCard} href={`mailto:${settings.support_email}`}>
               <Icon name="mail" />
               <div><strong>Email</strong><span>{settings.support_email}</span></div>
             </a>
+          )}
+          {settings?.business_address && (
+            <div className={styles.contactCard}>
+              <Icon name="map" />
+              <div><strong>Alamat usaha</strong><span>{settings.business_address}</span></div>
+            </div>
           )}
           {settings?.instagram_url && (
             <a className={styles.contactCard} href={settings.instagram_url} target="_blank" rel="noopener noreferrer">

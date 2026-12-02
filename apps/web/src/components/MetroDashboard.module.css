@@ -721,6 +721,11 @@
   color: #6fe0ff;
 }
 
+.footerBusiness {
+  flex-basis: 100%;
+  color: #7f93a9;
+}
+
 /* ===== Modal ===== */
 .overlay {
   position: fixed;

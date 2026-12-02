@@ -10,7 +10,7 @@ import (
 	"tka/apps/backend/internal/domain"
 )
 
-const siteSettingsColumns = `platform_name,platform_tagline,logo_data_url,favicon_data_url,support_email,whatsapp,instagram_url,youtube_url,youtube_videos,hero_interval_ms,catalog_interval_ms,default_package_validity_days,default_exam_duration_minutes,default_exam_total_questions,default_passing_score,hero_slides,updated_at`
+const siteSettingsColumns = `platform_name,platform_tagline,logo_data_url,favicon_data_url,support_email,whatsapp,support_phone,business_address,instagram_url,youtube_url,youtube_videos,hero_interval_ms,catalog_interval_ms,default_package_validity_days,default_exam_duration_minutes,default_exam_total_questions,default_passing_score,hero_slides,updated_at`
 
 func scanScoreCategories(ctx context.Context, pool *pgxpool.Pool, out *[]domain.ScoreCategory) error {
 	rows, err := pool.Query(ctx, `SELECT id::text, nama, min_score, tone, is_passing, sort_order FROM score_categories ORDER BY sort_order DESC, min_score DESC, nama`)
@@ -73,7 +73,7 @@ func replaceScoreCategories(ctx context.Context, pool *pgxpool.Pool, categories 
 func (r *AdminRepository) GetSiteSettings(ctx context.Context) (*domain.SiteSettings, error) {
 	var item domain.SiteSettings
 	var slides, videos []byte
-	if err := r.db.QueryRow(ctx, `SELECT `+siteSettingsColumns+` FROM site_settings WHERE singleton=TRUE`).Scan(&item.PlatformName, &item.PlatformTagline, &item.LogoDataURL, &item.FaviconDataURL, &item.SupportEmail, &item.WhatsApp, &item.InstagramURL, &item.YouTubeURL, &videos, &item.HeroIntervalMS, &item.CatalogIntervalMS, &item.DefaultPackageValidityDays, &item.DefaultExamDurationMinutes, &item.DefaultExamTotalQuestions, &item.DefaultPassingScore, &slides, &item.UpdatedAt); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT `+siteSettingsColumns+` FROM site_settings WHERE singleton=TRUE`).Scan(&item.PlatformName, &item.PlatformTagline, &item.LogoDataURL, &item.FaviconDataURL, &item.SupportEmail, &item.WhatsApp, &item.SupportPhone, &item.BusinessAddress, &item.InstagramURL, &item.YouTubeURL, &videos, &item.HeroIntervalMS, &item.CatalogIntervalMS, &item.DefaultPackageValidityDays, &item.DefaultExamDurationMinutes, &item.DefaultExamTotalQuestions, &item.DefaultPassingScore, &slides, &item.UpdatedAt); err != nil {
 		return nil, fmt.Errorf("site settings: %w", err)
 	}
 	if err := json.Unmarshal(slides, &item.HeroSlides); err != nil {
@@ -97,10 +97,10 @@ func (r *AdminRepository) UpdateSiteSettings(ctx context.Context, input domain.S
 	if err != nil {
 		return nil, fmt.Errorf("encode youtube videos: %w", err)
 	}
-	const query = `UPDATE site_settings SET platform_name=$1,platform_tagline=$2,logo_data_url=$3,favicon_data_url=$4,support_email=$5,whatsapp=$6,instagram_url=$7,youtube_url=$8,youtube_videos=$9,hero_interval_ms=$10,catalog_interval_ms=$11,default_package_validity_days=$12,default_exam_duration_minutes=$13,default_exam_total_questions=$14,default_passing_score=$15,hero_slides=$16,updated_at=NOW() WHERE singleton=TRUE RETURNING ` + siteSettingsColumns
+	const query = `UPDATE site_settings SET platform_name=$1,platform_tagline=$2,logo_data_url=$3,favicon_data_url=$4,support_email=$5,whatsapp=$6,support_phone=$7,business_address=$8,instagram_url=$9,youtube_url=$10,youtube_videos=$11,hero_interval_ms=$12,catalog_interval_ms=$13,default_package_validity_days=$14,default_exam_duration_minutes=$15,default_exam_total_questions=$16,default_passing_score=$17,hero_slides=$18,updated_at=NOW() WHERE singleton=TRUE RETURNING ` + siteSettingsColumns
 	var item domain.SiteSettings
 	var rawSlides, rawVideos []byte
-	if err := r.db.QueryRow(ctx, query, input.PlatformName, input.PlatformTagline, input.LogoDataURL, input.FaviconDataURL, input.SupportEmail, input.WhatsApp, input.InstagramURL, input.YouTubeURL, videos, input.HeroIntervalMS, input.CatalogIntervalMS, input.DefaultPackageValidityDays, input.DefaultExamDurationMinutes, input.DefaultExamTotalQuestions, input.DefaultPassingScore, slides).Scan(&item.PlatformName, &item.PlatformTagline, &item.LogoDataURL, &item.FaviconDataURL, &item.SupportEmail, &item.WhatsApp, &item.InstagramURL, &item.YouTubeURL, &rawVideos, &item.HeroIntervalMS, &item.CatalogIntervalMS, &item.DefaultPackageValidityDays, &item.DefaultExamDurationMinutes, &item.DefaultExamTotalQuestions, &item.DefaultPassingScore, &rawSlides, &item.UpdatedAt); err != nil {
+	if err := r.db.QueryRow(ctx, query, input.PlatformName, input.PlatformTagline, input.LogoDataURL, input.FaviconDataURL, input.SupportEmail, input.WhatsApp, input.SupportPhone, input.BusinessAddress, input.InstagramURL, input.YouTubeURL, videos, input.HeroIntervalMS, input.CatalogIntervalMS, input.DefaultPackageValidityDays, input.DefaultExamDurationMinutes, input.DefaultExamTotalQuestions, input.DefaultPassingScore, slides).Scan(&item.PlatformName, &item.PlatformTagline, &item.LogoDataURL, &item.FaviconDataURL, &item.SupportEmail, &item.WhatsApp, &item.SupportPhone, &item.BusinessAddress, &item.InstagramURL, &item.YouTubeURL, &rawVideos, &item.HeroIntervalMS, &item.CatalogIntervalMS, &item.DefaultPackageValidityDays, &item.DefaultExamDurationMinutes, &item.DefaultExamTotalQuestions, &item.DefaultPassingScore, &rawSlides, &item.UpdatedAt); err != nil {
 		return nil, fmt.Errorf("update site settings: %w", err)
 	}
 	if err := json.Unmarshal(rawSlides, &item.HeroSlides); err != nil {

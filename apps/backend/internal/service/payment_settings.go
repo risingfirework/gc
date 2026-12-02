@@ -12,6 +12,21 @@ import (
 
 const defaultXenditBaseURL = "https://api.xendit.co"
 
+func normalizePaymentProvider(value string) string {
+	provider := strings.ToLower(strings.TrimSpace(value))
+	if provider == "" {
+		return "xendit"
+	}
+	return provider
+}
+
+func defaultPaymentBaseURL(provider string) string {
+	if provider == "duitku" {
+		return defaultDuitkuBaseURL
+	}
+	return defaultXenditBaseURL
+}
+
 // GetPaymentSettings mengembalikan tampilan ter-mask dari konfigurasi
 // pembayaran. Nilai rahasia (secret key & webhook token) tidak pernah
 // dikembalikan secara utuh.
@@ -29,17 +44,23 @@ func (s *PaymentService) GetPaymentSettings(ctx context.Context) (*domain.Paymen
 	default:
 		return nil, err
 	}
-	secret, err := s.effectiveSecret(current.SecretKeyCiphertext, "", s.envDefaults.SecretKey)
+	provider := normalizePaymentProvider(firstNonEmpty(current.Provider, s.envDefaults.Provider))
+	envMatches := provider == normalizePaymentProvider(s.envDefaults.Provider)
+	secret, err := s.effectiveSecret(current.SecretKeyCiphertext, "", envValue(envMatches, s.envDefaults.SecretKey))
 	if err != nil {
 		return nil, err
 	}
-	token, err := s.effectiveSecret(current.WebhookTokenCiphertext, "", s.envDefaults.WebhookToken)
+	token, err := s.effectiveSecret(current.WebhookTokenCiphertext, "", envValue(envMatches, s.envDefaults.WebhookToken))
 	if err != nil {
 		return nil, err
 	}
+	merchantCode := firstNonEmpty(current.MerchantCode, envValue(envMatches, s.envDefaults.MerchantCode))
 	storedConfigured := hasStoredPaymentConfig(current)
 	merged := &domain.EncryptedPaymentSettings{
-		BaseURL:            normalizeXenditBaseURL(firstNonEmpty(current.BaseURL, s.envDefaults.BaseURL, defaultXenditBaseURL)),
+		Provider:           provider,
+		MerchantCode:       merchantCode,
+		BaseURL:            firstNonEmpty(current.BaseURL, envValue(envMatches, s.envDefaults.BaseURL), defaultPaymentBaseURL(provider)),
+		CallbackURL:        effectiveOptionalURL(nil, current.CallbackURL, envValue(envMatches, s.envDefaults.CallbackURL), storedConfigured),
 		SuccessRedirectURL: effectiveOptionalURL(nil, current.SuccessRedirectURL, s.envDefaults.SuccessRedirectURL, storedConfigured),
 		FailureRedirectURL: effectiveOptionalURL(nil, current.FailureRedirectURL, s.envDefaults.FailureRedirectURL, storedConfigured),
 		UpdatedAt:          current.UpdatedAt,
@@ -70,22 +91,26 @@ func (s *PaymentService) LoadPaymentSettings(ctx context.Context) error {
 	default:
 		return err
 	}
-	secret, err := s.effectiveSecret(current.SecretKeyCiphertext, "", s.envDefaults.SecretKey)
+	provider := normalizePaymentProvider(firstNonEmpty(current.Provider, s.envDefaults.Provider))
+	envMatches := provider == normalizePaymentProvider(s.envDefaults.Provider)
+	secret, err := s.effectiveSecret(current.SecretKeyCiphertext, "", envValue(envMatches, s.envDefaults.SecretKey))
 	if err != nil {
 		return err
 	}
-	token, err := s.effectiveSecret(current.WebhookTokenCiphertext, "", s.envDefaults.WebhookToken)
+	token, err := s.effectiveSecret(current.WebhookTokenCiphertext, "", envValue(envMatches, s.envDefaults.WebhookToken))
 	if err != nil {
 		return err
 	}
+	merchantCode := firstNonEmpty(current.MerchantCode, envValue(envMatches, s.envDefaults.MerchantCode))
 	storedConfigured := hasStoredPaymentConfig(current)
-	baseURL := normalizeXenditBaseURL(firstNonEmpty(current.BaseURL, s.envDefaults.BaseURL, defaultXenditBaseURL))
-	if err := validatePaymentBaseURL(baseURL, s.environment); err != nil {
+	baseURL := firstNonEmpty(current.BaseURL, envValue(envMatches, s.envDefaults.BaseURL), defaultPaymentBaseURL(provider))
+	callbackURL := effectiveOptionalURL(nil, current.CallbackURL, envValue(envMatches, s.envDefaults.CallbackURL), storedConfigured)
+	if err := validatePaymentBaseURLForProvider(baseURL, s.environment, provider); err != nil {
 		return err
 	}
 	successURL := effectiveOptionalURL(nil, current.SuccessRedirectURL, s.envDefaults.SuccessRedirectURL, storedConfigured)
 	failureURL := effectiveOptionalURL(nil, current.FailureRedirectURL, s.envDefaults.FailureRedirectURL, storedConfigured)
-	s.gateway.Set(NewXenditGateway(secret, token, baseURL, successURL, failureURL))
+	s.gateway.Set(buildPaymentGateway(provider, merchantCode, secret, token, baseURL, callbackURL, successURL, failureURL))
 	return nil
 }
 
@@ -94,13 +119,6 @@ func (s *PaymentService) LoadPaymentSettings(ctx context.Context) error {
 func (s *PaymentService) UpdatePaymentSettings(ctx context.Context, input domain.PaymentSettingsInput) (*domain.PaymentSettings, error) {
 	if s.settingsStore == nil || s.cipher == nil {
 		return nil, domain.ErrInvalidPayment
-	}
-	provider := strings.ToLower(strings.TrimSpace(input.Provider))
-	if provider == "" {
-		provider = "xendit"
-	}
-	if provider != "xendit" {
-		return nil, fmt.Errorf("provider pembayaran %q tidak didukung", provider)
 	}
 	current := &domain.EncryptedPaymentSettings{}
 	stored, err := s.settingsStore.GetPaymentSettings(ctx)
@@ -112,33 +130,63 @@ func (s *PaymentService) UpdatePaymentSettings(ctx context.Context, input domain
 	default:
 		return nil, err
 	}
+	provider := normalizePaymentProvider(firstNonEmpty(input.Provider, current.Provider))
+	if provider != "xendit" && provider != "duitku" {
+		return nil, fmt.Errorf("provider pembayaran %q tidak didukung", provider)
+	}
+	sameProvider := normalizePaymentProvider(current.Provider) == provider
+	envMatches := provider == normalizePaymentProvider(s.envDefaults.Provider)
+	envBaseURL := envValue(envMatches, s.envDefaults.BaseURL)
+	envCallbackURL := envValue(envMatches, s.envDefaults.CallbackURL)
 
-	storedConfigured := hasStoredPaymentConfig(current)
-	baseURL := normalizeXenditBaseURL(effectiveBaseURL(input.BaseURL, current.BaseURL, s.envDefaults.BaseURL))
+	storedConfigured := hasStoredPaymentConfig(current) && sameProvider
+	baseURL := effectiveBaseURLForProvider(provider, input.BaseURL, current.BaseURL, envBaseURL, sameProvider)
 	successURL := effectiveOptionalURL(input.SuccessRedirectURL, current.SuccessRedirectURL, s.envDefaults.SuccessRedirectURL, storedConfigured)
 	failureURL := effectiveOptionalURL(input.FailureRedirectURL, current.FailureRedirectURL, s.envDefaults.FailureRedirectURL, storedConfigured)
-	for label, value := range map[string]string{"base url": baseURL, "redirect sukses": successURL, "redirect gagal": failureURL} {
+	callbackURL := effectiveOptionalURL(input.CallbackURL, current.CallbackURL, envCallbackURL, storedConfigured)
+	for label, value := range map[string]string{"base url": baseURL, "callback url": callbackURL, "redirect sukses": successURL, "redirect gagal": failureURL} {
 		if err := validatePaymentEndpointURL(value); err != nil {
 			return nil, fmt.Errorf("%s: %w", label, err)
 		}
 	}
-	if err := validatePaymentBaseURL(baseURL, s.environment); err != nil {
+	if err := validatePaymentBaseURLForProvider(baseURL, s.environment, provider); err != nil {
 		return nil, fmt.Errorf("base url: %w", err)
 	}
 
-	secret, err := s.effectiveSecret(current.SecretKeyCiphertext, input.SecretKey, s.envDefaults.SecretKey)
+	merchantCode := strings.TrimSpace(input.MerchantCode)
+	if merchantCode == "" && sameProvider {
+		merchantCode = strings.TrimSpace(current.MerchantCode)
+	}
+	if merchantCode == "" {
+		merchantCode = envValue(envMatches, s.envDefaults.MerchantCode)
+	}
+	if len(merchantCode) > 40 {
+		return nil, fmt.Errorf("merchant code maksimal 40 karakter")
+	}
+
+	secret, err := s.effectiveProviderSecret(current, sameProvider, input.SecretKey, envValue(envMatches, s.envDefaults.SecretKey))
 	if err != nil {
 		return nil, err
 	}
-	token, err := s.effectiveSecret(current.WebhookTokenCiphertext, input.WebhookToken, s.envDefaults.WebhookToken)
+	token, err := s.effectiveProviderSecret(current, sameProvider, input.WebhookToken, envValue(envMatches, s.envDefaults.WebhookToken))
 	if err != nil {
 		return nil, err
 	}
-	if token == "" {
-		return nil, domain.ErrInvalidPayment
-	}
-	if len(token) < 32 {
-		return nil, fmt.Errorf("webhook token minimal 32 karakter")
+	switch provider {
+	case "xendit":
+		if token == "" {
+			return nil, domain.ErrInvalidPayment
+		}
+		if len(token) < 32 {
+			return nil, fmt.Errorf("webhook token minimal 32 karakter")
+		}
+	case "duitku":
+		if merchantCode == "" {
+			return nil, fmt.Errorf("merchant code Duitku wajib diisi")
+		}
+		if secret == "" {
+			return nil, fmt.Errorf("API key Duitku wajib diisi")
+		}
 	}
 	secretCiphertext, err := s.cipher.Encrypt([]byte(secret))
 	if err != nil {
@@ -150,16 +198,19 @@ func (s *PaymentService) UpdatePaymentSettings(ctx context.Context, input domain
 	}
 
 	persisted := &domain.EncryptedPaymentSettings{
+		Provider:               provider,
+		MerchantCode:           merchantCode,
 		SecretKeyCiphertext:    secretCiphertext,
 		WebhookTokenCiphertext: tokenCiphertext,
 		BaseURL:                baseURL,
+		CallbackURL:            callbackURL,
 		SuccessRedirectURL:     successURL,
 		FailureRedirectURL:     failureURL,
 	}
 	if err := s.settingsStore.UpsertPaymentSettings(ctx, persisted); err != nil {
 		return nil, err
 	}
-	s.gateway.Set(NewXenditGateway(secret, token, baseURL, successURL, failureURL))
+	s.gateway.Set(buildPaymentGateway(provider, merchantCode, secret, token, baseURL, callbackURL, successURL, failureURL))
 	result := s.maskSettings(persisted)
 	result.SecretKeyConfigured = secret != ""
 	result.SecretKeyMasked = maskedSecret(secret)
@@ -168,11 +219,27 @@ func (s *PaymentService) UpdatePaymentSettings(ctx context.Context, input domain
 	return result, nil
 }
 
+func buildPaymentGateway(provider, merchantCode, secret, token, baseURL, callbackURL, successURL, failureURL string) domain.PaymentGateway {
+	if provider == "duitku" {
+		return NewDuitkuGateway(merchantCode, secret, baseURL, callbackURL, successURL, failureURL)
+	}
+	return NewXenditGateway(secret, token, baseURL, successURL, failureURL)
+}
+
+func (s *PaymentService) effectiveProviderSecret(current *domain.EncryptedPaymentSettings, sameProvider bool, input, envFallback string) (string, error) {
+	if sameProvider {
+		return s.effectiveSecret(current.SecretKeyCiphertext, input, envFallback)
+	}
+	return firstNonEmpty(input, envFallback), nil
+}
+
 func (s *PaymentService) maskSettings(settings *domain.EncryptedPaymentSettings) *domain.PaymentSettings {
 	return &domain.PaymentSettings{
-		Provider:           "xendit",
+		Provider:           normalizePaymentProvider(settings.Provider),
 		Environment:        s.environment,
+		MerchantCode:       settings.MerchantCode,
 		BaseURL:            settings.BaseURL,
+		CallbackURL:        settings.CallbackURL,
 		SuccessRedirectURL: settings.SuccessRedirectURL,
 		FailureRedirectURL: settings.FailureRedirectURL,
 		UpdatedAt:          settings.UpdatedAt,
@@ -202,11 +269,21 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
-func effectiveBaseURL(input *string, stored, envFallback string) string {
-	if input != nil {
-		return firstNonEmpty(*input, envFallback, defaultXenditBaseURL)
+func envValue(matches bool, value string) string {
+	if !matches {
+		return ""
 	}
-	return firstNonEmpty(stored, envFallback, defaultXenditBaseURL)
+	return value
+}
+
+func effectiveBaseURLForProvider(provider string, input *string, stored, envFallback string, sameProvider bool) string {
+	if input != nil {
+		return firstNonEmpty(*input, envFallback, defaultPaymentBaseURL(provider))
+	}
+	if sameProvider {
+		return firstNonEmpty(stored, envFallback, defaultPaymentBaseURL(provider))
+	}
+	return firstNonEmpty(envFallback, defaultPaymentBaseURL(provider))
 }
 
 // effectiveOptionalURL membedakan field yang tidak dikirim (pertahankan
@@ -222,9 +299,9 @@ func effectiveOptionalURL(input *string, stored, envFallback string, storedConfi
 }
 
 func hasStoredPaymentConfig(settings *domain.EncryptedPaymentSettings) bool {
-	// UpdatePaymentSettings selalu mensyaratkan dan mengenkripsi webhook token.
-	// Keberadaan ciphertext ini membedakan row bootstrap migrasi dari
-	// konfigurasi yang benar-benar pernah disimpan owner.
+	// UpdatePaymentSettings selalu mengenkripsi webhook token (walau kosong
+	// untuk Duitku). Keberadaan ciphertext ini membedakan row bootstrap
+	// migrasi dari konfigurasi yang benar-benar pernah disimpan owner.
 	return len(settings.WebhookTokenCiphertext) > 0
 }
 
@@ -256,7 +333,7 @@ func validatePaymentEndpointURL(value string) error {
 	return nil
 }
 
-func validatePaymentBaseURL(value, environment string) error {
+func validatePaymentBaseURLForProvider(value, environment, provider string) error {
 	if err := validatePaymentEndpointURL(value); err != nil {
 		return err
 	}
@@ -265,9 +342,19 @@ func validatePaymentBaseURL(value, environment string) error {
 		return fmt.Errorf("URL tidak valid")
 	}
 	if strings.EqualFold(strings.TrimSpace(environment), "production") {
-		if parsed.Scheme != "https" || !strings.EqualFold(parsed.Hostname(), "api.xendit.co") || parsed.Port() != "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") {
-			return fmt.Errorf("production hanya mengizinkan https://api.xendit.co")
+		expectedHost := "api.xendit.co"
+		if provider == "duitku" {
+			expectedHost = "api-prod.duitku.com"
+		}
+		if parsed.Scheme != "https" || !strings.EqualFold(parsed.Hostname(), expectedHost) || parsed.Port() != "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") {
+			return fmt.Errorf("production hanya mengizinkan https://%s", expectedHost)
 		}
 	}
 	return nil
+}
+
+// validatePaymentBaseURL dipertahankan untuk kompatibilitas pengujian
+// konfigurasi Xendit yang sudah ada.
+func validatePaymentBaseURL(value, environment string) error {
+	return validatePaymentBaseURLForProvider(value, environment, "xendit")
 }

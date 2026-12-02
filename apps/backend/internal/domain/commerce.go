@@ -173,9 +173,11 @@ type WebhookAuth struct {
 // sengaja dihapus.
 type PaymentSettingsInput struct {
 	Provider           string  `json:"provider"`
+	MerchantCode       string  `json:"merchant_code"`
 	SecretKey          string  `json:"secret_key"`
 	WebhookToken       string  `json:"webhook_token"`
 	BaseURL            *string `json:"base_url"`
+	CallbackURL        *string `json:"callback_url"`
 	SuccessRedirectURL *string `json:"success_redirect_url"`
 	FailureRedirectURL *string `json:"failure_redirect_url"`
 }
@@ -185,11 +187,13 @@ type PaymentSettingsInput struct {
 type PaymentSettings struct {
 	Provider               string    `json:"provider"`
 	Environment            string    `json:"environment"`
+	MerchantCode           string    `json:"merchant_code"`
 	SecretKeyConfigured    bool      `json:"secret_key_configured"`
 	SecretKeyMasked        string    `json:"secret_key_masked,omitempty"`
 	WebhookTokenConfigured bool      `json:"webhook_token_configured"`
 	WebhookTokenMasked     string    `json:"webhook_token_masked,omitempty"`
 	BaseURL                string    `json:"base_url"`
+	CallbackURL            string    `json:"callback_url"`
 	SuccessRedirectURL     string    `json:"success_redirect_url"`
 	FailureRedirectURL     string    `json:"failure_redirect_url"`
 	UpdatedAt              time.Time `json:"updated_at"`
@@ -198,9 +202,12 @@ type PaymentSettings struct {
 // EncryptedPaymentSettings adalah bentuk penyimpanan (row DB) sebelum
 // didekripsi oleh service.
 type EncryptedPaymentSettings struct {
+	Provider               string
+	MerchantCode           string
 	SecretKeyCiphertext    []byte
 	WebhookTokenCiphertext []byte
 	BaseURL                string
+	CallbackURL            string
 	SuccessRedirectURL     string
 	FailureRedirectURL     string
 	UpdatedAt              time.Time

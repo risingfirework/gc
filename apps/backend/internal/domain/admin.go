@@ -130,6 +130,8 @@ type SiteSettings struct {
 	FaviconDataURL             string          `json:"favicon_data_url"`
 	SupportEmail               string          `json:"support_email"`
 	WhatsApp                   string          `json:"whatsapp"`
+	SupportPhone               string          `json:"support_phone"`
+	BusinessAddress            string          `json:"business_address"`
 	InstagramURL               string          `json:"instagram_url"`
 	YouTubeURL                 string          `json:"youtube_url"`
 	YouTubeVideos              []YouTubeVideo  `json:"youtube_videos"`

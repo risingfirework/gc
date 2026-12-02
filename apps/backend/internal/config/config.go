@@ -28,10 +28,17 @@ type Config struct {
 	AccessTokenTTL           time.Duration
 	AllowedOrigin            string
 	PaymentWebhookSecret     string
+	PaymentProvider          string
 	XenditSecretKey          string
 	XenditBaseURL            string
 	XenditSuccessRedirectURL string
 	XenditFailureRedirectURL string
+	DuitkuMerchantCode       string
+	DuitkuAPIKey             string
+	DuitkuBaseURL            string
+	DuitkuCallbackURL        string
+	DuitkuSuccessRedirectURL string
+	DuitkuFailureRedirectURL string
 	SentryDSN                string
 	Environment              string
 	Release                  string
@@ -113,6 +120,10 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	xenditSecretKey, err := secretValue("XENDIT_SECRET_KEY")
+	if err != nil {
+		return Config{}, err
+	}
+	duitkuAPIKey, err := secretValue("DUITKU_API_KEY")
 	if err != nil {
 		return Config{}, err
 	}
@@ -217,10 +228,17 @@ func Load() (Config, error) {
 		JWTSecret: jwtSecret, JWTIssuer: value("JWT_ISSUER", "tka-api"),
 		AccessTokenTTL: ttl, AllowedOrigin: value("ALLOWED_ORIGIN", "http://localhost:3000"),
 		PaymentWebhookSecret:     paymentWebhookSecret,
+		PaymentProvider:          strings.ToLower(strings.TrimSpace(value("PAYMENT_PROVIDER", "xendit"))),
 		XenditSecretKey:          xenditSecretKey,
 		XenditBaseURL:            strings.TrimSpace(value("XENDIT_BASE_URL", "https://api.xendit.co")),
 		XenditSuccessRedirectURL: strings.TrimSpace(value("XENDIT_SUCCESS_REDIRECT_URL", "")),
 		XenditFailureRedirectURL: strings.TrimSpace(value("XENDIT_FAILURE_REDIRECT_URL", "")),
+		DuitkuMerchantCode:       strings.TrimSpace(value("DUITKU_MERCHANT_CODE", "")),
+		DuitkuAPIKey:             duitkuAPIKey,
+		DuitkuBaseURL:            strings.TrimSpace(value("DUITKU_BASE_URL", "https://api-sandbox.duitku.com")),
+		DuitkuCallbackURL:        strings.TrimSpace(value("DUITKU_CALLBACK_URL", "")),
+		DuitkuSuccessRedirectURL: strings.TrimSpace(value("DUITKU_SUCCESS_REDIRECT_URL", "")),
+		DuitkuFailureRedirectURL: strings.TrimSpace(value("DUITKU_FAILURE_REDIRECT_URL", "")),
 		SentryDSN:                sentryDSN,
 		Environment:              value("APP_ENVIRONMENT", "development"),
 		Release:                  os.Getenv("APP_RELEASE"),
@@ -276,7 +294,10 @@ func Load() (Config, error) {
 	if cfg.AppPort == "" {
 		return Config{}, fmt.Errorf("APP_PORT cannot be empty")
 	}
-	if len(cfg.PaymentWebhookSecret) < 32 {
+	if cfg.PaymentProvider != "xendit" && cfg.PaymentProvider != "duitku" {
+		return Config{}, fmt.Errorf("PAYMENT_PROVIDER must be xendit or duitku")
+	}
+	if cfg.PaymentProvider == "xendit" && len(cfg.PaymentWebhookSecret) < 32 {
 		return Config{}, fmt.Errorf("PAYMENT_WEBHOOK_SECRET must contain at least 32 characters")
 	}
 	return cfg, nil

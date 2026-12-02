@@ -119,8 +119,33 @@ func main() {
 	cbtService := service.NewCBTService(examRepository, cbtRepository, logger, examRepository).
 		WithScreenLockRepository(postgresrepo.NewExamScreenLockRepository(db))
 	paymentRepository := postgresrepo.NewPaymentRepository(db)
-	paymentGateway := service.NewXenditGateway(cfg.XenditSecretKey, cfg.PaymentWebhookSecret, cfg.XenditBaseURL, cfg.XenditSuccessRedirectURL, cfg.XenditFailureRedirectURL)
-	paymentService := service.NewPaymentService(paymentRepository, paymentGateway)
+	paymentEnv := service.PaymentSettingsEnv{
+		Provider:           cfg.PaymentProvider,
+		SecretKey:          cfg.XenditSecretKey,
+		WebhookToken:       cfg.PaymentWebhookSecret,
+		BaseURL:            cfg.XenditBaseURL,
+		SuccessRedirectURL: cfg.XenditSuccessRedirectURL,
+		FailureRedirectURL: cfg.XenditFailureRedirectURL,
+	}
+	var paymentService *service.PaymentService
+	if cfg.PaymentProvider == "duitku" {
+		paymentEnv = service.PaymentSettingsEnv{
+			Provider:           cfg.PaymentProvider,
+			MerchantCode:       cfg.DuitkuMerchantCode,
+			SecretKey:          cfg.DuitkuAPIKey,
+			BaseURL:            cfg.DuitkuBaseURL,
+			CallbackURL:        cfg.DuitkuCallbackURL,
+			SuccessRedirectURL: cfg.DuitkuSuccessRedirectURL,
+			FailureRedirectURL: cfg.DuitkuFailureRedirectURL,
+		}
+		paymentService = service.NewPaymentService(paymentRepository, service.NewDuitkuGateway(
+			cfg.DuitkuMerchantCode, cfg.DuitkuAPIKey, cfg.DuitkuBaseURL, cfg.DuitkuCallbackURL,
+			cfg.DuitkuSuccessRedirectURL, cfg.DuitkuFailureRedirectURL))
+	} else {
+		paymentService = service.NewPaymentService(paymentRepository, service.NewXenditGateway(
+			cfg.XenditSecretKey, cfg.PaymentWebhookSecret, cfg.XenditBaseURL,
+			cfg.XenditSuccessRedirectURL, cfg.XenditFailureRedirectURL))
+	}
 	paymentCipher, err := security.NewPaymentCipher(cfg.JWTSecret)
 	if err != nil {
 		logger.Error("memuat payment cipher", "error", err)
@@ -129,13 +154,7 @@ func main() {
 	paymentService.ConfigurePaymentSettings(
 		postgresrepo.NewPaymentSettingsRepository(db),
 		paymentCipher,
-		service.PaymentSettingsEnv{
-			SecretKey:          cfg.XenditSecretKey,
-			WebhookToken:       cfg.PaymentWebhookSecret,
-			BaseURL:            cfg.XenditBaseURL,
-			SuccessRedirectURL: cfg.XenditSuccessRedirectURL,
-			FailureRedirectURL: cfg.XenditFailureRedirectURL,
-		},
+		paymentEnv,
 		cfg.Environment,
 	)
 	if err := paymentService.LoadPaymentSettings(context.Background()); err != nil {

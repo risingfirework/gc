@@ -243,6 +243,46 @@ func TestLoadPaymentSettingsActivatesStoredGateway(t *testing.T) {
 	}
 }
 
+func TestUpdatePaymentSettingsDuitkuActivatesGateway(t *testing.T) {
+	store := &fakeSettingsStore{}
+	svc := newSettingsTestSvc(store, PaymentSettingsEnv{})
+	settings, err := svc.UpdatePaymentSettings(context.Background(), domain.PaymentSettingsInput{
+		Provider:     "duitku",
+		MerchantCode: "D0001",
+		SecretKey:    "duitku-api-key",
+		CallbackURL:  paymentSettingString("https://app.example.com/api/v1/webhooks/payment"),
+	})
+	if err != nil {
+		t.Fatalf("update duitku settings: %v", err)
+	}
+	if settings.Provider != "duitku" || settings.MerchantCode != "D0001" || !settings.SecretKeyConfigured {
+		t.Fatalf("unexpected settings: %+v", settings)
+	}
+	if settings.BaseURL != "https://api-sandbox.duitku.com" || settings.CallbackURL != "https://app.example.com/api/v1/webhooks/payment" {
+		t.Fatalf("unexpected duitku endpoints: %+v", settings)
+	}
+	if store.stored == nil || store.stored.Provider != "duitku" || store.stored.MerchantCode != "D0001" {
+		t.Fatalf("duitku settings were not persisted: %+v", store.stored)
+	}
+	gateway, ok := svc.gateway.Get().(*DuitkuGateway)
+	if !ok {
+		t.Fatalf("expected DuitkuGateway, got %T", svc.gateway.Get())
+	}
+	if gateway.merchantCode != "D0001" || gateway.apiKey != "duitku-api-key" {
+		t.Fatalf("duitku credentials were not activated: %+v", gateway)
+	}
+}
+
+func TestUpdatePaymentSettingsDuitkuRequiresMerchantCode(t *testing.T) {
+	_, _, _, err := updateSettingsSvc(t, domain.PaymentSettingsInput{
+		Provider:  "duitku",
+		SecretKey: "duitku-api-key",
+	})
+	if err == nil {
+		t.Fatal("expected error when merchant code is empty")
+	}
+}
+
 func TestUpdatePaymentSettingsCanClearRedirectURLs(t *testing.T) {
 	store := &fakeSettingsStore{}
 	svc := newSettingsTestSvc(store, PaymentSettingsEnv{

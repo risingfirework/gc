@@ -104,9 +104,12 @@ func (g *HMACPaymentGateway) ParseWebhook(rawBody []byte) (*domain.PaymentWebhoo
 // PaymentSettingsEnv adalah nilai konfigurasi dari environment yang menjadi
 // fallback/label saat admin belum menyimpan pengaturan via panel.
 type PaymentSettingsEnv struct {
+	Provider           string
+	MerchantCode       string
 	SecretKey          string
 	WebhookToken       string
 	BaseURL            string
+	CallbackURL        string
 	SuccessRedirectURL string
 	FailureRedirectURL string
 }
