@@ -15,6 +15,10 @@ import (
 type Config struct {
 	AppPort                  string
 	DatabaseURL              string
+	DBMaxConns               int32
+	DBMinConns               int32
+	DBMaxConnLifetime        time.Duration
+	DBMaxConnIdleTime        time.Duration
 	RedisAddr                string
 	RedisClusterAddrs        []string
 	RedisPassword            string
@@ -79,6 +83,22 @@ func Load() (Config, error) {
 	databaseURL, err := secretValue("DATABASE_URL")
 	if err != nil {
 		return Config{}, err
+	}
+	dbMaxConns, err := strconv.ParseInt(value("DB_MAX_CONNS", "16"), 10, 32)
+	if err != nil || dbMaxConns <= 0 {
+		return Config{}, fmt.Errorf("DB_MAX_CONNS must be a positive integer")
+	}
+	dbMinConns, err := strconv.ParseInt(value("DB_MIN_CONNS", "2"), 10, 32)
+	if err != nil || dbMinConns < 0 || dbMinConns > dbMaxConns {
+		return Config{}, fmt.Errorf("DB_MIN_CONNS must be between 0 and DB_MAX_CONNS")
+	}
+	dbMaxConnLifetime, err := time.ParseDuration(value("DB_MAX_CONN_LIFETIME", "30m"))
+	if err != nil || dbMaxConnLifetime <= 0 {
+		return Config{}, fmt.Errorf("DB_MAX_CONN_LIFETIME must be a positive duration")
+	}
+	dbMaxConnIdleTime, err := time.ParseDuration(value("DB_MAX_CONN_IDLE_TIME", "5m"))
+	if err != nil || dbMaxConnIdleTime <= 0 {
+		return Config{}, fmt.Errorf("DB_MAX_CONN_IDLE_TIME must be a positive duration")
 	}
 	redisPassword, err := secretValue("REDIS_PASSWORD")
 	if err != nil {
@@ -186,10 +206,14 @@ func Load() (Config, error) {
 	}
 
 	cfg := Config{
-		AppPort:       strings.TrimPrefix(value("APP_PORT", "8080"), ":"),
-		DatabaseURL:   databaseURL,
-		RedisAddr:     value("REDIS_ADDR", "localhost:6379"),
-		RedisPassword: redisPassword, RedisDB: redisDB,
+		AppPort:           strings.TrimPrefix(value("APP_PORT", "8080"), ":"),
+		DatabaseURL:       databaseURL,
+		DBMaxConns:        int32(dbMaxConns),
+		DBMinConns:        int32(dbMinConns),
+		DBMaxConnLifetime: dbMaxConnLifetime,
+		DBMaxConnIdleTime: dbMaxConnIdleTime,
+		RedisAddr:         value("REDIS_ADDR", "localhost:6379"),
+		RedisPassword:     redisPassword, RedisDB: redisDB,
 		JWTSecret: jwtSecret, JWTIssuer: value("JWT_ISSUER", "tka-api"),
 		AccessTokenTTL: ttl, AllowedOrigin: value("ALLOWED_ORIGIN", "http://localhost:3000"),
 		PaymentWebhookSecret:     paymentWebhookSecret,

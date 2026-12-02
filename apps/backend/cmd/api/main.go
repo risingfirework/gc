@@ -67,7 +67,7 @@ func main() {
 	startupCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	db, err := pgxpool.New(startupCtx, cfg.DatabaseURL)
+	db, err := newDatabasePool(startupCtx, cfg)
 	if err != nil {
 		logger.Error("create postgres pool", "error", err)
 		os.Exit(1)
@@ -292,6 +292,20 @@ func runHealthcheck() {
 	}
 }
 
+// newDatabasePool membuat pool dengan batas koneksi eksplisit agar lonjakan
+// peserta ujian tidak menghabiskan koneksi PostgreSQL.
+func newDatabasePool(ctx context.Context, cfg config.Config) (*pgxpool.Pool, error) {
+	poolCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		return nil, err
+	}
+	poolCfg.MaxConns = cfg.DBMaxConns
+	poolCfg.MinConns = cfg.DBMinConns
+	poolCfg.MaxConnLifetime = cfg.DBMaxConnLifetime
+	poolCfg.MaxConnIdleTime = cfg.DBMaxConnIdleTime
+	return pgxpool.NewWithConfig(ctx, poolCfg)
+}
+
 // runCreateOwner membuat akun owner pertama kali untuk lingkungan produksi.
 // Pemakaian: create-owner --email admin@example.com --password sekretkuat.
 func runCreateOwner(args []string) error {
@@ -322,7 +336,7 @@ func runCreateOwner(args []string) error {
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
-	pool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
+	pool, err := newDatabasePool(context.Background(), cfg)
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
