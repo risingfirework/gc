@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/go-chi/chi/v5"
+	chimiddleware "github.com/go-chi/chi/v5/middleware"
 
 	"tka/apps/backend/internal/delivery/http/middleware"
 	"tka/apps/backend/internal/domain"
@@ -124,8 +125,12 @@ func writeMediaError(logger *slog.Logger, w http.ResponseWriter, r *http.Request
 	case errors.Is(err, domain.ErrInvalidInput):
 		writeError(w, http.StatusBadRequest, "data media tidak valid")
 	default:
-		logger.Error("media request failed", "error", err, "path", r.URL.Path)
-		writeError(w, http.StatusInternalServerError, "media gagal diproses: "+err.Error())
+		requestID := chimiddleware.GetReqID(r.Context())
+		logger.ErrorContext(r.Context(), "media request failed", "error", err, "path", r.URL.Path, "request_id", requestID)
+		if requestID != "" {
+			w.Header().Set(chimiddleware.RequestIDHeader, requestID)
+		}
+		writeError(w, http.StatusInternalServerError, "media gagal diproses. Silakan coba lagi atau hubungi admin.")
 	}
 	return true
 }
