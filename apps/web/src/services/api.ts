@@ -352,8 +352,8 @@ export const api = {
   async checkout(packageID: string, paymentMethod: "qris" | "virtual_account" | "e_wallet", idempotencyKey: string, referralCode?: string) {
     return (await http.post<CheckoutResponse>("/transactions/checkout", { package_id: packageID, payment_method: paymentMethod, ...(referralCode ? { referral_code: referralCode } : {}) }, { headers: { "Idempotency-Key": idempotencyKey } })).data;
   },
-  async startExam(examID: string, cbtToken = "") { return (await http.get<ExamStartResponse>(`/exams/${examID}/start`, { params: cbtToken ? { cbt_token: cbtToken } : {} })).data; },
-  async cbtLookup(token: string) { return (await http.get<{ data: CBTLookupPackage[] }>("/cbt/lookup", { params: { token } })).data.data; },
+  async startExam(examID: string, cbtToken = "") { return (await http.get<ExamStartResponse>(`/exams/${examID}/start`, cbtToken ? { headers: { "X-CBT-Token": cbtToken } } : undefined)).data; },
+  async cbtLookup(token: string) { return (await http.get<{ data: CBTLookupPackage[] }>("/cbt/lookup", { headers: { "X-CBT-Token": token } })).data.data; },
   async adminCBTSettings() { return (await http.get<{ items: CBTPublishSetting[] }>("/admin/cbt-settings")).data.items; },
   async adminSetCBTPublish(examID: string, publishPembahasan: boolean) { return (await http.patch<{ item: CBTPublishSetting }>(`/admin/cbt-settings/${examID}`, { publish_pembahasan: publishPembahasan })).data.item; },
   async adminSetCBTShuffle(examID: string, shuffleQuestions: boolean, shuffleOptions: boolean) { return (await http.patch<{ item: CBTPublishSetting }>(`/admin/cbt-settings/${examID}/shuffle`, { shuffle_questions: shuffleQuestions, shuffle_options: shuffleOptions })).data.item; },

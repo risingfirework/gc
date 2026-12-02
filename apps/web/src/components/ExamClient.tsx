@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { APIError, api, ExamStartResponse, ScreenLockResponse, SiteSettings, SubmitExamResponse, SESSION_INVALID_EVENT, tokenStore, scoreCategory } from "@/services/api";
+import { consumeLegacyCBTToken, forgetCBTToken, readCBTToken, readLegacyCBTToken, rememberCBTToken } from "@/services/cbtToken";
 import { AntiCheatEvent, useAntiCheat } from "@/hooks/useAntiCheat";
 import { useCBTAutoSave } from "@/hooks/useCBTAutoSave";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -13,7 +14,7 @@ import QuestionMedia from "@/components/QuestionMedia";
 
 type StoredExamState = { answers: Record<string, string>; doubtful: string[] };
 
-export default function ExamClient({ examID, initialToken }: { examID: string; initialToken?: string }) {
+export default function ExamClient({ examID }: { examID: string }) {
   const [settings, setSettings] = useState<SiteSettings>();
   const [exam, setExam] = useState<ExamStartResponse>();
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -27,7 +28,8 @@ export default function ExamClient({ examID, initialToken }: { examID: string; i
   const [tokenGate, setTokenGate] = useState(false);
   const [tokenInvalid, setTokenInvalid] = useState("");
   const [cbtToken, setCbtToken] = useState("");
-  const [attemptedToken, setAttemptedToken] = useState(initialToken ?? "");
+  const [attemptedToken, setAttemptedToken] = useState(() => readLegacyCBTToken() || readCBTToken(examID));
+  const [startAttempt, setStartAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [violations, setViolations] = useState<AntiCheatEvent[]>([]);
@@ -46,6 +48,16 @@ export default function ExamClient({ examID, initialToken }: { examID: string; i
   const { queueAnswer, flushAll, state: autoSaveState } = useCBTAutoSave(exam?.user_exam_id ?? null);
 
   useEffect(() => { api.siteSettings().then(setSettings).catch(() => undefined); }, []);
+  useEffect(() => {
+    // Handoff dari dashboard memakai sessionStorage supaya token tidak muncul
+    // di URL. Tautan lama ?token= tetap dibaca saat inisialisasi state, lalu
+    // dibersihkan dari address bar di sini.
+    const legacy = consumeLegacyCBTToken();
+    if (legacy) rememberCBTToken(examID, legacy);
+  }, [examID]);
+  useEffect(() => {
+    if (result) forgetCBTToken(examID);
+  }, [examID, result]);
   useEffect(() => {
     let active = true;
     const start = api.startExam(examID, attemptedToken);
@@ -94,7 +106,7 @@ export default function ExamClient({ examID, initialToken }: { examID: string; i
       }
     }).finally(() => { if (active) setStarting(false); });
     return () => { active = false; };
-  }, [examID, attemptedToken]);
+  }, [examID, attemptedToken, startAttempt]);
 
   useEffect(() => {
     if (!exam) return;
@@ -362,7 +374,7 @@ export default function ExamClient({ examID, initialToken }: { examID: string; i
   }
 
   if (result) return <main className="auth"><section className="card result-card"><p className="eyebrow">Hasil ujian</p><div className="result-score">{result.total_score.toFixed(2)}</div><h2 className={result.passed ? "passed" : "failed"}>{scoreCategory(result.total_score, settings?.score_categories).label}</h2><p>Passing score: {result.passing_score}</p><div className="actions"><Link className="button" href={`/dashboard/results/${result.user_exam_id}`}>Lihat analitik</Link><Link className="button secondary" href="/dashboard">Dashboard</Link></div></section></main>;
-  if (tokenGate && !exam) return <main className="auth"><section className="card exam-token-card"><p className="eyebrow">Ujian CBT</p><h2>Masukkan kode rahasia (token)</h2><p className="auth-intro">Masukkan token CBT yang diberikan oleh pengawas atau guru Anda untuk memulai ujian.</p>{tokenInvalid && <p className="error">{tokenInvalid}</p>}<form onSubmit={(event) => { event.preventDefault(); setTokenInvalid(""); setError(""); setStarting(true); setAttemptedToken(cbtToken.trim().toUpperCase()); }}><input className="exam-token-input" autoFocus value={cbtToken} onChange={(event) => setCbtToken(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={8} placeholder="cth: 9K4PT2" required /><button className="button full" type="submit" disabled={starting}>{starting ? "Memeriksa..." : "Mulai ujian"}</button></form><Link className="button secondary exam-token-back" href="/dashboard">Kembali ke dashboard</Link></section></main>;
+  if (tokenGate && !exam) return <main className="auth"><section className="card exam-token-card"><p className="eyebrow">Ujian CBT</p><h2>Masukkan kode rahasia (token)</h2><p className="auth-intro">Masukkan token CBT yang diberikan oleh pengawas atau guru Anda untuk memulai ujian.</p>{tokenInvalid && <p className="error">{tokenInvalid}</p>}<form onSubmit={(event) => { event.preventDefault(); const token = cbtToken.trim().toUpperCase(); rememberCBTToken(examID, token); setTokenInvalid(""); setError(""); setStarting(true); setAttemptedToken(token); setStartAttempt((attempt) => attempt + 1); }}><input className="exam-token-input" autoFocus value={cbtToken} onChange={(event) => setCbtToken(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={8} placeholder="cth: 9K4PT2" required /><button className="button full" type="submit" disabled={starting}>{starting ? "Memeriksa..." : "Mulai ujian"}</button></form><Link className="button secondary exam-token-back" href="/dashboard">Kembali ke dashboard</Link></section></main>;
   if (!exam && error) return <main className="auth"><section className="card"><p className="error">{error}</p><Link className="button secondary" href="/dashboard">Kembali</Link></section></main>;
   if (!exam) return <main className="auth"><div className="exam-loader"/><p>Menyiapkan ujian dan menyinkronkan waktu...</p></main>;
   if (!question) return <main className="auth"><p className="error">Soal tidak tersedia.</p></main>;

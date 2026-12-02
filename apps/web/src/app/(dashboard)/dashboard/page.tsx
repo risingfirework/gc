@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { APIError, api, CBTLookupPackage, GlobalRanking, MyTransaction, OwnedPackage, Package, PackageExam, PendingTransaction, SiteSettings, tokenStore, User, UserPricingPolicy } from "@/services/api";
+import { rememberCBTToken } from "@/services/cbtToken";
 import AdminDashboard from "@/components/AdminDashboard";
 import TeacherDashboard from "@/components/TeacherDashboard";
 import AffiliateDashboard from "@/components/AffiliateDashboard";
@@ -347,7 +348,7 @@ function DashboardContent() {
         <div className="section-heading"><div><p className="eyebrow">Ujian CBT</p><h2>Masukkan token ujian</h2></div></div>
         <CBTLookupPanel token={cbtToken} onToken={setCbtToken} onLookup={lookupCBT}/>
         {cbtSearching && <div className="card"><SkeletonExamRows count={3}/></div>}
-        {cbtResults !== null && <CBTResultPanel packages={cbtResults} onSelect={(examID) => router.push(`/cbt/${examID}?token=${cbtToken.trim()}`)} onReview={(attemptID) => router.push(`/dashboard/results/${attemptID}`)}/>}
+        {cbtResults !== null && <CBTResultPanel packages={cbtResults} onSelect={(examID) => { rememberCBTToken(examID, cbtToken); router.push(`/cbt/${examID}`); }} onReview={(attemptID) => router.push(`/dashboard/results/${attemptID}`)}/>}
       </section>}
 
       <TestimonialSlider/>

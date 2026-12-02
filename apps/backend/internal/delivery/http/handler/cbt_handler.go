@@ -4,12 +4,25 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
 	"tka/apps/backend/internal/delivery/http/middleware"
 	"tka/apps/backend/internal/domain"
 )
+
+const cbtTokenHeader = "X-CBT-Token"
+
+// cbtTokenFromRequest membaca header lebih dulu agar token tidak muncul di
+// query string/access log. Query lama tetap diterima untuk kompatibilitas
+// dengan tab yang masih memakai bundle web versi sebelumnya.
+func cbtTokenFromRequest(r *http.Request, queryKey string) string {
+	if token := strings.TrimSpace(r.Header.Get(cbtTokenHeader)); token != "" {
+		return token
+	}
+	return r.URL.Query().Get(queryKey)
+}
 
 type CBTHandler struct {
 	cbt    domain.CBTService
@@ -26,7 +39,7 @@ func (h *CBTHandler) LookupCBT(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "session invalid")
 		return
 	}
-	packages, err := h.cbt.LookupCBT(r.Context(), claims.UserID, r.URL.Query().Get("token"))
+	packages, err := h.cbt.LookupCBT(r.Context(), claims.UserID, cbtTokenFromRequest(r, "token"))
 	if err != nil {
 		h.handleError(w, r, err)
 		return
@@ -40,7 +53,7 @@ func (h *CBTHandler) StartExam(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "session invalid")
 		return
 	}
-	response, err := h.cbt.StartExam(r.Context(), claims.UserID, chi.URLParam(r, "id"), r.URL.Query().Get("cbt_token"), r.Header.Get("X-Device-ID"))
+	response, err := h.cbt.StartExam(r.Context(), claims.UserID, chi.URLParam(r, "id"), cbtTokenFromRequest(r, "cbt_token"), r.Header.Get("X-Device-ID"))
 	if err != nil {
 		h.handleError(w, r, err)
 		return

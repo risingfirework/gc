@@ -282,6 +282,9 @@ func TestCBTRouteRequiresJWTAndPassesAuthenticatedUser(t *testing.T) {
 		if gotUserID != userID || gotExamID != examID {
 			t.Fatalf("user=%s exam=%s", gotUserID, gotExamID)
 		}
+		if gotToken != "ABC123" {
+			t.Fatalf("token = %q, want header value ABC123", gotToken)
+		}
 		return &domain.ExamStartResponse{ExamID: examID, UserExamID: "attempt"}, nil
 	}}
 	router := NewRouter(auth, cbt, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), "http://localhost:3000")
@@ -295,6 +298,7 @@ func TestCBTRouteRequiresJWTAndPassesAuthenticatedUser(t *testing.T) {
 
 	request = httptest.NewRequest(http.MethodGet, "/api/v1/exams/"+examID+"/start", nil)
 	request.Header.Set("Authorization", "Bearer valid-token")
+	request.Header.Set("X-CBT-Token", "ABC123")
 	response = httptest.NewRecorder()
 	router.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
