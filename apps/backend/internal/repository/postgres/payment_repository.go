@@ -288,21 +288,31 @@ func (r *PaymentRepository) FailPaymentInitialization(ctx context.Context, trans
 	return nil
 }
 
-// HasPendingCheckout menyatakan apakah user masih memiliki invoice pending
-// yang belum kedaluwarsa untuk paket yang sama. Kunci idempotensi saat ini
-// dikecualikan agar percobaan ulang checkout yang sama tidak diblokir.
-func (r *PaymentRepository) HasPendingCheckout(ctx context.Context, userID, packageID, idempotencyKey string) (bool, error) {
-	const query = `SELECT EXISTS (
-		SELECT 1 FROM transactions
+// GetPendingCheckout mengembalikan invoice pending yang masih berlaku untuk
+// paket yang sama. Invoice dengan idempotency key saat ini dikecualikan agar
+// percobaan ulang checkout yang sama tidak mengembalikan dirinya sendiri.
+func (r *PaymentRepository) GetPendingCheckout(ctx context.Context, userID, packageID, idempotencyKey string) (*domain.Transaction, error) {
+	const query = `SELECT id, user_id, package_id, invoice_number, amount, platform_commission,
+		payment_status, payment_method, payment_url, expires_at, paid_at, created_at,
+		provider_session_id, provider_payment_request_id, provider_refund_id
+		FROM transactions
 		WHERE user_id = $1 AND package_id = $2 AND payment_status = 'pending'
 		  AND idempotency_key IS DISTINCT FROM $3
 		  AND (expires_at IS NULL OR expires_at > NOW())
-	)`
-	var exists bool
-	if err := r.db.QueryRow(ctx, query, userID, packageID, idempotencyKey).Scan(&exists); err != nil {
-		return false, fmt.Errorf("check pending checkout: %w", err)
+		ORDER BY created_at DESC LIMIT 1`
+	var item domain.Transaction
+	err := r.db.QueryRow(ctx, query, userID, packageID, idempotencyKey).Scan(
+		&item.ID, &item.UserID, &item.PackageID, &item.InvoiceNumber, &item.Amount, &item.PlatformCommission,
+		&item.PaymentStatus, &item.PaymentMethod, &item.PaymentURL, &item.ExpiresAt, &item.PaidAt, &item.CreatedAt,
+		&item.ProviderSessionID, &item.ProviderPaymentRequestID, &item.ProviderRefundID,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrTransactionNotFound
 	}
-	return exists, nil
+	if err != nil {
+		return nil, fmt.Errorf("get pending checkout: %w", err)
+	}
+	return &item, nil
 }
 
 // ListPendingTransactions mengembalikan invoice pending yang masih bisa dibayar

@@ -14,7 +14,7 @@ import (
 type fakePaymentRepo struct {
 	packages        []domain.Package
 	pkgOwned        bool
-	pendingCheckout bool
+	pendingCheckout *domain.Transaction
 	affiliates      map[string]string // code → affiliateID
 	inserted        [][2]string       // (affiliateID, referredUserID)
 	referralError   error
@@ -65,7 +65,10 @@ func (f *fakePaymentRepo) TrackPackageView(_ context.Context, _, _ string) (int6
 func (f *fakePaymentRepo) HasEverOwnedPackage(_ context.Context, _, _ string) (bool, error) {
 	return false, nil
 }
-func (f *fakePaymentRepo) HasPendingCheckout(_ context.Context, _, _, _ string) (bool, error) {
+func (f *fakePaymentRepo) GetPendingCheckout(_ context.Context, _, _, _ string) (*domain.Transaction, error) {
+	if f.pendingCheckout == nil {
+		return nil, domain.ErrTransactionNotFound
+	}
 	return f.pendingCheckout, nil
 }
 func (f *fakePaymentRepo) ListMyTransactions(_ context.Context, _ string) ([]domain.MyTransaction, error) {
@@ -166,15 +169,25 @@ func TestCheckoutRejectsFreePackage(t *testing.T) {
 	}
 }
 
-func TestCheckoutRejectsDuplicatePendingPackage(t *testing.T) {
+func TestCheckoutResumesExistingPendingPackage(t *testing.T) {
+	paymentURL := "https://pay.example.test/existing-invoice"
+	expires := time.Now().Add(10 * time.Minute)
+	existing := &domain.Transaction{
+		ID: "44444444-4444-4444-4444-444444444444", PackageID: "22222222-2222-2222-2222-222222222222",
+		InvoiceNumber: "TKA-EXISTING", Amount: 5000, PaymentStatus: "pending",
+		PaymentMethod: ptrString("qris"), PaymentURL: &paymentURL, ExpiresAt: &expires, CreatedAt: time.Now(),
+	}
 	repo := &fakePaymentRepo{
 		packages:        []domain.Package{{ID: "22222222-2222-2222-2222-222222222222", Price: 5000, Status: domain.StatusActive}},
-		pendingCheckout: true,
+		pendingCheckout: existing,
 	}
 	svc := newCheckoutSvc(repo)
-	_, err := svc.Checkout(context.Background(), "11111111-1111-1111-1111-111111111111", "test-idempotency-key-abc12345", domain.CheckoutRequest{PackageID: "22222222-2222-2222-2222-222222222222", PaymentMethod: "qris"})
-	if err != domain.ErrPendingPaymentExists {
-		t.Fatalf("expected ErrPendingPaymentExists, got %v", err)
+	response, err := svc.Checkout(context.Background(), "11111111-1111-1111-1111-111111111111", "test-idempotency-key-abc12345", domain.CheckoutRequest{PackageID: "22222222-2222-2222-2222-222222222222", PaymentMethod: "qris"})
+	if err != nil {
+		t.Fatalf("expected existing pending invoice to be resumed, got %v", err)
+	}
+	if response.PaymentURL != paymentURL || response.Transaction.ID != existing.ID {
+		t.Fatalf("unexpected resumed checkout: %+v", response)
 	}
 }
 

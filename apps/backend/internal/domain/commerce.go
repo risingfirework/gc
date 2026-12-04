@@ -171,7 +171,10 @@ type PaymentRepository interface {
 	GetUserFinancePolicy(ctx context.Context, userID string) (discountPercent float64, accountActive bool, err error)
 	TrackPackageView(ctx context.Context, packageID, visitorKey string) (int64, error)
 	HasEverOwnedPackage(ctx context.Context, userID, packageID string) (bool, error)
-	HasPendingCheckout(ctx context.Context, userID, packageID, idempotencyKey string) (bool, error)
+	// GetPendingCheckout mengembalikan invoice pending yang masih berlaku untuk
+	// paket yang sama (selain idempotency key saat ini) agar checkout dapat
+	// melanjutkan pembayaran yang tertunda, bukan membuat invoice ganda.
+	GetPendingCheckout(ctx context.Context, userID, packageID, idempotencyKey string) (*Transaction, error)
 	ListMyTransactions(ctx context.Context, userID string) ([]MyTransaction, error)
 	ListPendingTransactions(ctx context.Context, userID string) ([]PendingTransaction, error)
 	ExpirePendingTransactions(ctx context.Context, now time.Time) (int64, error)

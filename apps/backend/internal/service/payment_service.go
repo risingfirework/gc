@@ -284,8 +284,16 @@ func (s *PaymentService) Checkout(ctx context.Context, userID, idempotencyKey st
 	if err := s.ensurePackageNotOwned(ctx, userID, input.PackageID); err != nil {
 		return nil, err
 	}
-	if err := s.ensureNoPendingCheckout(ctx, userID, input.PackageID, idempotencyKey); err != nil {
+	// Bila sudah ada invoice pending yang masih berlaku, lanjutkan pembayaran
+	// tersebut. Ini mencegah popup checkout langsung tertutup karena konflik
+	// "pending payment exists" saat pengguna mencoba membayar pesanan lama.
+	if existing, err := s.findPendingCheckout(ctx, userID, input.PackageID, idempotencyKey); err != nil {
 		return nil, err
+	} else if existing != nil {
+		if existing.PaymentURL == nil || strings.TrimSpace(*existing.PaymentURL) == "" || existing.ExpiresAt == nil {
+			return nil, domain.ErrPaymentInitializing
+		}
+		return &domain.CheckoutResponse{Transaction: *existing, PaymentURL: *existing.PaymentURL, ExpiresAt: *existing.ExpiresAt}, nil
 	}
 	// Validasi kode rujukan sebelum invoice dibuat, namun catat atribusinya
 	// hanya setelah transaksi benar-benar tersimpan.
@@ -358,17 +366,18 @@ func (s *PaymentService) ensurePackageNotOwned(ctx context.Context, userID, pack
 	return nil
 }
 
-// ensureNoPendingCheckout mencegah pembuatan invoice ganda untuk paket yang
-// sama selama masih ada invoice pending yang belum kedaluwarsa.
-func (s *PaymentService) ensureNoPendingCheckout(ctx context.Context, userID, packageID, idempotencyKey string) error {
-	exists, err := s.repository.HasPendingCheckout(ctx, userID, packageID, idempotencyKey)
+// findPendingCheckout mengembalikan invoice pending yang masih berlaku agar
+// checkout dapat melanjutkan pembayaran yang tertunda tanpa membuat invoice
+// ganda. Bila tidak ada, hasilnya nil.
+func (s *PaymentService) findPendingCheckout(ctx context.Context, userID, packageID, idempotencyKey string) (*domain.Transaction, error) {
+	item, err := s.repository.GetPendingCheckout(ctx, userID, packageID, idempotencyKey)
+	if errors.Is(err, domain.ErrTransactionNotFound) {
+		return nil, nil
+	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if exists {
-		return domain.ErrPendingPaymentExists
-	}
-	return nil
+	return item, nil
 }
 
 // validateCheckoutReferral memvalidasi kode rujukan tanpa mencatat atribusi.
