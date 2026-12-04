@@ -3,7 +3,7 @@
 import Link from "next/link";
 import LogoutButton from "./LogoutButton";
 
-export type StudentMenuView = "belajar" | "katalog" | "ranking" | "video" | "cbt" | "testimoni" | "profil";
+export type StudentMenuView = "belajar" | "katalog" | "ranking" | "video" | "cbt" | "testimoni" | "pesanan" | "profil";
 
 function itemClass(active: StudentMenuView, view: StudentMenuView, primary = false) {
   return `${active === view ? "active" : ""}${primary ? " menu-primary" : ""}`.trim();
@@ -16,6 +16,7 @@ export default function StudentMenu({ active, loggingOut, onLogout }: { active: 
       <Link className={itemClass(active, "katalog", true)} href="/dashboard?view=katalog">Daftar Katalog</Link>
       <Link className={itemClass(active, "cbt", true)} href="/dashboard?view=cbt">Ujian CBT</Link>
       <Link className={itemClass(active, "ranking", true)} href="/dashboard?view=ranking">Ranking Global</Link>
+      <Link className={itemClass(active, "pesanan", true)} href="/dashboard?view=pesanan">Pesanan</Link>
       <Link className={itemClass(active, "video")} href="/dashboard?view=video">Video</Link>
       <Link className={itemClass(active, "testimoni")} href="/testimoni">Testimoni</Link>
       <Link className={itemClass(active, "profil", true)} href="/dashboard?view=profil">Profil</Link>

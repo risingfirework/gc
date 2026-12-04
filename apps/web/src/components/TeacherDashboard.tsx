@@ -15,8 +15,9 @@ import ConfirmModal from "./ConfirmModal";
 import CBTSettingsPanel from "./CBTSettingsPanel";
 import QuestionShuffleSettings from "./QuestionShuffleSettings";
 import { TeacherCBTAccessBanner, TeacherCBTAccessModal } from "./TeacherCBTAccess";
+import OrderHistory from "./OrderHistory";
 
-type TeacherView = "ringkasan" | "katalog" | "cbt" | "komisi" | "pencairan" | "profil";
+type TeacherView = "ringkasan" | "katalog" | "cbt" | "komisi" | "pencairan" | "pesanan" | "profil";
 type Dialog = { kind: "package"; item?: AdminPackage; defaultExamType?: "sell" | "cbt" } | { kind: "question"; item?: AdminQuestion } | null;
 type DialogSubmit = { form: FormData } | { bundle: PackageBundleCreate } | { update: { form: FormData; exam: ExamEntry } };
 const money = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
@@ -161,7 +162,7 @@ export default function TeacherDashboard({ user, onLogout, loggingOut, onUserUpd
     finally { setSaving(""); }
   }
 
-  const menus: Array<[TeacherView, string]> = [["ringkasan", "Ringkasan"], ["katalog", "Bank Soal Saya"], ["cbt", "Bank Soal CBT"], ["komisi", "Komisi Saya"], ["pencairan", "Pencairan Dana"], ["profil", "Profil"]];
+  const menus: Array<[TeacherView, string]> = [["ringkasan", "Ringkasan"], ["katalog", "Bank Soal Saya"], ["cbt", "Bank Soal CBT"], ["komisi", "Komisi Saya"], ["pencairan", "Pencairan Dana"], ["pesanan", "Pesanan Saya"], ["profil", "Profil"]];
   const allPackages = data?.packages ?? [];
   const catalogQueryLower = catalogQuery.trim().toLowerCase();
   const visiblePackages = allPackages.filter((item) => (view === "cbt" ? item.exam_type === "cbt" : item.exam_type !== "cbt") && item.status === catalogStatusTab && (!catalogQueryLower || item.kode.toLowerCase().includes(catalogQueryLower) || item.title.toLowerCase().includes(catalogQueryLower)));
@@ -302,6 +303,11 @@ export default function TeacherDashboard({ user, onLogout, loggingOut, onUserUpd
         </form>
         <div className="admin-view-header"><div><h2>Status pengajuan</h2><p className="muted">Pantau proses pemeriksaan dan transfer oleh admin.</p></div></div>
         <AdminTable headers={["Tanggal","Tujuan","Nominal","Status","Catatan/Aksi"]}>{data.payout_requests.length?data.payout_requests.map(item=><tr key={item.id}><td>{new Date(item.submitted_at).toLocaleString("id-ID")}</td><td>{item.provider}<small>•••• {item.account_number.slice(-4)}</small></td><td><strong>{money.format(item.amount)}</strong></td><td><PayoutStatus status={item.status}/></td><td>{item.status==="submitted"?<button className="danger-action" disabled={saving!==""} onClick={()=>void cancelPayoutRequest(item.id)}>Batalkan</button>:item.status==="paid"&&item.proof_url?<a className="proof-link" href={item.proof_url} target="_blank" rel="noreferrer">Lihat bukti transfer</a>:item.transfer_reference||item.admin_note||"—"}</td></tr>):<tr><td colSpan={5} className="empty-state">Belum ada pengajuan pencairan.</td></tr>}</AdminTable>
+      </section>}
+
+      {view === "pesanan" && <section className="admin-view">
+        <div className="admin-view-header"><div><p className="eyebrow">Pesanan</p><h2>Riwayat pesanan paket</h2><p className="muted">Pantau pesanan yang belum dibayar, kedaluwarsa, atau sudah lunas. Pembayaran tertunda dapat dilanjutkan dari sini.</p></div></div>
+        <OrderHistory/>
       </section>}
 
       {view === "profil" && <section className="admin-view"><div className="admin-view-header"><div><p className="eyebrow">Profil</p><h2>Informasi akun</h2></div></div><ProfileEditor user={user} onUpdated={onUserUpdate} /></section>}

@@ -65,7 +65,7 @@ func (f *fakePaymentRepo) HasEverOwnedPackage(_ context.Context, _, _ string) (b
 func (f *fakePaymentRepo) HasPendingCheckout(_ context.Context, _, _, _ string) (bool, error) {
 	return f.pendingCheckout, nil
 }
-func (f *fakePaymentRepo) ListMyTransactions(_ context.Context, _ string) ([]domain.AdminTransaction, error) {
+func (f *fakePaymentRepo) ListMyTransactions(_ context.Context, _ string) ([]domain.MyTransaction, error) {
 	return nil, nil
 }
 func (f *fakePaymentRepo) ListPendingTransactions(_ context.Context, _ string) ([]domain.PendingTransaction, error) {

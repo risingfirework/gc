@@ -136,9 +136,16 @@ func (h *PaymentHandler) MyTransactions(w http.ResponseWriter, r *http.Request) 
 	}
 	items, err := h.service.ListMyTransactions(r.Context(), claims.UserID)
 	if err != nil {
+		if errors.Is(err, domain.ErrInvalidPayment) {
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
+			return
+		}
 		h.logger.ErrorContext(r.Context(), "list my transactions", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal server error")
 		return
+	}
+	if items == nil {
+		items = []domain.MyTransaction{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": items})
 }

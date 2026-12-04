@@ -32,6 +32,12 @@ const items: BottomNavItem[] = [
     icon: <><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4Z" /><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3" /></>,
   },
   {
+    view: "pesanan",
+    href: "/dashboard?view=pesanan",
+    label: "Pesanan",
+    icon: <><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z" /><path d="M9 8h6M9 12h6" /></>,
+  },
+  {
     view: "profil",
     href: "/dashboard?view=profil",
     label: "Profil",

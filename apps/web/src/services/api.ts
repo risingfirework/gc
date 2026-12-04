@@ -207,7 +207,7 @@ export type PackageExam = {
 };
 export type Transaction = { id: string; user_id: string; package_id: string; invoice_number: string; amount: number; payment_status: "pending" | "paid" | "failed" | "expired" | "refund_pending" | "refunded"; payment_method?: string; payment_url?: string; expires_at?: string; paid_at?: string; created_at: string };
 export type AppNotification = { id: string; user_id: string; title: string; body: string; link?: string; read_at?: string; created_at: string };
-export type MyTransaction = { id: string; invoice_number: string; package_title: string; amount: number; status: string; created_at: string };
+export type MyTransaction = { id: string; invoice_number: string; package_id: string; package_title: string; amount: number; status: string; payment_method?: string; payment_url?: string; expires_at?: string; paid_at?: string; created_at: string };
 export type PendingTransaction = { id: string; invoice_number: string; package_title: string; amount: number; payment_method?: string; payment_url: string; expires_at?: string };
 export type CheckoutResponse = { transaction: Transaction; payment_url: string; expires_at: string };
 export type UserPricingPolicy = { discount_percent: number; account_active: boolean };

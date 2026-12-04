@@ -187,7 +187,10 @@ func (s *PaymentService) TrackPackageView(ctx context.Context, packageID, visito
 	return s.repository.TrackPackageView(ctx, packageID, visitorKey)
 }
 
-func (s *PaymentService) ListMyTransactions(ctx context.Context, userID string) ([]domain.AdminTransaction, error) {
+func (s *PaymentService) ListMyTransactions(ctx context.Context, userID string) ([]domain.MyTransaction, error) {
+	if !validUUID(userID) {
+		return nil, domain.ErrInvalidPayment
+	}
 	return s.repository.ListMyTransactions(ctx, userID)
 }
 

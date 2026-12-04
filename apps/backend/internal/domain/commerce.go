@@ -91,6 +91,23 @@ type PendingTransaction struct {
 	ExpiresAt     time.Time `json:"expires_at,omitempty"`
 }
 
+// MyTransaction adalah ringkasan pesanan milik pengguna, termasuk pesanan
+// yang belum dibayar agar dapat dilacak dan dilanjutkan. Status pending yang
+// sudah melewati batas waktu dinormalisasi menjadi expired saat dibaca.
+type MyTransaction struct {
+	ID            string     `json:"id"`
+	InvoiceNumber string     `json:"invoice_number"`
+	PackageID     string     `json:"package_id"`
+	PackageTitle  string     `json:"package_title"`
+	Amount        float64    `json:"amount"`
+	Status        string     `json:"status"`
+	PaymentMethod string     `json:"payment_method,omitempty"`
+	PaymentURL    string     `json:"payment_url,omitempty"`
+	ExpiresAt     *time.Time `json:"expires_at,omitempty"`
+	PaidAt        *time.Time `json:"paid_at,omitempty"`
+	CreatedAt     time.Time  `json:"created_at"`
+}
+
 type UserPricingPolicy struct {
 	DiscountPercent float64 `json:"discount_percent"`
 	AccountActive   bool    `json:"account_active"`
@@ -151,7 +168,7 @@ type PaymentRepository interface {
 	TrackPackageView(ctx context.Context, packageID, visitorKey string) (int64, error)
 	HasEverOwnedPackage(ctx context.Context, userID, packageID string) (bool, error)
 	HasPendingCheckout(ctx context.Context, userID, packageID, idempotencyKey string) (bool, error)
-	ListMyTransactions(ctx context.Context, userID string) ([]AdminTransaction, error)
+	ListMyTransactions(ctx context.Context, userID string) ([]MyTransaction, error)
 	ListPendingTransactions(ctx context.Context, userID string) ([]PendingTransaction, error)
 	ExpirePendingTransactions(ctx context.Context, now time.Time) (int64, error)
 	GetInvoice(ctx context.Context, transactionID, requesterID string, isAdmin bool) (*Invoice, error)
@@ -245,7 +262,7 @@ type PaymentService interface {
 	GetPaymentSettings(ctx context.Context) (*PaymentSettings, error)
 	UpdatePaymentSettings(ctx context.Context, input PaymentSettingsInput) (*PaymentSettings, error)
 	TrackPackageView(ctx context.Context, packageID, visitorKey string) (int64, error)
-	ListMyTransactions(ctx context.Context, userID string) ([]AdminTransaction, error)
+	ListMyTransactions(ctx context.Context, userID string) ([]MyTransaction, error)
 	ListPendingTransactions(ctx context.Context, userID string) ([]PendingTransaction, error)
 	ExpirePendingTransactions(ctx context.Context) (int64, error)
 	GenerateInvoicePDF(ctx context.Context, transactionID, requesterID string, isAdmin bool) ([]byte, string, error)

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import { APIError, api, CBTLookupPackage, GlobalRanking, MyTransaction, OwnedPackage, Package, PackageExam, PendingTransaction, SiteSettings, tokenStore, User, UserPricingPolicy } from "@/services/api";
+import { APIError, api, CBTLookupPackage, GlobalRanking, OwnedPackage, Package, PackageExam, SiteSettings, tokenStore, User, UserPricingPolicy } from "@/services/api";
 import { rememberCBTToken } from "@/services/cbtToken";
 import AdminDashboard from "@/components/AdminDashboard";
 import TeacherDashboard from "@/components/TeacherDashboard";
@@ -17,15 +17,16 @@ import CatalogStats from "@/components/CatalogStats";
 import BrandLogo from "@/components/BrandLogo";
 import EmptyState from "@/components/EmptyState";
 import StudentBottomNav from "@/components/StudentBottomNav";
+import OrderHistory from "@/components/OrderHistory";
 import Toast, { ToastState } from "@/components/Toast";
 import { Skeleton, SkeletonExamRows, SkeletonOwnedGrid, SkeletonPackageGrid } from "@/components/Skeleton";
 import { VideoSection } from "@/components/YouTubeEmbed";
 
 const rupiah = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
-type DashboardView = "belajar" | "katalog" | "ranking" | "video" | "profil" | "cbt";
+type DashboardView = "belajar" | "katalog" | "ranking" | "video" | "profil" | "cbt" | "pesanan";
 type RankingLevel = NonNullable<User["school_level"]>;
 function parseDashboardView(value: string | null): DashboardView | undefined {
-  return value === "belajar" || value === "katalog" || value === "ranking" || value === "video" || value === "profil" || value === "cbt" ? value : undefined;
+  return value === "belajar" || value === "katalog" || value === "ranking" || value === "video" || value === "profil" || value === "cbt" || value === "pesanan" ? value : undefined;
 }
 function priceAfterDiscount(price: number, discountPercent: number) {
   return Math.round(price * (100 - discountPercent)) / 100;
@@ -127,8 +128,7 @@ function DashboardContent() {
   const [ranking, setRanking] = useState<GlobalRanking[]>([]);
   const [rankingLevel, setRankingLevel] = useState<RankingLevel>("SD");
   const [rankingMode, setRankingMode] = useState<"score" | "activity">("score");
-  const [myTransactions, setMyTransactions] = useState<MyTransaction[]>([]);
-  const [pendingPayments, setPendingPayments] = useState<PendingTransaction[]>([]);
+  const [historyRefresh, setHistoryRefresh] = useState(0);
   const [selected, setSelected] = useState<Package>();
   const [pricingPolicy, setPricingPolicy] = useState<UserPricingPolicy>();
   const [method, setMethod] = useState<"qris" | "virtual_account" | "e_wallet">("qris");
@@ -177,33 +177,10 @@ function DashboardContent() {
     api.globalRanking(rankingLevel, 1, 50, rankingMode === "activity" ? "activity" : undefined).then((result) => setRanking(result.items)).catch((reason) => setError(reason instanceof Error ? reason.message : "Ranking gagal dimuat."));
   }, [router, rankingLevel, rankingMode]);
 
-  useEffect(() => {
-    if (!tokenStore.hasToken()) return;
-    api.myTransactions().then(setMyTransactions).catch(() => undefined);
-    api.pendingTransactions().then(setPendingPayments).catch(() => undefined);
-  }, [router]);
-
   async function logout() {
     if (loggingOut) return;
     setLoggingOut(true);
     try { await api.logout(); } finally { router.replace("/"); }
-  }
-
-  async function downloadInvoice(transactionID: string) {
-    try {
-      const blob = await api.downloadInvoice(transactionID);
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = "invoice.pdf";
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
-      setToast({ message: "Invoice berhasil diunduh.", tone: "success" });
-    } catch (reason) {
-      setToast({ message: reason instanceof APIError ? reason.message : "Invoice gagal diunduh.", tone: "error" });
-    }
   }
 
   async function checkout() {
@@ -216,16 +193,11 @@ function DashboardContent() {
       if (paymentWindow) paymentWindow.location.replace(response.payment_url);
       else window.location.assign(response.payment_url);
       setSelected(undefined);
-      api.pendingTransactions().then(setPendingPayments).catch(() => undefined);
+      setHistoryRefresh((current) => current + 1);
     } catch (reason) {
       paymentWindow?.close();
       setToast({ message: reason instanceof APIError ? reason.message : "Checkout gagal dibuat.", tone: "error" });
     } finally { setLoading(false); }
-  }
-
-  function resumePayment(item: PendingTransaction) {
-    const paymentWindow = window.open(item.payment_url, "tka-payment", "popup,width=520,height=760");
-    if (!paymentWindow) window.location.assign(item.payment_url);
   }
 
   function openPackage(item:Package) {
@@ -248,6 +220,7 @@ function DashboardContent() {
       await api.claimFreePackage(selected.id);
       setSelected(undefined);
       setToast({ message: "Paket gratis berhasil diambil. Selamat belajar!", tone: "success" });
+      setHistoryRefresh((current) => current + 1);
       api.packagesMine().then(setMyPackages).catch(() => undefined);
     } catch (reason) {
       setToast({ message: reason instanceof APIError ? reason.message : "Gagal mengambil paket gratis.", tone: "error" });
@@ -298,13 +271,8 @@ function DashboardContent() {
         </section>
         <VideoSection videos={siteSettings?.youtube_videos ?? []} eyebrow="Video" title={siteSettings?.platform_name?`Tonton panduan belajar ${siteSettings.platform_name}`:"Tonton panduan belajar"} lead="Pelajari alur tryout, analisis nilai, dan tips biar makin siap."/>
         <section className="dashboard-section panel-view">
-          <div className="section-heading"><div><p className="eyebrow">Pembelian</p><h2>Riwayat transaksi</h2></div></div>
-          {myTransactions.length === 0 && pendingPayments.length === 0
-            ? <EmptyState icon="cart" title="Belum ada transaksi" description="Pembelian paket dan invoice akan muncul di sini setelah kamu menyelesaikan pembayaran." action={{ label: "Lihat katalog", href: "/dashboard?view=katalog" }}/>
-            : <div className="card transactions-table-card"><div className="transactions-table-wrap"><table className="transactions-table"><thead><tr><th>Invoice</th><th>Paket</th><th>Tanggal</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>
-              {pendingPayments.map((item) => <tr key={item.id}><td><strong>{item.invoice_number}</strong></td><td>{item.package_title}</td><td>{item.expires_at ? `Sampai ${new Date(item.expires_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}` : "Menunggu"}</td><td>{rupiah.format(item.amount)}</td><td><span className="status-pill pending">Menunggu pembayaran</span></td><td><button type="button" className="button small-btn" onClick={() => resumePayment(item)}>Lanjutkan bayar</button></td></tr>)}
-              {myTransactions.map((item) => <tr key={item.id}><td><strong>{item.invoice_number}</strong></td><td>{item.package_title}</td><td>{new Date(item.created_at).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })}</td><td>{rupiah.format(item.amount)}</td><td><span className={`status-pill ${item.status}`}>{item.status === "paid" ? "Lunas" : "Direfund"}</span></td><td><button type="button" className="button secondary small-btn" onClick={() => void downloadInvoice(item.id)}>Unduh invoice</button></td></tr>)}
-            </tbody></table></div></div>}
+          <div className="section-heading"><div><p className="eyebrow">Pembelian</p><h2>Riwayat pesanan</h2></div><Link className="button secondary small-btn" href="/dashboard?view=pesanan">Lihat semua</Link></div>
+          <OrderHistory refreshKey={historyRefresh}/>
         </section>
       </>}
 
@@ -318,6 +286,12 @@ function DashboardContent() {
             : catalogPackages.length === 0
               ? <EmptyState icon="catalog" title={`Belum ada paket aktif untuk jenjang ${user.school_level === "SMA" ? "SMA / SMK" : user.school_level}`} description="Paket baru akan tampil otomatis di sini setelah dipublikasikan oleh pengelola." action={{ label: "Lihat ranking", href: "/dashboard?view=ranking" }}/>
               : <PackageGrid items={catalogPackages} ownedItems={myPackages} onBuy={openPackage} policy={pricingPolicy} />}
+      </section>}
+
+      {activeView === "pesanan" && <section className="dashboard-section panel-view">
+        <div className="section-heading"><div><p className="eyebrow">Pesanan</p><h2>Riwayat pesanan</h2></div></div>
+        <p className="muted">Pantau pesanan yang belum dibayar, sedang diproses, atau sudah lunas. Pembayaran yang tertunda dapat dilanjutkan dari sini.</p>
+        <OrderHistory refreshKey={historyRefresh}/>
       </section>}
 
       {activeView === "ranking" && <section className="dashboard-section panel-view">

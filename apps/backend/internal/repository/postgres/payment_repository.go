@@ -506,20 +506,29 @@ func (r *PaymentRepository) ProcessWebhook(ctx context.Context, event domain.Pay
 	return true, nil
 }
 
-func (r *PaymentRepository) ListMyTransactions(ctx context.Context, userID string) ([]domain.AdminTransaction, error) {
-	const query = `SELECT t.id, t.invoice_number, COALESCE(p.title,''), t.amount, t.payment_status, t.created_at
+// ListMyTransactions mengembalikan seluruh pesanan milik pengguna (pending,
+// paid, failed, expired, refund) agar status pembayaran dapat dilacak dari
+// panel pengguna. Invoice pending yang sudah lewat batas waktu ditampilkan
+// sebagai expired meski scheduler belum sempat menandainya.
+func (r *PaymentRepository) ListMyTransactions(ctx context.Context, userID string) ([]domain.MyTransaction, error) {
+	const query = `SELECT t.id, t.invoice_number, COALESCE(t.package_id::text,''), COALESCE(p.title,''),
+		t.amount,
+		CASE WHEN t.payment_status='pending' AND t.expires_at IS NOT NULL AND t.expires_at <= NOW()
+			THEN 'expired' ELSE t.payment_status END,
+		COALESCE(t.payment_method,''), COALESCE(t.payment_url,''), t.expires_at, t.paid_at, t.created_at
 		FROM transactions t LEFT JOIN packages p ON p.id=t.package_id
-		WHERE t.user_id=$1 AND t.payment_status IN ('paid','refunded')
+		WHERE t.user_id=$1
 		ORDER BY t.created_at DESC LIMIT 50`
 	rows, err := r.db.Query(ctx, query, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list my transactions: %w", err)
 	}
 	defer rows.Close()
-	items := make([]domain.AdminTransaction, 0, 16)
+	items := make([]domain.MyTransaction, 0, 16)
 	for rows.Next() {
-		var item domain.AdminTransaction
-		if err := rows.Scan(&item.ID, &item.InvoiceNumber, &item.PackageTitle, &item.Amount, &item.Status, &item.CreatedAt); err != nil {
+		var item domain.MyTransaction
+		if err := rows.Scan(&item.ID, &item.InvoiceNumber, &item.PackageID, &item.PackageTitle, &item.Amount,
+			&item.Status, &item.PaymentMethod, &item.PaymentURL, &item.ExpiresAt, &item.PaidAt, &item.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan my transaction: %w", err)
 		}
 		items = append(items, item)
