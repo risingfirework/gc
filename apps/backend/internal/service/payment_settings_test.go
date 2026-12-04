@@ -106,6 +106,58 @@ func TestUpdatePaymentSettingsPersistsEncryptedAndMasks(t *testing.T) {
 	}
 }
 
+func TestUpdatePaymentSettingsPersistsPaymentEnvironment(t *testing.T) {
+	svc, store, settings, err := updateSettingsSvc(t, domain.PaymentSettingsInput{
+		Provider:           "duitku",
+		MerchantCode:       "DS38941",
+		SecretKey:          "duitku-api-key-rahasia",
+		PaymentEnvironment: "production",
+		BaseURL:            paymentSettingString("https://api-prod.duitku.com"),
+	})
+	if err != nil {
+		t.Fatalf("update settings: %v", err)
+	}
+	if store.stored == nil || store.stored.PaymentEnvironment != "production" {
+		t.Fatalf("expected production environment persisted, got %+v", store.stored)
+	}
+	if settings.PaymentEnvironment != "production" {
+		t.Fatalf("expected response payment_environment production, got %q", settings.PaymentEnvironment)
+	}
+	if _, ok := svc.gateway.Get().(*DuitkuGateway); !ok {
+		t.Fatalf("expected live gateway swapped to DuitkuGateway, got %T", svc.gateway.Get())
+	}
+}
+
+func TestUpdatePaymentSettingsDefaultsPaymentEnvironmentToSandbox(t *testing.T) {
+	_, store, settings, err := updateSettingsSvc(t, domain.PaymentSettingsInput{
+		Provider:     "xendit",
+		SecretKey:    "xnd_development_sk_rahasia_123456789",
+		WebhookToken: "callbacktoken-panjang-32-karakter-xyz",
+	})
+	if err != nil {
+		t.Fatalf("update settings: %v", err)
+	}
+	if store.stored.PaymentEnvironment != "sandbox" {
+		t.Fatalf("expected sandbox default, got %q", store.stored.PaymentEnvironment)
+	}
+	if settings.PaymentEnvironment != "sandbox" {
+		t.Fatalf("expected response payment_environment sandbox, got %q", settings.PaymentEnvironment)
+	}
+}
+
+func TestUpdatePaymentSettingsRejectsSandboxURLInProductionMode(t *testing.T) {
+	_, _, _, err := updateSettingsSvc(t, domain.PaymentSettingsInput{
+		Provider:           "duitku",
+		MerchantCode:       "DS38941",
+		SecretKey:          "duitku-api-key-rahasia",
+		PaymentEnvironment: "production",
+		BaseURL:            paymentSettingString("https://api-sandbox.duitku.com"),
+	})
+	if err == nil {
+		t.Fatal("expected sandbox base URL to be rejected in production mode")
+	}
+}
+
 func TestUpdatePaymentSettingsIgnoresBlankCredentialsToKeepStored(t *testing.T) {
 	store := &fakeSettingsStore{}
 	svc := newSettingsTestSvc(store, PaymentSettingsEnv{})

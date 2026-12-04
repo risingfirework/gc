@@ -27,6 +27,16 @@ func defaultPaymentBaseURL(provider string) string {
 	return defaultXenditBaseURL
 }
 
+// normalizePaymentEnvironment memastikan nilai yang dipakai hanya "sandbox"
+// atau "production". Nilai kosong/tak dikenal dianggap sandbox agar tidak
+// memaksa aturan endpoint produksi secara tidak sengaja.
+func normalizePaymentEnvironment(value string) string {
+	if strings.EqualFold(strings.TrimSpace(value), "production") {
+		return "production"
+	}
+	return "sandbox"
+}
+
 // GetPaymentSettings mengembalikan tampilan ter-mask dari konfigurasi
 // pembayaran. Nilai rahasia (secret key & webhook token) tidak pernah
 // dikembalikan secara utuh.
@@ -59,6 +69,7 @@ func (s *PaymentService) GetPaymentSettings(ctx context.Context) (*domain.Paymen
 	merged := &domain.EncryptedPaymentSettings{
 		Provider:           provider,
 		MerchantCode:       merchantCode,
+		PaymentEnvironment: normalizePaymentEnvironment(firstNonEmpty(current.PaymentEnvironment, s.environment)),
 		BaseURL:            firstNonEmpty(current.BaseURL, envValue(envMatches, s.envDefaults.BaseURL), defaultPaymentBaseURL(provider)),
 		CallbackURL:        effectiveOptionalURL(nil, current.CallbackURL, envValue(envMatches, s.envDefaults.CallbackURL), storedConfigured),
 		SuccessRedirectURL: effectiveOptionalURL(nil, current.SuccessRedirectURL, s.envDefaults.SuccessRedirectURL, storedConfigured),
@@ -104,10 +115,7 @@ func (s *PaymentService) LoadPaymentSettings(ctx context.Context) error {
 	merchantCode := firstNonEmpty(current.MerchantCode, envValue(envMatches, s.envDefaults.MerchantCode))
 	storedConfigured := hasStoredPaymentConfig(current)
 	// Gunakan PaymentEnvironment dari database jika sudah diset, lain gunakan environment global
-	effectiveEnv := current.PaymentEnvironment
-	if effectiveEnv == "" {
-		effectiveEnv = s.environment
-	}
+	effectiveEnv := normalizePaymentEnvironment(firstNonEmpty(current.PaymentEnvironment, s.environment))
 	baseURL := firstNonEmpty(current.BaseURL, envValue(envMatches, s.envDefaults.BaseURL), defaultPaymentBaseURL(provider))
 	callbackURL := effectiveOptionalURL(nil, current.CallbackURL, envValue(envMatches, s.envDefaults.CallbackURL), storedConfigured)
 	if err := validatePaymentBaseURLForProvider(baseURL, effectiveEnv, provider); err != nil {
@@ -154,11 +162,8 @@ func (s *PaymentService) UpdatePaymentSettings(ctx context.Context, input domain
 			return nil, fmt.Errorf("%s: %w", label, err)
 		}
 	}
-	// Gunakan PaymentEnvironment dari database jika sudah diset, lain gunakan environment global
-	effectiveEnv := current.PaymentEnvironment
-	if effectiveEnv == "" {
-		effectiveEnv = s.environment
-	}
+	// Gunakan environment dari input terbaru, lalu nilai tersimpan, lalu env global.
+	effectiveEnv := normalizePaymentEnvironment(firstNonEmpty(input.PaymentEnvironment, current.PaymentEnvironment, s.environment))
 	if err := validatePaymentBaseURLForProvider(baseURL, effectiveEnv, provider); err != nil {
 		return nil, fmt.Errorf("base url: %w", err)
 	}
@@ -212,6 +217,7 @@ func (s *PaymentService) UpdatePaymentSettings(ctx context.Context, input domain
 		MerchantCode:           merchantCode,
 		SecretKeyCiphertext:    secretCiphertext,
 		WebhookTokenCiphertext: tokenCiphertext,
+		PaymentEnvironment:     effectiveEnv,
 		BaseURL:                baseURL,
 		CallbackURL:            callbackURL,
 		SuccessRedirectURL:     successURL,

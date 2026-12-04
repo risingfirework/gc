@@ -176,6 +176,7 @@ type PaymentSettingsInput struct {
 	MerchantCode       string  `json:"merchant_code"`
 	SecretKey          string  `json:"secret_key"`
 	WebhookToken       string  `json:"webhook_token"`
+	PaymentEnvironment string  `json:"payment_environment"`
 	BaseURL            *string `json:"base_url"`
 	CallbackURL        *string `json:"callback_url"`
 	SuccessRedirectURL *string `json:"success_redirect_url"`
