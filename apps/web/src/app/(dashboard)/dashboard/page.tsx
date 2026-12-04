@@ -160,6 +160,30 @@ function DashboardContent() {
     api.siteSettings().then(setSiteSettings).catch(()=>undefined);
   }, [router]);
 
+  // Pembayaran terjadi di popup gateway. Saat pengguna kembali ke halaman ini,
+  // muat ulang paket yang dimiliki supaya menu Belajar dan status katalog
+  // ("sudah dimiliki") langsung sinkron tanpa perlu reload manual.
+  useEffect(() => {
+    if (!tokenStore.hasToken()) return;
+    const refreshOwned = () => {
+      if (document.visibilityState === "hidden") return;
+      api.packagesMine().then(setMyPackages).catch(() => undefined);
+    };
+    window.addEventListener("focus", refreshOwned);
+    document.addEventListener("visibilitychange", refreshOwned);
+    return () => {
+      window.removeEventListener("focus", refreshOwned);
+      document.removeEventListener("visibilitychange", refreshOwned);
+    };
+  }, []);
+
+  // Muat ulang kepemilikan paket setiap kali masuk ke Belajar atau Katalog,
+  // sebagai jaring pengaman bila event focus tidak sempat terpicu.
+  useEffect(() => {
+    if (!tokenStore.hasToken() || (activeView !== "belajar" && activeView !== "katalog")) return;
+    api.packagesMine().then(setMyPackages).catch(() => undefined);
+  }, [activeView]);
+
   useEffect(() => {
     if (!tokenStore.hasToken() || myPackages.length === 0) return;
     let cancelled = false;
