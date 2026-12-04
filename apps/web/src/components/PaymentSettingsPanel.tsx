@@ -15,7 +15,10 @@ export default function PaymentSettingsPanel() {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setError(""); setMessage("");
-    const form = new FormData(event.currentTarget);
+    // currentTarget menjadi null setelah handler async selesai, jadi simpan
+    // referensi elemen form lebih dulu.
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const input: PaymentSettingsInput = {};
     const baseUrl = String(form.get("base_url") ?? "").trim();
     const success = String(form.get("success_redirect_url") ?? "").trim();
@@ -41,7 +44,7 @@ export default function PaymentSettingsPanel() {
       setSettings(saved);
       setProvider(saved.provider);
       setPaymentEnvironment(saved.payment_environment || "sandbox");
-      event.currentTarget.reset();
+      formElement.reset();
       setMessage("Konfigurasi tersimpan dan langsung berlaku tanpa restart server.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Pengaturan gagal disimpan."); }
     finally { setSaving(false); }
