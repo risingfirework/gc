@@ -96,6 +96,7 @@ func (g *DuitkuGateway) CreatePaymentSession(ctx context.Context, transaction do
 		ReturnURL:    firstNonEmpty(g.successURL, g.failureURL),
 		ExpiryPeriod: duitkuExpiryMinutes,
 	}
+	startedAt := g.now().UTC()
 	var response duitkuInvoiceResponse
 	if err := g.doJSON(ctx, http.MethodPost, "/api/merchant/createInvoice", request, &response); err != nil {
 		return nil, err
@@ -103,7 +104,16 @@ func (g *DuitkuGateway) CreatePaymentSession(ctx context.Context, transaction do
 	if strings.TrimSpace(response.Reference) == "" || strings.TrimSpace(response.PaymentURL) == "" || response.StatusCode != "00" {
 		return nil, fmt.Errorf("duitku createInvoice gagal: %s %s", response.StatusCode, truncate(response.StatusMessage, 200))
 	}
-	return &domain.PaymentSession{ID: strings.TrimSpace(response.Reference), URL: strings.TrimSpace(response.PaymentURL)}, nil
+	// expiryPeriod Duitku dihitung sejak invoice dibuat di sisi provider. Pakai
+	// waktu mulai request agar batas lokal tidak pernah lebih panjang dari yang
+	// ditampilkan di halaman Duitku.
+	expiresAt := startedAt.Add(duitkuExpiryMinutes * time.Minute)
+	if transaction.ExpiresAt != nil && transaction.ExpiresAt.Before(expiresAt) {
+		expiresAt = *transaction.ExpiresAt
+	}
+	return &domain.PaymentSession{
+		ID: strings.TrimSpace(response.Reference), URL: strings.TrimSpace(response.PaymentURL), ExpiresAt: &expiresAt,
+	}, nil
 }
 
 // CreateRefund tidak didukung Duitku POP. Refund diproses manual dari

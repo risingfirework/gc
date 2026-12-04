@@ -46,6 +46,9 @@ func (f *fakePaymentRepo) ReserveTransaction(_ context.Context, tx domain.Transa
 func (f *fakePaymentRepo) AttachPaymentSession(_ context.Context, txID string, session domain.PaymentSession) (*domain.Transaction, error) {
 	url := session.URL
 	expires := time.Now().Add(time.Hour)
+	if session.ExpiresAt != nil {
+		expires = *session.ExpiresAt
+	}
 	return &domain.Transaction{ID: txID, PackageID: "22222222-2222-2222-2222-222222222222", PaymentMethod: ptrString("qris"), PaymentURL: &url, ExpiresAt: &expires}, nil
 }
 func (f *fakePaymentRepo) FailPaymentInitialization(context.Context, string) error { return nil }

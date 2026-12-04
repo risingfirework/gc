@@ -129,6 +129,10 @@ type PaymentSession struct {
 	ID               string
 	PaymentRequestID string
 	URL              string
+	// ExpiresAt adalah batas waktu yang ditetapkan provider pembayaran. Bila
+	// diisi, nilai ini menggantikan perkiraan lokal agar status pesanan tidak
+	// lebih panjang dari masa berlaku halaman pembayaran gateway.
+	ExpiresAt *time.Time
 }
 
 type PaymentRefund struct {

@@ -82,7 +82,7 @@ func (g *XenditGateway) CreatePaymentSession(ctx context.Context, transaction do
 	if strings.TrimSpace(response.ID) == "" || strings.TrimSpace(response.URL) == "" {
 		return nil, fmt.Errorf("xendit session response tidak lengkap")
 	}
-	return &domain.PaymentSession{ID: response.ID, PaymentRequestID: response.PaymentRequestID, URL: response.URL}, nil
+	return &domain.PaymentSession{ID: response.ID, PaymentRequestID: response.PaymentRequestID, URL: response.URL, ExpiresAt: transaction.ExpiresAt}, nil
 }
 
 type xenditRefundRequest struct {

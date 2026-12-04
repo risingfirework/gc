@@ -20,9 +20,28 @@ function statusLabel(status: string) {
   return statusLabels[status] ?? status;
 }
 
-function canBePaid(item: MyTransaction) {
+function canBePaid(item: MyTransaction, now: number) {
   if (item.status !== "pending" || !item.payment_url) return false;
-  return !item.expires_at || new Date(item.expires_at).getTime() > Date.now();
+  return !item.expires_at || new Date(item.expires_at).getTime() > now;
+}
+
+// effectiveStatus menyesuaikan status pending yang sudah melewati batas waktu
+// gateway secara langsung, tanpa menunggu scheduler backend.
+function effectiveStatus(item: MyTransaction, now: number) {
+  if (item.status === "pending" && item.expires_at && new Date(item.expires_at).getTime() <= now) {
+    return "expired";
+  }
+  return item.status;
+}
+
+function remainingTime(item: MyTransaction, now: number) {
+  if (!item.expires_at) return "";
+  const diff = new Date(item.expires_at).getTime() - now;
+  if (diff <= 0) return "";
+  const totalSeconds = Math.floor(diff / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
 export default function OrderHistory({ refreshKey = 0 }: { refreshKey?: number }) {
@@ -30,6 +49,7 @@ export default function OrderHistory({ refreshKey = 0 }: { refreshKey?: number }
   const [error, setError] = useState("");
   const [downloading, setDownloading] = useState("");
   const [toast, setToast] = useState<ToastState>(null);
+  const [now, setNow] = useState(() => Date.now());
   const closeToast = useCallback(() => setToast(null), []);
 
   const load = useCallback(() => {
@@ -46,9 +66,19 @@ export default function OrderHistory({ refreshKey = 0 }: { refreshKey?: number }
 
   useEffect(() => { load(); }, [load, refreshKey]);
 
+  // Detak waktu agar tombol bayar hilang tepat saat batas waktu gateway lewat,
+  // meski halaman tidak di-refresh.
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   // Segarkan status setelah pengguna kembali dari jendela pembayaran.
   useEffect(() => {
-    const onFocus = () => load();
+    const onFocus = () => {
+      setNow(Date.now());
+      load();
+    };
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [load]);
@@ -98,8 +128,10 @@ export default function OrderHistory({ refreshKey = 0 }: { refreshKey?: number }
           <thead><tr><th>Invoice</th><th>Paket</th><th>Total</th><th>Status</th><th>Aksi</th></tr></thead>
           <tbody>
             {items.map((item) => {
-              const payable = canBePaid(item);
-              const downloadable = item.status === "paid" || item.status === "refunded";
+              const status = effectiveStatus(item, now);
+              const payable = canBePaid(item, now);
+              const downloadable = status === "paid" || status === "refunded";
+              const remaining = remainingTime(item, now);
               return <tr key={item.id}>
                 <td>
                   <strong>{item.invoice_number}</strong>
@@ -108,8 +140,9 @@ export default function OrderHistory({ refreshKey = 0 }: { refreshKey?: number }
                 <td>{item.package_title || "Paket tidak tersedia"}</td>
                 <td>{rupiah.format(item.amount)}</td>
                 <td>
-                  <span className={`status-pill ${item.status}`}>{statusLabel(item.status)}</span>
-                  {item.status === "pending" && item.expires_at && <small className="order-date">Bayar sebelum {new Date(item.expires_at).toLocaleString("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</small>}
+                  <span className={`status-pill ${status}`}>{statusLabel(status)}</span>
+                  {status === "pending" && remaining && <small className="order-date">Bayar dalam {remaining}</small>}
+                  {status === "pending" && item.expires_at && <small className="order-date">Sebelum {new Date(item.expires_at).toLocaleString("id-ID", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</small>}
                   {item.paid_at && <small className="order-date">Dibayar {new Date(item.paid_at).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })}</small>}
                 </td>
                 <td>

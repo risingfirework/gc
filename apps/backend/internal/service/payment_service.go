@@ -54,7 +54,7 @@ func (g *HMACPaymentGateway) CreatePaymentSession(_ context.Context, transaction
 	query.Set("amount", amount)
 	query.Set("signature", hex.EncodeToString(mac.Sum(nil)))
 	base.RawQuery = query.Encode()
-	return &domain.PaymentSession{ID: transaction.InvoiceNumber, URL: base.String()}, nil
+	return &domain.PaymentSession{ID: transaction.InvoiceNumber, URL: base.String(), ExpiresAt: transaction.ExpiresAt}, nil
 }
 
 func (g *HMACPaymentGateway) CreateRefund(context.Context, domain.Transaction, string) (*domain.PaymentRefund, error) {

@@ -263,12 +263,13 @@ func (r *PaymentRepository) ReserveTransaction(ctx context.Context, item domain.
 
 func (r *PaymentRepository) AttachPaymentSession(ctx context.Context, transactionID string, session domain.PaymentSession) (*domain.Transaction, error) {
 	const query = `UPDATE transactions SET payment_url=$2, provider_session_id=$3,
-		provider_payment_request_id=NULLIF($4,''), updated_at=NOW()
+		provider_payment_request_id=NULLIF($4,''),
+		expires_at=COALESCE($5::timestamptz, expires_at), updated_at=NOW()
 		WHERE id=$1 AND payment_status='pending'
 		RETURNING id,user_id,package_id,invoice_number,amount,platform_commission,payment_status,payment_method,payment_url,
 			expires_at,paid_at,created_at,provider_session_id,provider_payment_request_id,provider_refund_id`
 	var item domain.Transaction
-	if err := r.db.QueryRow(ctx, query, transactionID, session.URL, session.ID, session.PaymentRequestID).Scan(
+	if err := r.db.QueryRow(ctx, query, transactionID, session.URL, session.ID, session.PaymentRequestID, session.ExpiresAt).Scan(
 		&item.ID, &item.UserID, &item.PackageID, &item.InvoiceNumber, &item.Amount, &item.PlatformCommission, &item.PaymentStatus,
 		&item.PaymentMethod, &item.PaymentURL, &item.ExpiresAt, &item.PaidAt, &item.CreatedAt, &item.ProviderSessionID,
 		&item.ProviderPaymentRequestID, &item.ProviderRefundID); errors.Is(err, pgx.ErrNoRows) {

@@ -58,6 +58,9 @@ func TestDuitkuCreatePaymentSession(t *testing.T) {
 	if session.ID != "D0001REF" || session.URL != "https://app-sandbox.duitku.test/checkout?reference=D0001REF" {
 		t.Fatalf("unexpected session: %+v", session)
 	}
+	if session.ExpiresAt == nil || !session.ExpiresAt.Equal(fixed.Add(10*time.Minute)) {
+		t.Fatalf("unexpected session expiry: %v", session.ExpiresAt)
+	}
 	if body["paymentAmount"] != float64(75000) || body["merchantOrderId"] != "TKA-20261202-120000-ABCDEF12" || body["expiryPeriod"] != float64(10) {
 		t.Fatalf("unexpected body: %#v", body)
 	}
