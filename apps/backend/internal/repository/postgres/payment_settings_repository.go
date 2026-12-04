@@ -39,11 +39,21 @@ func (r *PaymentSettingsRepository) UpsertPaymentSettings(ctx context.Context, s
 		SET provider=$1,merchant_code=$2,secret_key_encrypted=$3,webhook_token_encrypted=$4,
 			base_url=$5,callback_url=$6,success_redirect_url=$7,failure_redirect_url=$8,payment_environment=$9,updated_at=NOW()
 		WHERE singleton=TRUE RETURNING updated_at`,
-		settings.Provider, settings.MerchantCode, settings.SecretKeyCiphertext, settings.WebhookTokenCiphertext, settings.BaseURL,
+		settings.Provider, settings.MerchantCode, nonNullBytes(settings.SecretKeyCiphertext), nonNullBytes(settings.WebhookTokenCiphertext), settings.BaseURL,
 		settings.CallbackURL, settings.SuccessRedirectURL, settings.FailureRedirectURL, settings.PaymentEnvironment).Scan(&updatedAt)
 	if err != nil {
 		return fmt.Errorf("upsert payment settings: %w", err)
 	}
 	settings.UpdatedAt = updatedAt
 	return nil
+}
+
+// nonNullBytes memetakan ciphertext nil ke bytea kosong. Kolom *_encrypted
+// bersifat NOT NULL, sedangkan provider seperti Duitku tidak memakai webhook
+// token sehingga nilai terenkripsinya memang kosong.
+func nonNullBytes(value []byte) []byte {
+	if value == nil {
+		return []byte{}
+	}
+	return value
 }

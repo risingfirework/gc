@@ -316,10 +316,10 @@ func effectiveOptionalURL(input *string, stored, envFallback string, storedConfi
 }
 
 func hasStoredPaymentConfig(settings *domain.EncryptedPaymentSettings) bool {
-	// UpdatePaymentSettings selalu mengenkripsi webhook token (walau kosong
-	// untuk Duitku). Keberadaan ciphertext ini membedakan row bootstrap
-	// migrasi dari konfigurasi yang benar-benar pernah disimpan owner.
-	return len(settings.WebhookTokenCiphertext) > 0
+	// Row bootstrap migrasi punya ciphertext kosong dan merchant code kosong.
+	// Duitku tidak memakai webhook token, jadi keberadaan secret key atau
+	// merchant code juga menandakan konfigurasi pernah disimpan owner.
+	return len(settings.WebhookTokenCiphertext) > 0 || len(settings.SecretKeyCiphertext) > 0 || strings.TrimSpace(settings.MerchantCode) != ""
 }
 
 func maskedSecret(value string) string {
