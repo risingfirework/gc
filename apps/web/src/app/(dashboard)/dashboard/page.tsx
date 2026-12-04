@@ -23,10 +23,10 @@ import { Skeleton, SkeletonExamRows, SkeletonOwnedGrid, SkeletonPackageGrid } fr
 import { VideoSection } from "@/components/YouTubeEmbed";
 
 const rupiah = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
-type DashboardView = "belajar" | "katalog" | "ranking" | "video" | "profil" | "cbt" | "pesanan";
+type DashboardView = "home" | "belajar" | "katalog" | "ranking" | "video" | "profil" | "cbt" | "pesanan";
 type RankingLevel = NonNullable<User["school_level"]>;
 function parseDashboardView(value: string | null): DashboardView | undefined {
-  return value === "belajar" || value === "katalog" || value === "ranking" || value === "video" || value === "profil" || value === "cbt" || value === "pesanan" ? value : undefined;
+  return value === "home" || value === "belajar" || value === "katalog" || value === "ranking" || value === "video" || value === "profil" || value === "cbt" || value === "pesanan" ? value : undefined;
 }
 function priceAfterDiscount(price: number, discountPercent: number) {
   return Math.round(price * (100 - discountPercent)) / 100;
@@ -121,7 +121,7 @@ function DashboardContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [user, setUser] = useState<User | null>(null);
-  const activeView = parseDashboardView(searchParams.get("view")) ?? "belajar";
+  const activeView = parseDashboardView(searchParams.get("view")) ?? "home";
   const [packages, setPackages] = useState<Package[]>([]);
   const [myPackages, setMyPackages] = useState<OwnedPackage[]>([]);
   const [examsByPackage, setExamsByPackage] = useState<Record<string, PackageExam[] | undefined>>({});
@@ -278,8 +278,9 @@ function DashboardContent() {
     <section className="dashboard">
       {error && <p className="error">{error}</p>}
 
+      {activeView === "home" && <div className="panel-hero"><HeroSlider onStart={() => router.push("/dashboard?view=katalog")} compact slides={siteSettings?.hero_slides} intervalMS={siteSettings?.hero_interval_ms}/></div>}
+
       {activeView === "belajar" && <>
-        <div className="panel-hero"><HeroSlider onStart={() => router.push("/dashboard?view=katalog")} compact slides={siteSettings?.hero_slides} intervalMS={siteSettings?.hero_interval_ms}/></div>
         {nextExam && <section className="resume-banner" aria-label="Ujian berikutnya">
           <span className="resume-banner-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 4h14v17H5z"/><path d="M9 4.5V3h6v1.5M9 9h6M9 13h6"/><path d="m10.5 17 1.8 1.8L15.5 15"/></svg></span>
           <div className="resume-banner-copy"><p className="eyebrow">Ujian berikutnya</p><strong>{nextExam.exam.title}</strong><span>{nextExam.pkg.title} · {nextExam.exam.total_questions} soal · {nextExam.exam.duration_minutes} menit</span></div>
@@ -349,7 +350,7 @@ function DashboardContent() {
         {cbtResults !== null && <CBTResultPanel packages={cbtResults} onSelect={(examID) => { rememberCBTToken(examID, cbtToken); router.push(`/cbt/${examID}`); }} onReview={(attemptID) => router.push(`/dashboard/results/${attemptID}`)}/>}
       </section>}
 
-      <TestimonialSlider/>
+      {activeView !== "home" && <TestimonialSlider/>}
     </section>
 
     {selected && (selected.price === 0

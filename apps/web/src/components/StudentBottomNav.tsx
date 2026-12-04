@@ -8,6 +8,12 @@ type BottomNavItem = { view: StudentMenuView; href: string; label: string; icon:
 
 const items: BottomNavItem[] = [
   {
+    view: "home",
+    href: "/dashboard?view=home",
+    label: "Home",
+    icon: <><path d="M3 10.5 12 3l9 7.5" /><path d="M5.5 9.5V21h13V9.5" /><path d="M9.5 21v-6h5v6" /></>,
+  },
+  {
     view: "belajar",
     href: "/dashboard?view=belajar",
     label: "Belajar",

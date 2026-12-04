@@ -608,7 +608,7 @@ html{scroll-behavior:smooth}
 .student-bottom-nav{display:none}
 @media(max-width:760px){
   .student-bottom-nav{display:block;position:fixed;z-index:40;left:0;right:0;bottom:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));border-top:1px solid rgba(255,255,255,0.11);background:rgba(15,30,51,0.95);backdrop-filter:blur(16px);box-shadow:0 -10px 34px rgba(14,58,77,.12)}
-  .student-bottom-nav-inner{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;max-width:600px;margin:0 auto}
+  .student-bottom-nav-inner{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px;max-width:600px;margin:0 auto}
   .student-bottom-nav a{display:grid;justify-items:center;gap:3px;padding:7px 2px 6px;border-radius:12px;color:var(--muted);font-size:10.5px;font-weight:750;line-height:1.1;text-align:center;transition:background .15s,color .15s}
   .student-bottom-nav a svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
   .student-bottom-nav a.active{color:var(--primary);background:rgba(46,230,168,.16)}
