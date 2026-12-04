@@ -103,9 +103,14 @@ func (s *PaymentService) LoadPaymentSettings(ctx context.Context) error {
 	}
 	merchantCode := firstNonEmpty(current.MerchantCode, envValue(envMatches, s.envDefaults.MerchantCode))
 	storedConfigured := hasStoredPaymentConfig(current)
+	// Gunakan PaymentEnvironment dari database jika sudah diset, lain gunakan environment global
+	effectiveEnv := current.PaymentEnvironment
+	if effectiveEnv == "" {
+		effectiveEnv = s.environment
+	}
 	baseURL := firstNonEmpty(current.BaseURL, envValue(envMatches, s.envDefaults.BaseURL), defaultPaymentBaseURL(provider))
 	callbackURL := effectiveOptionalURL(nil, current.CallbackURL, envValue(envMatches, s.envDefaults.CallbackURL), storedConfigured)
-	if err := validatePaymentBaseURLForProvider(baseURL, s.environment, provider); err != nil {
+	if err := validatePaymentBaseURLForProvider(baseURL, effectiveEnv, provider); err != nil {
 		return err
 	}
 	successURL := effectiveOptionalURL(nil, current.SuccessRedirectURL, s.envDefaults.SuccessRedirectURL, storedConfigured)
@@ -149,7 +154,12 @@ func (s *PaymentService) UpdatePaymentSettings(ctx context.Context, input domain
 			return nil, fmt.Errorf("%s: %w", label, err)
 		}
 	}
-	if err := validatePaymentBaseURLForProvider(baseURL, s.environment, provider); err != nil {
+	// Gunakan PaymentEnvironment dari database jika sudah diset, lain gunakan environment global
+	effectiveEnv := current.PaymentEnvironment
+	if effectiveEnv == "" {
+		effectiveEnv = s.environment
+	}
+	if err := validatePaymentBaseURLForProvider(baseURL, effectiveEnv, provider); err != nil {
 		return nil, fmt.Errorf("base url: %w", err)
 	}
 
@@ -237,6 +247,7 @@ func (s *PaymentService) maskSettings(settings *domain.EncryptedPaymentSettings)
 	return &domain.PaymentSettings{
 		Provider:           normalizePaymentProvider(settings.Provider),
 		Environment:        s.environment,
+		PaymentEnvironment: settings.PaymentEnvironment,
 		MerchantCode:       settings.MerchantCode,
 		BaseURL:            settings.BaseURL,
 		CallbackURL:        settings.CallbackURL,

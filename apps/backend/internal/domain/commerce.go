@@ -187,6 +187,7 @@ type PaymentSettingsInput struct {
 type PaymentSettings struct {
 	Provider               string    `json:"provider"`
 	Environment            string    `json:"environment"`
+	PaymentEnvironment     string    `json:"payment_environment"`
 	MerchantCode           string    `json:"merchant_code"`
 	SecretKeyConfigured    bool      `json:"secret_key_configured"`
 	SecretKeyMasked        string    `json:"secret_key_masked,omitempty"`
@@ -210,6 +211,7 @@ type EncryptedPaymentSettings struct {
 	CallbackURL            string
 	SuccessRedirectURL     string
 	FailureRedirectURL     string
+	PaymentEnvironment     string
 	UpdatedAt              time.Time
 }
 
