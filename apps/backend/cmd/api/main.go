@@ -104,15 +104,33 @@ func main() {
 	authService := service.NewAuthService(userRepository, sessionRepository, cfg.JWTSecret, cfg.JWTIssuer, cfg.AccessTokenTTL, googleVerifier)
 	refreshRepository := postgresrepo.NewRefreshTokenRepository(db)
 	authService.ConfigureRefreshTokens(refreshRepository, cfg.RefreshTokenTTL)
-	var passwordMailer domain.PasswordResetMailer
-	if cfg.SMTPHost != "" && cfg.SMTPFrom != "" {
-		passwordMailer = service.NewSMTPPasswordResetMailer(cfg.SMTPHost, cfg.SMTPPort, cfg.SMTPUsername, cfg.SMTPPassword, cfg.SMTPFrom)
-		logger.Info("email reset kata sandi aktif", "smtp_host", cfg.SMTPHost, "smtp_port", cfg.SMTPPort)
-	} else if cfg.Environment == "production" {
-		logger.Warn("SMTP belum dikonfigurasi; email reset kata sandi dinonaktifkan",
-			"hint", "isi SMTP_HOST, SMTP_USERNAME, SMTP_FROM di .env.production dan secrets/smtp_password.txt")
+	emailCipher, err := security.NewPaymentCipher(cfg.JWTSecret)
+	if err != nil {
+		logger.Error("memuat email cipher", "error", err)
+		os.Exit(1)
 	}
-	authService.ConfigurePasswordReset(cfg.PublicWebURL, cfg.Environment, passwordMailer)
+	emailService := service.NewEmailService(
+		postgresrepo.NewEmailSettingsRepository(db),
+		emailCipher,
+		service.EmailEnvSettings{
+			Enabled:      cfg.SMTPHost != "" && cfg.SMTPFrom != "",
+			Provider:     "smtp",
+			FromEmail:    cfg.SMTPFrom,
+			FromName:     "SIAP TKA",
+			SMTPHost:     cfg.SMTPHost,
+			SMTPPort:     cfg.SMTPPort,
+			SMTPUsername: cfg.SMTPUsername,
+			SMTPPassword: cfg.SMTPPassword,
+		},
+		logger,
+	)
+	if cfg.SMTPHost != "" && cfg.SMTPFrom != "" {
+		logger.Info("pengiriman email memakai konfigurasi environment", "smtp_host", cfg.SMTPHost, "smtp_port", cfg.SMTPPort)
+	} else if cfg.Environment == "production" {
+		logger.Warn("konfigurasi email belum diisi; atur lewat Admin > Pengaturan Email",
+			"hint", "buka panel admin lalu simpan penyedia Resend/SMTP dan alamat pengirim")
+	}
+	authService.ConfigureEmail(cfg.PublicWebURL, cfg.Environment, emailService)
 	examRepository := postgresrepo.NewExamRepository(db)
 	authService.ConfigureExams(examRepository)
 	cbtRepository := redisrepo.NewCBTRepository(redisClient)
@@ -249,6 +267,7 @@ func main() {
 				ViewRateLimit:            cfg.PaymentViewRateLimit,
 				ViewRateWindow:           cfg.PaymentViewRateWindow,
 				Admin:                    adminService, Teacher: teacherService, Testimonial: testimonialService, Notification: notificationService, Affiliate: affiliateService, CBTAccess: cbtAccessService, Media: mediaService, MediaMaxUploadBytes: mediaMaxUploadBytes,
+				Email: emailService,
 				Readiness: func(ctx context.Context) error {
 					if err := db.Ping(ctx); err != nil {
 						return fmt.Errorf("postgres: %w", err)

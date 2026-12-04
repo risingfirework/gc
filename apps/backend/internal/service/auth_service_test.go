@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -20,6 +21,50 @@ type fakeUsers struct {
 	resetHash   []byte
 	resetUser   string
 	resetExpiry time.Time
+	verifyHash  []byte
+	verifyUser  string
+	verifyUntil time.Time
+}
+
+func (f *fakeUsers) CreateEmailVerificationToken(_ context.Context, userID string, tokenHash []byte, expiresAt time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.verifyHash = append([]byte(nil), tokenHash...)
+	f.verifyUser = userID
+	f.verifyUntil = expiresAt
+	return nil
+}
+
+func (f *fakeUsers) VerifyEmail(_ context.Context, tokenHash []byte, now time.Time) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !bytes.Equal(tokenHash, f.verifyHash) || !now.Before(f.verifyUntil) {
+		return "", domain.ErrInvalidVerificationToken
+	}
+	for email, user := range f.byEmail {
+		if user.ID == f.verifyUser {
+			verifiedAt := now
+			user.EmailVerifiedAt = &verifiedAt
+			f.byEmail[email] = user
+			f.verifyHash = nil
+			return user.ID, nil
+		}
+	}
+	return "", domain.ErrInvalidVerificationToken
+}
+
+func (f *fakeUsers) MarkEmailVerified(_ context.Context, userID string, now time.Time) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for email, user := range f.byEmail {
+		if user.ID == userID {
+			verifiedAt := now
+			user.EmailVerifiedAt = &verifiedAt
+			f.byEmail[email] = user
+			return nil
+		}
+	}
+	return domain.ErrUserNotFound
 }
 
 func (f *fakeUsers) CreatePasswordResetToken(_ context.Context, email string, tokenHash []byte, expiresAt time.Time) (bool, error) {
@@ -225,7 +270,7 @@ func TestForgotAndResetPasswordRevokesSession(t *testing.T) {
 	users := &fakeUsers{byEmail: make(map[string]domain.User)}
 	sessions := &fakeSessions{byUser: make(map[string]string)}
 	service := NewAuthService(users, sessions, "a-test-secret-that-is-at-least-32-bytes-long", "tka-test", 15*time.Minute, nil)
-	service.ConfigurePasswordReset("http://localhost:3000", "development", nil)
+	service.ConfigureEmail("http://localhost:3000", "development", nil)
 	if _, err := service.Register(context.Background(), domain.RegisterRequest{Email: "student@example.com", Password: "old-password", SchoolLevel: "SMA"}); err != nil {
 		t.Fatal(err)
 	}
@@ -255,22 +300,42 @@ func TestForgotAndResetPasswordRevokesSession(t *testing.T) {
 	}
 }
 
-type fakePasswordResetMailer struct {
-	sent int
-	err  error
+type fakeMailer struct {
+	mu       sync.Mutex
+	subjects []string
+	availErr error
+	err      error
 }
 
-func (f *fakePasswordResetMailer) SendPasswordReset(_ context.Context, _, _ string) error {
+func (f *fakeMailer) Available(_ context.Context) error {
+	return f.availErr
+}
+
+func (f *fakeMailer) Send(_ context.Context, message domain.EmailMessage) error {
 	if f.err != nil {
 		return f.err
 	}
-	f.sent++
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.subjects = append(f.subjects, message.Subject)
 	return nil
+}
+
+func (f *fakeMailer) countContaining(fragment string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	count := 0
+	for _, subject := range f.subjects {
+		if strings.Contains(subject, fragment) {
+			count++
+		}
+	}
+	return count
 }
 
 func TestForgotPasswordWithoutSMTPFailsInProduction(t *testing.T) {
 	service := newTestAuthService()
-	service.ConfigurePasswordReset("https://example.com", "production", nil)
+	service.ConfigureEmail("https://example.com", "production", nil)
 	if _, err := service.ForgotPassword(context.Background(), domain.ForgotPasswordRequest{Email: "student@example.com"}); !errors.Is(err, domain.ErrPasswordResetDisabled) {
 		t.Fatalf("forgot password error = %v, want ErrPasswordResetDisabled", err)
 	}
@@ -278,8 +343,8 @@ func TestForgotPasswordWithoutSMTPFailsInProduction(t *testing.T) {
 
 func TestForgotPasswordReportsDeliveryFailure(t *testing.T) {
 	service := newTestAuthService()
-	mailer := &fakePasswordResetMailer{err: errors.New("smtp tidak tersedia")}
-	service.ConfigurePasswordReset("https://example.com", "production", mailer)
+	mailer := &fakeMailer{err: errors.New("smtp tidak tersedia")}
+	service.ConfigureEmail("https://example.com", "production", mailer)
 	if _, err := service.Register(context.Background(), domain.RegisterRequest{Email: "student@example.com", Password: "old-password", SchoolLevel: "SMA"}); err != nil {
 		t.Fatal(err)
 	}
@@ -290,8 +355,8 @@ func TestForgotPasswordReportsDeliveryFailure(t *testing.T) {
 
 func TestForgotPasswordSendsEmailInProduction(t *testing.T) {
 	service := newTestAuthService()
-	mailer := &fakePasswordResetMailer{}
-	service.ConfigurePasswordReset("https://example.com", "production", mailer)
+	mailer := &fakeMailer{}
+	service.ConfigureEmail("https://example.com", "production", mailer)
 	if _, err := service.Register(context.Background(), domain.RegisterRequest{Email: "student@example.com", Password: "old-password", SchoolLevel: "SMA"}); err != nil {
 		t.Fatal(err)
 	}
@@ -299,11 +364,37 @@ func TestForgotPasswordSendsEmailInProduction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mailer.sent != 1 {
-		t.Fatalf("email terkirim %d kali, want 1", mailer.sent)
+	if got := mailer.countContaining("Reset kata sandi"); got != 1 {
+		t.Fatalf("email reset terkirim %d kali, want 1", got)
 	}
 	if response.ResetURL != "" {
 		t.Fatalf("reset URL tidak boleh diekspos di production: %q", response.ResetURL)
+	}
+}
+
+func TestRegisterSendsVerificationEmailAndVerifies(t *testing.T) {
+	users := &fakeUsers{byEmail: make(map[string]domain.User)}
+	service := NewAuthService(users, &fakeSessions{byUser: make(map[string]string)}, "a-test-secret-that-is-at-least-32-bytes-long", "tka-test", 15*time.Minute, nil)
+	mailer := &fakeMailer{}
+	service.ConfigureEmail("https://example.com", "production", mailer)
+	registered, err := service.Register(context.Background(), domain.RegisterRequest{Email: "student@example.com", Password: "strong-password", SchoolLevel: "SMA"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !registered.VerificationEmailSent {
+		t.Fatal("verification email should be sent")
+	}
+	// Token acak tidak bisa diambil dari mailer, jadi verifikasi langsung lewat
+	// repository palsu memakai hash yang tersimpan.
+	if _, err := users.VerifyEmail(context.Background(), users.verifyHash, time.Now()); err != nil {
+		t.Fatalf("verify email: %v", err)
+	}
+	user, err := users.FindByEmail(context.Background(), "student@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user.EmailVerifiedAt == nil {
+		t.Fatal("email should be verified")
 	}
 }
 

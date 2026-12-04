@@ -152,6 +152,48 @@ func (h *AuthHandler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"message": "Kata sandi berhasil diperbarui. Silakan masuk kembali."})
 }
 
+func (h *AuthHandler) VerifyEmail(w http.ResponseWriter, r *http.Request) {
+	var input domain.VerifyEmailRequest
+	if err := decodeJSON(w, r, &input); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	if err := h.auth.VerifyEmail(r.Context(), input.Token); err != nil {
+		if errors.Is(err, domain.ErrInvalidVerificationToken) {
+			writeError(w, http.StatusUnprocessableEntity, domain.ErrInvalidVerificationToken.Error())
+			return
+		}
+		h.logger.ErrorContext(r.Context(), "verify email", "error", err)
+		writeError(w, http.StatusInternalServerError, "verifikasi email gagal diproses")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"message": "Email berhasil diverifikasi."})
+}
+
+func (h *AuthHandler) ResendVerification(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	if err := h.auth.ResendVerification(r.Context(), claims); err != nil {
+		switch {
+		case errors.Is(err, domain.ErrEmailAlreadyVerified):
+			writeError(w, http.StatusConflict, "Email sudah terverifikasi.")
+		case errors.Is(err, domain.ErrEmailDisabled):
+			writeError(w, http.StatusServiceUnavailable, "Pengiriman email belum aktif. Hubungi pengelola platform.")
+		case errors.Is(err, domain.ErrEmailVerification):
+			h.logger.ErrorContext(r.Context(), "resend verification email failed", "error", err)
+			writeError(w, http.StatusBadGateway, "Email verifikasi gagal dikirim. Coba lagi beberapa saat lagi.")
+		default:
+			h.logger.ErrorContext(r.Context(), "resend verification email", "error", err)
+			writeError(w, http.StatusInternalServerError, "permintaan verifikasi gagal diproses")
+		}
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"message": "Tautan verifikasi telah dikirim ke email Anda."})
+}
+
 func (h *AuthHandler) GoogleLogin(w http.ResponseWriter, r *http.Request) {
 	var input domain.GoogleAuthRequest
 	if err := decodeJSON(w, r, &input); err != nil {

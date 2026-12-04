@@ -637,6 +637,13 @@ html{scroll-behavior:smooth}
 .resume-banner-copy span{color:var(--muted);font-size:12.5px}
 .resume-banner .button{flex-shrink:0}
 @media(max-width:640px){.resume-banner{align-items:flex-start;flex-wrap:wrap;padding:16px}.resume-banner .button{width:100%}}
+.verify-email-banner{display:flex;align-items:center;gap:16px;margin:0 0 22px;padding:16px 20px;border:1px solid rgba(255,196,0,.45);border-radius:20px;background:linear-gradient(120deg,rgba(255,196,0,.14) 0%,#0f1e33 100%);flex-wrap:wrap}
+.verify-email-copy{display:grid;flex:1;gap:3px;min-width:240px}
+.verify-email-copy .eyebrow{margin:0;font-size:11px}
+.verify-email-copy strong{font-size:15.5px;overflow-wrap:anywhere}
+.verify-email-copy span{color:var(--muted);font-size:12.5px}
+.verify-email-copy .verify-email-notice{color:var(--primary)}
+@media(max-width:640px){.verify-email-banner{padding:16px}.verify-email-banner .button{width:100%}}
 
 /* CAT BKN-style CBT exam enhancements */
 .timer-box{transition:background .2s,border-color .2s,color .2s}

@@ -163,7 +163,7 @@ http.interceptors.response.use(
   },
 );
 
-export type User = { id: string; email: string; name: string; birth_date: string; phone: string; role: "student" | "teacher" | "admin" | "owner" | "finance" | "affiliate"; referral_code?: string; school_level: "SD" | "SMP" | "SMA"; totp_enabled?: boolean; teacher_ktp?: string; teacher_verification_status?: "pending" | "approved" | "rejected"; teacher_rejection_reason?: string; teacher_appeal_image?: string; created_at: string; updated_at: string };
+export type User = { id: string; email: string; name: string; birth_date: string; phone: string; role: "student" | "teacher" | "admin" | "owner" | "finance" | "affiliate"; referral_code?: string; school_level: "SD" | "SMP" | "SMA"; totp_enabled?: boolean; teacher_ktp?: string; teacher_verification_status?: "pending" | "approved" | "rejected"; teacher_rejection_reason?: string; teacher_appeal_image?: string; email_verified?: boolean; created_at: string; updated_at: string };
 export type Status = "active" | "inactive";
 export type LoginResponse = { access_token?: string; token_type?: "Bearer"; expires_in?: number; refresh_token?: string; refresh_expires_in?: number; user: User; requires_2fa?: boolean; mfa_token?: string };
 export type QuestionOption = { key: string; content: string; image_url?: string };
@@ -252,6 +252,8 @@ export type ExamEntry = { title: string; mapel_id: string; tahun_ajaran_id: stri
 export type QuestionEntry = { subject_name: string; chapter_name: string; content_text: string; options: QuestionOption[]; correct_answer: string; score_weight: number; explanation_text: string; status: Status } & TKAQuestionFields;
 export type PackageEntry = { title: string; kode: string; description: string; price: number; validity_days: number; status: Status; jenjang: string; exam_type: "sell" | "cbt"; cbt_token?: string; start_date?: string; end_date?: string; kategori_id: string; kelas_id: string };
 export type PackageBundleCreate = { package: PackageEntry; exam?: ExamEntry; questions?: QuestionEntry[] };
+export type EmailSettingsInput = { enabled: boolean; provider: "resend" | "smtp"; from_email: string; from_name: string; resend_api_key?: string; smtp_host?: string; smtp_port?: string; smtp_username?: string; smtp_password?: string };
+export type EmailSettings = { enabled: boolean; provider: "resend" | "smtp"; from_email: string; from_name: string; resend_api_key_configured: boolean; resend_api_key_masked?: string; smtp_host: string; smtp_port: string; smtp_username: string; smtp_password_configured: boolean; smtp_password_masked?: string; updated_at: string };
 export type PaymentSettingsInput = { provider?: string; merchant_code?: string; secret_key?: string; webhook_token?: string; base_url?: string; callback_url?: string; success_redirect_url?: string; failure_redirect_url?: string; payment_environment?: string };
 export type PaymentSettings = { provider: string; environment: string; payment_environment: string; merchant_code: string; secret_key_configured: boolean; secret_key_masked?: string; webhook_token_configured: boolean; webhook_token_masked?: string; base_url: string; callback_url: string; success_redirect_url: string; failure_redirect_url: string; updated_at: string };
 
@@ -289,8 +291,10 @@ export const tokenStore = {
 
 export const api = {
   async register(email: string, password: string, schoolLevel: User["school_level"], role: "student" | "teacher" = "student", referralCode?: string, teacherKtp?: string) {
-    return (await http.post<{ user: User }>("/auth/register", { email, password, school_level: schoolLevel, role, ...(role === "teacher" && teacherKtp ? { teacher_ktp: teacherKtp } : {}), ...(referralCode ? { referral_code: referralCode } : {}) })).data;
+    return (await http.post<{ user: User; verification_email_sent?: boolean }>("/auth/register", { email, password, school_level: schoolLevel, role, ...(role === "teacher" && teacherKtp ? { teacher_ktp: teacherKtp } : {}), ...(referralCode ? { referral_code: referralCode } : {}) })).data;
   },
+  async verifyEmail(token: string) { return (await http.post<{ message: string }>("/auth/verify-email", { token })).data; },
+  async resendVerification() { return (await http.post<{ message: string }>("/auth/resend-verification", {})).data; },
   async login(email: string, password: string, forceLogin = false) {
     const response = (await http.post<LoginResponse>("/auth/login", { email, password, device_id: getDeviceID(), force_login: forceLogin })).data;
     if (response.access_token) tokenStore.set(response.access_token, response.user);
@@ -497,6 +501,9 @@ export const api = {
   async adminDeleteTestimonial(id: string) { await http.delete(`/admin/testimonials/${id}`); },
   async paymentSettings() { return (await http.get<{ settings: PaymentSettings }>(`/admin/payment-settings`)).data.settings; },
   async updatePaymentSettings(input: PaymentSettingsInput) { return (await http.put<{ settings: PaymentSettings }>(`/admin/payment-settings`, input)).data.settings; },
+  async emailSettings() { return (await http.get<{ settings: EmailSettings }>(`/admin/email-settings`)).data.settings; },
+  async updateEmailSettings(input: EmailSettingsInput) { return (await http.put<{ settings: EmailSettings }>(`/admin/email-settings`, input)).data.settings; },
+  async testEmailSettings(email: string) { return (await http.post<{ message: string }>(`/admin/email-settings/test`, { email })).data; },
   async adminCBTAccessSettings() { return (await http.get<{ settings: CBTAccessSettings }>("/admin/cbt-access-settings")).data.settings; },
   async updateAdminCBTAccessSettings(input: Omit<CBTAccessSettings, "updated_at">) { return (await http.put<{ settings: CBTAccessSettings }>("/admin/cbt-access-settings", input)).data.settings; },
   async adminCBTPayments(page: number = 1, perPage: number = 25, status?: string) {

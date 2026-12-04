@@ -9,6 +9,10 @@ import ProfileEditor from "./ProfileEditor";
 import TKAQuestionFields from "./TKAQuestionFields";
 import FinancePanel from "./FinancePanel";
 import PaymentSettingsPanel from "./PaymentSettingsPanel";
+import EmailSettingsPanel from "./EmailSettingsPanel";
+import IdentitasPanel from "./IdentitasPanel";
+import KontakPanel from "./KontakPanel";
+import SliderPanel from "./SliderPanel";
 import LogoutButton from "./LogoutButton";
 import NotificationBell from "./NotificationBell";
 import CatalogStats from "./CatalogStats";
@@ -22,7 +26,7 @@ import BrandLogo from "./BrandLogo";
 import QuestionBankTools from "./QuestionBankTools";
 import QuestionShuffleSettings from "./QuestionShuffleSettings";
 
-type AdminView = "ringkasan" | "users" | "katalog" | "cbt" | "cbt-pengaturan" | "cbt-guru" | "finance" | "pembayaran" | "transaksi" | "ranking" | "master" | "testimoni" | "video" | "pengaturan" | "audit" | "verifikasi" | "profil" | "monitoring";
+type AdminView = "ringkasan" | "users" | "katalog" | "cbt" | "cbt-pengaturan" | "cbt-guru" | "finance" | "pembayaran" | "email" | "transaksi" | "ranking" | "master" | "testimoni" | "video" | "setting" | "identitas" | "kontak" | "slider" | "audit" | "verifikasi" | "profil" | "monitoring";
 type Dialog = { kind: "user"; item?: User } | { kind: "package"; item?: AdminPackage; defaultExamType?: "sell" | "cbt" } | { kind: "question"; item?: AdminQuestion } | { kind: "master"; category: MasterCategory; item?: MasterItem } | null;
 type DialogSubmit = { form: FormData } | { bundle: PackageBundleCreate } | { update: { form: FormData; exam: ExamEntry } };
 const money = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
@@ -57,13 +61,13 @@ const masterCategories: MasterCategory[] = ["mapel", "jenjang", "tahun-ajaran", 
 
 const statusLabel = (status: Status) => (status === "active" ? "Aktif" : "Nonaktif");
 const userRoleLabel = (role: User["role"]) => role === "student" ? "Siswa" : role === "teacher" ? "Guru" : role === "owner" ? "Pemilik" : role === "finance" ? "Finance" : role === "affiliate" ? "Affiliate" : "Operator";
-const adminViewLabels: Record<AdminView, string> = { ringkasan:"Ringkasan", users:"Kelola User", katalog:"Katalog Paket Soal", cbt:"Bank Soal CBT", "cbt-pengaturan":"Pengaturan CBT", "cbt-guru":"CBT Guru", finance:"Finance", pembayaran:"Integrasi Pembayaran", master:"Master Data", transaksi:"Transaksi", ranking:"Ranking", testimoni:"Testimoni", video:"Menu Video", pengaturan:"Pengaturan", audit:"Audit Log", verifikasi:"Verifikasi Guru", profil:"Profil", monitoring:"Monitoring" };
+const adminViewLabels: Record<AdminView, string> = { ringkasan:"Ringkasan", users:"Kelola User", katalog:"Katalog Paket Soal", cbt:"Bank Soal CBT", "cbt-pengaturan":"Pengaturan CBT", "cbt-guru":"CBT Guru", finance:"Finance", pembayaran:"Integrasi Pembayaran", email:"Pengaturan Email", setting:"Pengaturan Sistem", identitas:"Identitas", kontak:"Kontak", slider:"Slider", master:"Master Data", transaksi:"Transaksi", ranking:"Ranking", testimoni:"Testimoni", video:"Menu Video", audit:"Audit Log", verifikasi:"Verifikasi Guru", profil:"Profil", monitoring:"Monitoring" };
 const sidebarGroups: Array<{ name: string; views: AdminView[] }> = [
   { name: "Konten", views: ["katalog", "cbt", "cbt-pengaturan", "master"] },
   { name: "Interaksi", views: ["ranking", "testimoni", "video"] },
   { name: "Pengguna", views: ["users", "verifikasi", "cbt-guru"] },
   { name: "Keuangan", views: ["finance", "transaksi", "pembayaran"] },
-  { name: "Sistem", views: ["pengaturan", "audit", "monitoring"] },
+  { name: "Sistem", views: ["setting", "identitas", "kontak", "slider", "email", "audit", "monitoring"] },
 ];
 const groupOfView = (key: AdminView) => sidebarGroups.find((group) => group.views.includes(key))?.name ?? null;
 const auditActionLabel = (action: string) => (({ update_finance_settings: "Ubah kebijakan komisi", update_user_finance: "Ubah profil keuangan", payout_paid: "Pencairan dibayar", payout_review: "Tinjau pengajuan pencairan", create_user: "Buat pengguna", update_user: "Ubah pengguna", delete_user: "Hapus pengguna", update_site_settings: "Ubah pengaturan situs", approve_teacher: "Setujui guru", reject_teacher: "Tolak guru", cbt_publish_pembahasan: "Publish pembahasan CBT" }) as Record<string, string>)[action] ?? action;
@@ -96,10 +100,10 @@ function EyeOffIcon() {
 export default function AdminDashboard({ user, onLogout, loggingOut, onUserUpdate }: { user: User; onLogout: () => void; loggingOut: boolean; onUserUpdate?: (u: User) => void }) {
   const role = user.role;
   const allowedViews: AdminView[] = role === "owner"
-    ? ["ringkasan", "users", "katalog", "cbt", "cbt-pengaturan", "cbt-guru", "finance", "pembayaran", "master", "transaksi", "ranking", "testimoni", "video", "pengaturan", "audit", "verifikasi", "profil", "monitoring"]
+    ? ["ringkasan", "users", "katalog", "cbt", "cbt-pengaturan", "cbt-guru", "finance", "pembayaran", "email", "master", "transaksi", "ranking", "testimoni", "video", "setting", "audit", "verifikasi", "profil", "monitoring"]
     : role === "finance"
       ? ["finance", "transaksi", "profil"]
-      : ["ringkasan", "katalog", "cbt", "cbt-pengaturan", "cbt-guru", "master", "transaksi", "ranking", "testimoni", "video", "pengaturan", "verifikasi", "profil", "monitoring"];
+      : ["ringkasan", "katalog", "cbt", "cbt-pengaturan", "cbt-guru", "master", "transaksi", "ranking", "testimoni", "video", "setting", "verifikasi", "profil", "monitoring"];
   const [view, setView] = useState<AdminView>(allowedViews[0]);
   useEffect(() => {
     if (view !== "monitoring") return;
@@ -514,9 +518,17 @@ Masukkan alasan refund (wajib):`, "");
   {sidebarGroups.map((group) => {
     const views = group.views.filter((key) => allowedViews.includes(key));
     if (views.length === 0) return null;
+    const isSystemGroup = group.name === "Sistem";
     const active = views.includes(effectiveView);
     const open = openGroups.has(group.name) || active;
-    return <div className="sidebar-group" key={group.name}><button type="button" className={"sidebar-group-head" + (active ? " active" : "")} aria-expanded={open} onClick={() => setOpenGroups((current) => { const next = new Set(current); if (next.has(group.name)) next.delete(group.name); else { next.clear(); next.add(group.name); } return next; })}>{group.name}<span className={"group-chevron" + (open ? " open" : "")}>{open ? "▲" : "▼"}</span></button>{open && views.map((key) => <button key={key} className={"sidebar-submenu" + (effectiveView===key ? " active" : "")} onClick={()=>navigate(key)}>{adminViewLabels[key]}</button>)}</div>;
+    const groupLabel = isSystemGroup ? "Sistem" : group.name;
+    const renderSubMenu = isSystemGroup
+      ? open && views.map((key) => {
+          const isActive = effectiveView === key;
+          return <button key={key} className={`sidebar-submenu${isActive ? " active" : ""}` onClick={()=>navigate(key)} style={{minWidth: "120px", whiteSpace: "nowrap"}}>{adminViewLabels[key]}</button>;
+        })
+      : views.map((key) => <button key={key} className={"sidebar-submenu" + (effectiveView===key ? " active" : "")} onClick={()=>navigate(key)}>{adminViewLabels[key]}</button>);
+    return <div className="sidebar-group" key={group.name}><button type="button" className={"sidebar-group-head" + (active ? " active" : "")} aria-expanded={open} onClick={() => setOpenGroups((current) => { const next = new Set(current); if (next.has(group.name)) next.delete(group.name); else { next.clear(); next.add(group.name); } return next; })}>{groupLabel}<span className={"group-chevron" + (open ? " open" : "")}>{open ? "▲" : "▼"}</span></button>{open && (isSystemGroup ? <div className="system-tabs" style={{display: "flex", gap: 4, marginTop: 8, padding: 4, background: "var(--surface-soft)", borderRadius: 4}}>{renderSubMenu}</div> : renderSubMenu)}</div>;
   })}
   </nav><LogoutButton className="admin-logout" loggingOut={loggingOut} onLogout={onLogout}/></aside>
     <section className="admin-main">
@@ -625,6 +637,11 @@ Masukkan alasan refund (wajib):`, "");
       </section>}
       {effectiveView==="finance"&&<FinancePanel canEditSettings={role==="owner"}/>}
       {effectiveView==="pembayaran"&&<PaymentSettingsPanel/>}
+      {effectiveView==="email"&&<EmailSettingsPanel/>}
+      {effectiveView==="setting" && <section className="admin-view"><div className="admin-view-header"><div><p className="eyebrow">Pengaturan Sistem</p><h2>Pengaturan Umum</h2><p className="muted">Konfigurasi dasar platform.</p></div></div><SiteSettingsPanel initial={siteSettings} onSaved={setSiteSettings}/></section>}
+      {effectiveView==="identitas" && <section className="admin-view"><div className="admin-view-header"><div><p className="eyebrow">Identitas</p><h2>Konfigurasi Identitas</h2></div></div><IdentitasPanel/></section>}
+      {effectiveView==="kontak" && <section className="admin-view"><div className="admin-view-header"><div><p className="eyebrow">Kontak</p><h2>Pengaturan Kontak</h2></div></div><KontakPanel/></section>}
+      {effectiveView==="slider" && <section className="admin-view"><div className="admin-view-header"><div><p className="eyebrow">Slider</p><h2>Pengaturan Slider</h2></div></div><SliderPanel/></section>}
       {effectiveView==="audit" && <section className="admin-view"><div className="admin-view-header"><div><p className="eyebrow">Jejak audit</p><h2>Audit log tindakan staff</h2><p className="muted">Pencatatan permanen atas perubahan kebijakan keuangan, user, dan pencairan.</p></div></div><AdminTable headers={["Waktu","Aktor","Aksi","Entitas","Rincian"]}>{audit.length?audit.map((item)=><tr key={item.id}><td>{new Date(item.created_at).toLocaleString("id-ID")}</td><td>{item.actor_email}</td><td>{auditActionLabel(item.action)}</td><td><div>{item.entity_type}{item.entity_id&&<small>{item.entity_id.slice(0,8)}</small>}</div></td><td style={{maxWidth:420}}>{formatAuditDetail(item.detail)}</td></tr>):<tr><td colSpan={5} className="empty-state">Belum ada aktivitas tercatat.</td></tr>}</AdminTable></section>}
       {data && effectiveView==="master" && <section className="admin-view master-view">
         <div className="content-subtabs">{masterCategories.map((category)=><button key={category} className={masterTab===category?"active":""} onClick={()=>setMasterTab(category)}>{masterLabel(category)}</button>)}</div>

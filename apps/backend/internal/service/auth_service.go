@@ -62,7 +62,7 @@ type AuthService struct {
 	google       domain.GoogleIDTokenVerifier
 	resetBaseURL string
 	environment  string
-	resetMailer  domain.PasswordResetMailer
+	mailer       domain.Mailer
 	refreshes    domain.RefreshTokenRepository
 	refreshTTL   time.Duration
 }
@@ -105,10 +105,10 @@ func (s *AuthService) ConfigureExams(exams domain.ExamRepository) {
 	s.exams = exams
 }
 
-func (s *AuthService) ConfigurePasswordReset(baseURL, environment string, mailer domain.PasswordResetMailer) {
+func (s *AuthService) ConfigureEmail(baseURL, environment string, mailer domain.Mailer) {
 	s.resetBaseURL = strings.TrimRight(baseURL, "/")
 	s.environment = strings.ToLower(strings.TrimSpace(environment))
-	s.resetMailer = mailer
+	s.mailer = mailer
 }
 
 func (s *AuthService) ForgotPassword(ctx context.Context, input domain.ForgotPasswordRequest) (*domain.ForgotPasswordResponse, error) {
@@ -118,11 +118,16 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input domain.ForgotPas
 		return nil, fmt.Errorf("%w: invalid email", domain.ErrInvalidInput)
 	}
 	development := s.environment == "development" || s.environment == "local"
-	// Di production, jangan berpura-pura mengirim email ketika SMTP belum
+	// Di production, jangan berpura-pura mengirim email ketika pengiriman belum
 	// dikonfigurasi. Pesan yang jelas lebih baik daripada pengguna menunggu
 	// tautan yang tidak akan pernah datang.
-	if (s.resetMailer == nil || s.resetBaseURL == "") && !development {
-		return nil, domain.ErrPasswordResetDisabled
+	if !development {
+		if s.mailer == nil || s.resetBaseURL == "" {
+			return nil, domain.ErrPasswordResetDisabled
+		}
+		if err := s.mailer.Available(ctx); err != nil {
+			return nil, domain.ErrPasswordResetDisabled
+		}
 	}
 	rawToken := make([]byte, 32)
 	if _, err := rand.Read(rawToken); err != nil {
@@ -139,8 +144,12 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input domain.ForgotPas
 		return response, nil
 	}
 	resetURL := s.resetBaseURL + "/reset-password?token=" + url.QueryEscape(token)
-	if s.resetMailer != nil {
-		if err := s.resetMailer.SendPasswordReset(ctx, email, resetURL); err != nil {
+	if s.mailer != nil {
+		if err := s.mailer.Send(ctx, domain.EmailMessage{
+			To:      email,
+			Subject: "Reset kata sandi platform Tryout TKA",
+			Text:    passwordResetText(resetURL),
+		}); err != nil {
 			return nil, fmt.Errorf("%w: %v", domain.ErrPasswordResetDelivery, err)
 		}
 	}
@@ -148,6 +157,109 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input domain.ForgotPas
 		response.ResetURL = resetURL
 	}
 	return response, nil
+}
+
+const verificationTokenTTL = 24 * time.Hour
+
+// VerifyEmail menandai email pengguna terverifikasi berdasarkan token dari
+// tautan yang dikirim saat pendaftaran.
+func (s *AuthService) VerifyEmail(ctx context.Context, token string) error {
+	token = strings.TrimSpace(token)
+	if token == "" || len(token) > 128 {
+		return domain.ErrInvalidVerificationToken
+	}
+	decoded, err := base64.RawURLEncoding.DecodeString(token)
+	if err != nil || len(decoded) != 32 {
+		return domain.ErrInvalidVerificationToken
+	}
+	hash := sha256.Sum256([]byte(token))
+	_, err = s.users.VerifyEmail(ctx, hash[:], s.now().UTC())
+	return err
+}
+
+// ResendVerification membuat token baru dan mengirim ulang tautan verifikasi.
+func (s *AuthService) ResendVerification(ctx context.Context, claims domain.AuthClaims) error {
+	user, err := s.users.FindByID(ctx, claims.UserID)
+	if err != nil {
+		return fmt.Errorf("find user: %w", err)
+	}
+	if user.EmailVerifiedAt != nil {
+		return domain.ErrEmailAlreadyVerified
+	}
+	if s.mailer == nil || s.resetBaseURL == "" {
+		return domain.ErrEmailDisabled
+	}
+	if err := s.mailer.Available(ctx); err != nil {
+		return domain.ErrEmailDisabled
+	}
+	if err := s.sendVerificationEmail(ctx, *user); err != nil {
+		return fmt.Errorf("%w: %v", domain.ErrEmailVerification, err)
+	}
+	return nil
+}
+
+func (s *AuthService) sendVerificationEmail(ctx context.Context, user domain.User) error {
+	if s.mailer == nil || s.resetBaseURL == "" {
+		return domain.ErrEmailDisabled
+	}
+	if err := s.mailer.Available(ctx); err != nil {
+		return err
+	}
+	rawToken := make([]byte, 32)
+	if _, err := rand.Read(rawToken); err != nil {
+		return fmt.Errorf("generate verification token: %w", err)
+	}
+	token := base64.RawURLEncoding.EncodeToString(rawToken)
+	hash := sha256.Sum256([]byte(token))
+	if err := s.users.CreateEmailVerificationToken(ctx, user.ID, hash[:], s.now().UTC().Add(verificationTokenTTL)); err != nil {
+		return fmt.Errorf("create verification token: %w", err)
+	}
+	verifyURL := s.resetBaseURL + "/verify-email?token=" + url.QueryEscape(token)
+	if err := s.mailer.Send(ctx, domain.EmailMessage{
+		To:      user.Email,
+		Subject: "Verifikasi email akun SIAP TKA",
+		Text:    verificationEmailText(user.Name, verifyURL),
+	}); err != nil {
+		return err
+	}
+	return nil
+}
+
+func verificationEmailText(name, verifyURL string) string {
+	greeting := "Halo,"
+	if trimmed := strings.TrimSpace(name); trimmed != "" {
+		greeting = "Halo, " + trimmed + "."
+	}
+	return strings.Join([]string{
+		greeting,
+		"",
+		"Terima kasih telah mendaftar di SIAP TKA.",
+		"Buka tautan berikut untuk memverifikasi alamat email Anda. Tautan berlaku selama 24 jam:",
+		"",
+		verifyURL,
+		"",
+		"Jika Anda tidak merasa mendaftar, abaikan email ini.",
+		"",
+		"Salam,",
+		"Tim SIAP TKA",
+	}, "\r\n") + "\r\n"
+}
+
+func passwordResetText(resetURL string) string {
+	return strings.Join([]string{
+		"Halo,",
+		"",
+		"Kami menerima permintaan untuk mengatur ulang kata sandi akun Anda.",
+		"Buka tautan berikut dalam 15 menit:",
+		"",
+		resetURL,
+		"",
+		"Jika Anda tidak meminta reset kata sandi, abaikan email ini.",
+		"Kata sandi Anda tidak akan berubah sampai tautan tersebut dibuka.",
+		"",
+		"Salam,",
+		"Tim SIAP TKA",
+	}, "\r\n") + "\r\n"
 }
 
 func (s *AuthService) ResetPassword(ctx context.Context, input domain.ResetPasswordRequest) error {
@@ -227,7 +339,13 @@ func (s *AuthService) Register(ctx context.Context, input domain.RegisterRequest
 		// Pengguna tetap terdaftar walau rujukan sudah terpakai (unique constraint).
 		_ = s.users.InsertReferral(ctx, affiliateID, user.ID)
 	}
-	return &domain.RegisterResponse{User: publicUser(user)}, nil
+	response := &domain.RegisterResponse{User: publicUser(user)}
+	// Email verifikasi bersifat pengingat dan tidak boleh menggagalkan
+	// pendaftaran. Pengguna dapat meminta kirim ulang dari dashboard.
+	if err := s.sendVerificationEmail(ctx, user); err == nil {
+		response.VerificationEmailSent = true
+	}
+	return response, nil
 }
 
 func (s *AuthService) Login(ctx context.Context, input domain.LoginRequest) (*domain.LoginResponse, error) {
@@ -424,6 +542,14 @@ func (s *AuthService) LoginWithGoogle(ctx context.Context, input domain.GoogleAu
 			return nil, fmt.Errorf("create google user: %w", err)
 		}
 		user = &newUser
+	}
+	// Google sudah memverifikasi kepemilikan alamat email.
+	if user.EmailVerifiedAt == nil {
+		now := s.now().UTC()
+		if err := s.users.MarkEmailVerified(ctx, user.ID, now); err != nil {
+			return nil, fmt.Errorf("mark google email verified: %w", err)
+		}
+		user.EmailVerifiedAt = &now
 	}
 	return s.issueSession(ctx, *user, input.DeviceID)
 }
@@ -693,7 +819,8 @@ func publicUser(user domain.User) domain.UserResponse {
 		Role: user.Role, SchoolLevel: user.SchoolLevel, TOTPEnabled: user.TOTPEnabled,
 		TeacherKTP: user.TeacherKTP, TeacherVerificationStatus: user.TeacherVerificationStatus,
 		TeacherRejectionReason: user.TeacherRejectionReason, TeacherAppealImage: user.TeacherAppealImage,
-		CreatedAt: user.CreatedAt, UpdatedAt: user.UpdatedAt,
+		EmailVerified: user.EmailVerifiedAt != nil,
+		CreatedAt:     user.CreatedAt, UpdatedAt: user.UpdatedAt,
 	}
 }
 

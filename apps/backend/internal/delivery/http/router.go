@@ -45,6 +45,7 @@ type RouterOptions struct {
 	Testimonial              domain.TestimonialService
 	Notification             domain.NotificationService
 	Affiliate                domain.AffiliateService
+	Email                    domain.EmailSettingsService
 	Readiness                func(context.Context) error
 }
 
@@ -118,6 +119,8 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 			router.Post("/verify-2fa", authHandler.Verify2FA)
 		}
 		router.Post("/reset-password", authHandler.ResetPassword)
+		router.Post("/verify-email", authHandler.VerifyEmail)
+		router.With(middleware.RequireAuth(auth)).Post("/resend-verification", authHandler.ResendVerification)
 		router.With(middleware.RequireAuth(auth)).Get("/me", authHandler.CurrentUser)
 		router.With(middleware.RequireAuth(auth)).Patch("/me", authHandler.UpdateProfile)
 		router.With(middleware.RequireAuth(auth)).Post("/logout", authHandler.Logout)
@@ -251,6 +254,13 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 					settingsHandler := handler.NewPaymentHandler(payment, logger)
 					router.Get("/payment-settings", settingsHandler.PaymentSettings)
 					router.Put("/payment-settings", settingsHandler.UpdatePaymentSettings)
+				}
+				if opts.Email != nil {
+					// Konfigurasi email transaksional memuat kredensial provider.
+					emailHandler := handler.NewEmailSettingsHandler(opts.Email, logger)
+					router.Get("/email-settings", emailHandler.Get)
+					router.Put("/email-settings", emailHandler.Update)
+					router.Post("/email-settings/test", emailHandler.SendTest)
 				}
 			})
 		})

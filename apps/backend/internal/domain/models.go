@@ -46,6 +46,7 @@ type User struct {
 	TeacherSIMPKBImage        string
 	TeacherSIMPKBCheckedAt    *time.Time
 	TeacherVerifiedAt         *time.Time
+	EmailVerifiedAt           *time.Time
 	CreatedAt                 time.Time `json:"created_at"`
 	UpdatedAt                 time.Time `json:"updated_at"`
 }
@@ -60,7 +61,8 @@ type RegisterRequest struct {
 }
 
 type RegisterResponse struct {
-	User UserResponse `json:"user"`
+	User                  UserResponse `json:"user"`
+	VerificationEmailSent bool         `json:"verification_email_sent,omitempty"`
 }
 
 type LoginRequest struct {
@@ -114,6 +116,7 @@ type UserResponse struct {
 	TeacherVerificationStatus string    `json:"teacher_verification_status,omitempty"`
 	TeacherRejectionReason    string    `json:"teacher_rejection_reason,omitempty"`
 	TeacherAppealImage        string    `json:"teacher_appeal_image,omitempty"`
+	EmailVerified             bool      `json:"email_verified"`
 	CreatedAt                 time.Time `json:"created_at"`
 	UpdatedAt                 time.Time `json:"updated_at"`
 }

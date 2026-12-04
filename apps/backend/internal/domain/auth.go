@@ -17,6 +17,7 @@ var (
 	ErrInvalidResetToken     = errors.New("tautan reset tidak valid atau sudah kedaluwarsa")
 	ErrPasswordResetDisabled = errors.New("fitur reset kata sandi lewat email belum aktif")
 	ErrPasswordResetDelivery = errors.New("email reset kata sandi gagal dikirim")
+	ErrEmailVerification     = errors.New("email verifikasi gagal dikirim")
 	ErrReferralNotFound      = errors.New("kode rujukan tidak ditemukan")
 	ErrInvalidReferralCode   = errors.New("kode rujukan tidak valid")
 	Err2FANotEnabled         = errors.New("2fa tidak aktif")
@@ -32,6 +33,9 @@ type AuthRepository interface {
 	UpdateProfile(ctx context.Context, userID string, update ProfileUpdate) error
 	CreatePasswordResetToken(ctx context.Context, email string, tokenHash []byte, expiresAt time.Time) (bool, error)
 	ResetPassword(ctx context.Context, tokenHash []byte, passwordHash string, now time.Time) (string, error)
+	CreateEmailVerificationToken(ctx context.Context, userID string, tokenHash []byte, expiresAt time.Time) error
+	VerifyEmail(ctx context.Context, tokenHash []byte, now time.Time) (string, error)
+	MarkEmailVerified(ctx context.Context, userID string, now time.Time) error
 	FindReferralAffiliate(ctx context.Context, code string) (string, error)
 	InsertReferral(ctx context.Context, affiliateID, referredUserID string) error
 	SetTOTPSecret(ctx context.Context, userID, secretBase32 string) error
@@ -89,10 +93,6 @@ type GoogleIDTokenVerifier interface {
 	Verify(ctx context.Context, idToken string) (*GoogleIdentity, error)
 }
 
-type PasswordResetMailer interface {
-	SendPasswordReset(ctx context.Context, recipient, resetURL string) error
-}
-
 type GoogleAuthRequest struct {
 	IDToken     string `json:"id_token"`
 	SchoolLevel string `json:"school_level"`
@@ -110,6 +110,8 @@ type AuthService interface {
 	ValidateAccessToken(ctx context.Context, token string) (*AuthClaims, error)
 	ForgotPassword(ctx context.Context, input ForgotPasswordRequest) (*ForgotPasswordResponse, error)
 	ResetPassword(ctx context.Context, input ResetPasswordRequest) error
+	VerifyEmail(ctx context.Context, token string) error
+	ResendVerification(ctx context.Context, claims AuthClaims) error
 	Verify2FA(ctx context.Context, mfaToken, code, deviceID string) (*LoginResponse, error)
 	Setup2FA(ctx context.Context, claims AuthClaims) (*TwoFactorSetupResponse, error)
 	Enable2FA(ctx context.Context, claims AuthClaims, code, password string) error

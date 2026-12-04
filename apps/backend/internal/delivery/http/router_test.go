@@ -102,6 +102,12 @@ func (s authStub) ResetPassword(ctx context.Context, input domain.ResetPasswordR
 	}
 	return s.reset(ctx, input)
 }
+func (s authStub) VerifyEmail(context.Context, string) error {
+	return nil
+}
+func (s authStub) ResendVerification(context.Context, domain.AuthClaims) error {
+	return nil
+}
 func (s authStub) Verify2FA(context.Context, string, string, string) (*domain.LoginResponse, error) {
 	return nil, domain.ErrInvalid2FACode
 }

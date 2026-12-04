@@ -71,6 +71,51 @@ func (r *UserRepository) ResetPassword(ctx context.Context, tokenHash []byte, pa
 	return userID, nil
 }
 
+func (r *UserRepository) CreateEmailVerificationToken(ctx context.Context, userID string, tokenHash []byte, expiresAt time.Time) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err = tx.Exec(ctx, `UPDATE email_verification_tokens SET used_at=NOW() WHERE user_id=$1 AND used_at IS NULL`, userID); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `INSERT INTO email_verification_tokens(user_id,token_hash,expires_at) VALUES($1,$2,$3)`, userID, tokenHash, expiresAt); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *UserRepository) VerifyEmail(ctx context.Context, tokenHash []byte, now time.Time) (string, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var userID string
+	err = tx.QueryRow(ctx, `SELECT user_id FROM email_verification_tokens WHERE token_hash=$1 AND used_at IS NULL AND expires_at>$2 FOR UPDATE`, tokenHash, now).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", domain.ErrInvalidVerificationToken
+	}
+	if err != nil {
+		return "", err
+	}
+	if _, err = tx.Exec(ctx, `UPDATE users SET email_verified_at=COALESCE(email_verified_at,$2),updated_at=NOW() WHERE id=$1`, userID, now); err != nil {
+		return "", err
+	}
+	if _, err = tx.Exec(ctx, `UPDATE email_verification_tokens SET used_at=$2 WHERE user_id=$1 AND used_at IS NULL`, userID, now); err != nil {
+		return "", err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return "", err
+	}
+	return userID, nil
+}
+
+func (r *UserRepository) MarkEmailVerified(ctx context.Context, userID string, now time.Time) error {
+	return r.userExec(ctx, userID, `UPDATE users SET email_verified_at=COALESCE(email_verified_at,$2),updated_at=NOW() WHERE id=$1`, now)
+}
+
 func NewUserRepository(db *pgxpool.Pool) *UserRepository {
 	return &UserRepository{db: db}
 }
@@ -122,7 +167,7 @@ func (r *UserRepository) Create(ctx context.Context, user *domain.User) error {
 	return err
 }
 
-const userColumns = `id, email, password_hash, COALESCE(name,''), COALESCE(to_char(birth_date,'YYYY-MM-DD'),''), COALESCE(phone,''), role, school_level, COALESCE(totp_secret_base32,''), totp_enabled, created_at, updated_at, COALESCE(teacher_ktp,''), COALESCE(teacher_verification_status,'pending'), COALESCE(teacher_rejection_reason,''), COALESCE(teacher_appeal_image,''), teacher_verified_at, COALESCE(teacher_simpkb_status,'pending'), COALESCE(teacher_simpkb_image,''), teacher_simpkb_checked_at`
+const userColumns = `id, email, password_hash, COALESCE(name,''), COALESCE(to_char(birth_date,'YYYY-MM-DD'),''), COALESCE(phone,''), role, school_level, COALESCE(totp_secret_base32,''), totp_enabled, created_at, updated_at, COALESCE(teacher_ktp,''), COALESCE(teacher_verification_status,'pending'), COALESCE(teacher_rejection_reason,''), COALESCE(teacher_appeal_image,''), teacher_verified_at, COALESCE(teacher_simpkb_status,'pending'), COALESCE(teacher_simpkb_image,''), teacher_simpkb_checked_at, email_verified_at`
 
 func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*domain.User, error) {
 	const query = `
@@ -153,6 +198,7 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*domain
 		&user.TeacherSIMPKBStatus,
 		&user.TeacherSIMPKBImage,
 		&user.TeacherSIMPKBCheckedAt,
+		&user.EmailVerifiedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrUserNotFound
@@ -166,7 +212,7 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*domain
 func (r *UserRepository) FindByID(ctx context.Context, id string) (*domain.User, error) {
 	const query = `SELECT ` + userColumns + ` FROM users WHERE id = $1`
 	var user domain.User
-	err := r.db.QueryRow(ctx, query, id).Scan(&user.ID, &user.Email, &user.PasswordHash, &user.Name, &user.BirthDate, &user.Phone, &user.Role, &user.SchoolLevel, &user.TOTPSecretBase32, &user.TOTPEnabled, &user.CreatedAt, &user.UpdatedAt, &user.TeacherKTP, &user.TeacherVerificationStatus, &user.TeacherRejectionReason, &user.TeacherAppealImage, &user.TeacherVerifiedAt, &user.TeacherSIMPKBStatus, &user.TeacherSIMPKBImage, &user.TeacherSIMPKBCheckedAt)
+	err := r.db.QueryRow(ctx, query, id).Scan(&user.ID, &user.Email, &user.PasswordHash, &user.Name, &user.BirthDate, &user.Phone, &user.Role, &user.SchoolLevel, &user.TOTPSecretBase32, &user.TOTPEnabled, &user.CreatedAt, &user.UpdatedAt, &user.TeacherKTP, &user.TeacherVerificationStatus, &user.TeacherRejectionReason, &user.TeacherAppealImage, &user.TeacherVerifiedAt, &user.TeacherSIMPKBStatus, &user.TeacherSIMPKBImage, &user.TeacherSIMPKBCheckedAt, &user.EmailVerifiedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrUserNotFound
 	}

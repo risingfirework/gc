@@ -144,6 +144,8 @@ function DashboardContent() {
   const [packagesLoading, setPackagesLoading] = useState(true);
   const [myPackagesLoading, setMyPackagesLoading] = useState(true);
   const [toast, setToast] = useState<ToastState>(null);
+  const [verificationSending, setVerificationSending] = useState(false);
+  const [verificationNotice, setVerificationNotice] = useState("");
   const closeToast = useCallback(() => setToast(null), []);
   const catalogPackages = user ? packages.filter((item) => item.jenjang === user.school_level && item.exam_type !== "cbt") : [];
   const nextExam = findNextExam(myPackages, examsByPackage);
@@ -205,6 +207,18 @@ function DashboardContent() {
     if (loggingOut) return;
     setLoggingOut(true);
     try { await api.logout(); } finally { router.replace("/"); }
+  }
+
+  async function resendVerification() {
+    if (verificationSending) return;
+    setVerificationSending(true);
+    setVerificationNotice("");
+    try {
+      const result = await api.resendVerification();
+      setVerificationNotice(result.message);
+    } catch (reason) {
+      setVerificationNotice(reason instanceof Error ? reason.message : "Email verifikasi gagal dikirim.");
+    } finally { setVerificationSending(false); }
   }
 
   async function checkout() {
@@ -276,6 +290,17 @@ function DashboardContent() {
     </nav>
 
     <section className="dashboard">
+      {user?.email_verified === false && <section className="verify-email-banner" aria-label="Verifikasi email">
+        <div className="verify-email-copy">
+          <p className="eyebrow">Verifikasi email</p>
+          <strong>Email {user.email} belum diverifikasi</strong>
+          <span>Verifikasi membantu kami mengirim tautan reset kata sandi dan pemberitahuan penting. Login tetap bisa digunakan.</span>
+          {verificationNotice && <span className="verify-email-notice">{verificationNotice}</span>}
+        </div>
+        <button className="button secondary" type="button" onClick={() => void resendVerification()} disabled={verificationSending}>
+          {verificationSending ? "Mengirim..." : "Kirim ulang verifikasi"}
+        </button>
+      </section>}
       {error && <p className="error">{error}</p>}
 
       {activeView === "home" && <div className="panel-hero"><HeroSlider onStart={() => router.push("/dashboard?view=katalog")} compact slides={siteSettings?.hero_slides} intervalMS={siteSettings?.hero_interval_ms}/></div>}
