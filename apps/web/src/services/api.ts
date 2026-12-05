@@ -254,6 +254,44 @@ export type PackageEntry = { title: string; kode: string; description: string; p
 export type PackageBundleCreate = { package: PackageEntry; exam?: ExamEntry; questions?: QuestionEntry[] };
 export type EmailSettingsInput = { enabled: boolean; provider: "resend" | "smtp"; from_email: string; from_name: string; resend_api_key?: string; smtp_host?: string; smtp_port?: string; smtp_username?: string; smtp_password?: string };
 export type EmailSettings = { enabled: boolean; provider: "resend" | "smtp"; from_email: string; from_name: string; resend_api_key_configured: boolean; resend_api_key_masked?: string; smtp_host: string; smtp_port: string; smtp_username: string; smtp_password_configured: boolean; smtp_password_masked?: string; updated_at: string };
+
+export type BackupArtifact = {
+  id: string;
+  created_at: string;
+  size_bytes: number;
+  sha256: string;
+  include_media: boolean;
+  include_config: boolean;
+  include_secrets: boolean;
+};
+export type BackupRestoreResult = {
+  recovery_database: string;
+  tables: Record<string, number>;
+  duration_seconds: number;
+  uploaded_backup_id: string;
+  backup_created_at: string;
+  media_files: number;
+  config_files: number;
+};
+export type BackupJob = {
+  id: string;
+  kind: string;
+  status: string;
+  error?: string;
+  backup?: BackupArtifact;
+  restore?: BackupRestoreResult;
+  started_at: string;
+  finished_at?: string;
+};
+export type BackupStatus = {
+  available: boolean;
+  reason?: string;
+  retention: number;
+  backup_dir_size_bytes: number;
+  last_backup?: BackupArtifact;
+  backups: BackupArtifact[];
+};
+export type BackupCreateInput = { include_media: boolean; include_config: boolean; include_secrets: boolean };
 export type PaymentSettingsInput = { provider?: string; merchant_code?: string; secret_key?: string; webhook_token?: string; base_url?: string; callback_url?: string; success_redirect_url?: string; failure_redirect_url?: string; payment_environment?: string };
 export type PaymentSettings = { provider: string; environment: string; payment_environment: string; merchant_code: string; secret_key_configured: boolean; secret_key_masked?: string; webhook_token_configured: boolean; webhook_token_masked?: string; base_url: string; callback_url: string; success_redirect_url: string; failure_redirect_url: string; updated_at: string };
 
@@ -504,6 +542,21 @@ export const api = {
   async emailSettings() { return (await http.get<{ settings: EmailSettings }>(`/admin/email-settings`)).data.settings; },
   async updateEmailSettings(input: EmailSettingsInput) { return (await http.put<{ settings: EmailSettings }>(`/admin/email-settings`, input)).data.settings; },
   async testEmailSettings(email: string) { return (await http.post<{ message: string }>(`/admin/email-settings/test`, { email })).data; },
+  async backupStatus() { return (await http.get<{ status: BackupStatus }>("/admin/backups", { timeout: 30_000 })).data.status; },
+  async createBackup(input: BackupCreateInput) { return (await http.post<{ job: BackupJob }>("/admin/backups", input)).data.job; },
+  async deleteBackup(id: string) { await http.delete(`/admin/backups/${id}`); },
+  async downloadBackup(id: string) { return (await http.get<Blob>(`/admin/backups/${id}/download`, { responseType: "blob", timeout: 0 })).data; },
+  async restoreBackup(file: File, onProgress?: (percent: number) => void) {
+    const form = new FormData();
+    form.append("file", file);
+    return (await http.post<{ job: BackupJob }>("/admin/backups/restore", form, {
+      timeout: 0,
+      onUploadProgress: (event) => {
+        if (onProgress && event.total) onProgress(Math.round((event.loaded / event.total) * 100));
+      },
+    })).data.job;
+  },
+  async backupJob(id: string) { return (await http.get<{ job: BackupJob }>(`/admin/backup-jobs/${id}`, { timeout: 30_000 })).data.job; },
   async adminCBTAccessSettings() { return (await http.get<{ settings: CBTAccessSettings }>("/admin/cbt-access-settings")).data.settings; },
   async updateAdminCBTAccessSettings(input: Omit<CBTAccessSettings, "updated_at">) { return (await http.put<{ settings: CBTAccessSettings }>("/admin/cbt-access-settings", input)).data.settings; },
   async adminCBTPayments(page: number = 1, perPage: number = 25, status?: string) {

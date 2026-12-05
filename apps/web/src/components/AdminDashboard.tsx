@@ -10,6 +10,7 @@ import TKAQuestionFields from "./TKAQuestionFields";
 import FinancePanel from "./FinancePanel";
 import PaymentSettingsPanel from "./PaymentSettingsPanel";
 import EmailSettingsPanel from "./EmailSettingsPanel";
+import BackupPanel from "./BackupPanel";
 import LogoutButton from "./LogoutButton";
 import NotificationBell from "./NotificationBell";
 import CatalogStats from "./CatalogStats";
@@ -23,7 +24,7 @@ import BrandLogo from "./BrandLogo";
 import QuestionBankTools from "./QuestionBankTools";
 import QuestionShuffleSettings from "./QuestionShuffleSettings";
 
-type AdminView = "ringkasan" | "users" | "katalog" | "cbt" | "cbt-pengaturan" | "cbt-guru" | "finance" | "pembayaran" | "email" | "transaksi" | "ranking" | "master" | "testimoni" | "video" | "setting" | "audit" | "verifikasi" | "profil" | "monitoring";
+type AdminView = "ringkasan" | "users" | "katalog" | "cbt" | "cbt-pengaturan" | "cbt-guru" | "finance" | "pembayaran" | "email" | "backup" | "transaksi" | "ranking" | "master" | "testimoni" | "video" | "setting" | "audit" | "verifikasi" | "profil" | "monitoring";
 type Dialog = { kind: "user"; item?: User } | { kind: "package"; item?: AdminPackage; defaultExamType?: "sell" | "cbt" } | { kind: "question"; item?: AdminQuestion } | { kind: "master"; category: MasterCategory; item?: MasterItem } | null;
 type DialogSubmit = { form: FormData } | { bundle: PackageBundleCreate } | { update: { form: FormData; exam: ExamEntry } };
 const money = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
@@ -58,16 +59,16 @@ const masterCategories: MasterCategory[] = ["mapel", "jenjang", "tahun-ajaran", 
 
 const statusLabel = (status: Status) => (status === "active" ? "Aktif" : "Nonaktif");
 const userRoleLabel = (role: User["role"]) => role === "student" ? "Siswa" : role === "teacher" ? "Guru" : role === "owner" ? "Pemilik" : role === "finance" ? "Finance" : role === "affiliate" ? "Affiliate" : "Operator";
-const adminViewLabels: Record<AdminView, string> = { ringkasan:"Ringkasan", users:"Kelola User", katalog:"Katalog Paket Soal", cbt:"Bank Soal CBT", "cbt-pengaturan":"Pengaturan CBT", "cbt-guru":"CBT Guru", finance:"Finance", pembayaran:"Integrasi Pembayaran", email:"Pengaturan Email", setting:"Pengaturan Sistem", master:"Master Data", transaksi:"Transaksi", ranking:"Ranking", testimoni:"Testimoni", video:"Menu Video", audit:"Audit Log", verifikasi:"Verifikasi Guru", profil:"Profil", monitoring:"Monitoring" };
+const adminViewLabels: Record<AdminView, string> = { ringkasan:"Ringkasan", users:"Kelola User", katalog:"Katalog Paket Soal", cbt:"Bank Soal CBT", "cbt-pengaturan":"Pengaturan CBT", "cbt-guru":"CBT Guru", finance:"Finance", pembayaran:"Integrasi Pembayaran", email:"Pengaturan Email", backup:"Backup & Restore", setting:"Pengaturan Sistem", master:"Master Data", transaksi:"Transaksi", ranking:"Ranking", testimoni:"Testimoni", video:"Menu Video", audit:"Audit Log", verifikasi:"Verifikasi Guru", profil:"Profil", monitoring:"Monitoring" };
 const sidebarGroups: Array<{ name: string; views: AdminView[] }> = [
   { name: "Konten", views: ["katalog", "cbt", "cbt-pengaturan", "master"] },
   { name: "Interaksi", views: ["ranking", "testimoni", "video"] },
   { name: "Pengguna", views: ["users", "verifikasi", "cbt-guru"] },
   { name: "Keuangan", views: ["finance", "transaksi", "pembayaran"] },
-  { name: "Sistem", views: ["setting", "email", "audit", "monitoring"] },
+  { name: "Sistem", views: ["setting", "email", "backup", "audit", "monitoring"] },
 ];
 const groupOfView = (key: AdminView) => sidebarGroups.find((group) => group.views.includes(key))?.name ?? null;
-const auditActionLabel = (action: string) => (({ update_finance_settings: "Ubah kebijakan komisi", update_user_finance: "Ubah profil keuangan", payout_paid: "Pencairan dibayar", payout_review: "Tinjau pengajuan pencairan", create_user: "Buat pengguna", update_user: "Ubah pengguna", delete_user: "Hapus pengguna", update_site_settings: "Ubah pengaturan situs", approve_teacher: "Setujui guru", reject_teacher: "Tolak guru", cbt_publish_pembahasan: "Publish pembahasan CBT" }) as Record<string, string>)[action] ?? action;
+const auditActionLabel = (action: string) => (({ update_finance_settings: "Ubah kebijakan komisi", update_user_finance: "Ubah profil keuangan", payout_paid: "Pencairan dibayar", payout_review: "Tinjau pengajuan pencairan", create_user: "Buat pengguna", update_user: "Ubah pengguna", delete_user: "Hapus pengguna", update_site_settings: "Ubah pengaturan situs", approve_teacher: "Setujui guru", reject_teacher: "Tolak guru", cbt_publish_pembahasan: "Publish pembahasan CBT", create_backup: "Buat backup", delete_backup: "Hapus backup", restore_backup: "Restore ke database baru" }) as Record<string, string>)[action] ?? action;
 const formatAuditDetail = (detail: Record<string, unknown>) => {
   const label = (({ commission_percent: "komisi", discount_percent: "diskon", account_status: "status", reference: "referensi", note: "catatan", role: "peran", from_role: "dari", to_role: "ke", school_level: "jenjang", platform_commission_percent: "komisi platform", teacher_sales_bonus_percent: "bonus penjualan", affiliate_rate_percent: "komisi affiliate", referral_code: "kode rujukan", tax_percent: "pajak", minimum_payout: "minimal payout", payout_cycle: "siklus", auto_payout: "auto", amount: "nominal", source: "sumber", email: "email", platform_name: "nama platform" }) as Record<string, string>);
   return Object.entries(detail ?? {}).filter(([, v]) => v !== null && v !== undefined && v !== "").map(([k, v]) => `${(label[k] ?? k)}=${String(v)}`).join(" · ");
@@ -97,7 +98,7 @@ function EyeOffIcon() {
 export default function AdminDashboard({ user, onLogout, loggingOut, onUserUpdate }: { user: User; onLogout: () => void; loggingOut: boolean; onUserUpdate?: (u: User) => void }) {
   const role = user.role;
   const allowedViews: AdminView[] = role === "owner"
-    ? ["ringkasan", "users", "katalog", "cbt", "cbt-pengaturan", "cbt-guru", "finance", "pembayaran", "email", "master", "transaksi", "ranking", "testimoni", "video", "setting", "audit", "verifikasi", "profil", "monitoring"]
+    ? ["ringkasan", "users", "katalog", "cbt", "cbt-pengaturan", "cbt-guru", "finance", "pembayaran", "email", "backup", "master", "transaksi", "ranking", "testimoni", "video", "setting", "audit", "verifikasi", "profil", "monitoring"]
     : role === "finance"
       ? ["finance", "transaksi", "profil"]
       : ["ringkasan", "katalog", "cbt", "cbt-pengaturan", "cbt-guru", "master", "transaksi", "ranking", "testimoni", "video", "setting", "verifikasi", "profil", "monitoring"];
@@ -628,6 +629,7 @@ Masukkan alasan refund (wajib):`, "");
       {effectiveView==="finance"&&<FinancePanel canEditSettings={role==="owner"}/>}
       {effectiveView==="pembayaran"&&<PaymentSettingsPanel/>}
       {effectiveView==="email"&&<EmailSettingsPanel/>}
+      {effectiveView==="backup"&&<BackupPanel/>}
       {effectiveView==="setting" && siteSettings && <section className="admin-view"><SiteSettingsPanel initial={siteSettings} onSaved={setSiteSettings}/></section>}
       {effectiveView==="audit" && <section className="admin-view"><div className="admin-view-header"><div><p className="eyebrow">Jejak audit</p><h2>Audit log tindakan staff</h2><p className="muted">Pencatatan permanen atas perubahan kebijakan keuangan, user, dan pencairan.</p></div></div><AdminTable headers={["Waktu","Aktor","Aksi","Entitas","Rincian"]}>{audit.length?audit.map((item)=><tr key={item.id}><td>{new Date(item.created_at).toLocaleString("id-ID")}</td><td>{item.actor_email}</td><td>{auditActionLabel(item.action)}</td><td><div>{item.entity_type}{item.entity_id&&<small>{item.entity_id.slice(0,8)}</small>}</div></td><td style={{maxWidth:420}}>{formatAuditDetail(item.detail)}</td></tr>):<tr><td colSpan={5} className="empty-state">Belum ada aktivitas tercatat.</td></tr>}</AdminTable></section>}
       {data && effectiveView==="master" && <section className="admin-view master-view">

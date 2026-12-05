@@ -594,6 +594,7 @@ type AdminService interface {
 	GetParticipantExamResult(ctx context.Context, examID, userExamID string) (*ExamResultResponse, error)
 	RefundTransaction(ctx context.Context, actorID, actorEmail, transactionID string, input RefundTransactionRequest) (*AdminTransaction, error)
 	ListAuditLogs(ctx context.Context) ([]AuditLogEntry, error)
+	RecordAudit(ctx context.Context, actorID, actorEmail, action, entityType, entityID string, detail any)
 	ListTeacherVerifications(ctx context.Context, page, perPage int, status string) (Page[TeacherVerification], error)
 	ApproveTeacher(ctx context.Context, actorID, actorEmail, userID string) error
 	RejectTeacher(ctx context.Context, actorID, actorEmail, userID, reason string) error

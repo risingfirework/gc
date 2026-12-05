@@ -47,6 +47,10 @@ if [ ! -s secrets/postgres_password.txt ]; then
   : > secrets/xendit_secret_key.txt
   : > secrets/sentry_dsn.txt
   : > secrets/smtp_password.txt
+  printf '%s' "$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 48)" > secrets/backup_token.txt
+fi
+if [ ! -s secrets/backup_token.txt ]; then
+  printf '%s' "$(openssl rand -base64 48 | tr -dc 'A-Za-z0-9' | head -c 48)" > secrets/backup_token.txt
 fi
 
 if [ ! -f .env.production ]; then

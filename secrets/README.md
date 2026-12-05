@@ -10,6 +10,7 @@ Create the following UTF-8 files locally. They are ignored by Git:
 - `xendit_secret_key.txt`: Xendit secret API key (awali `xnd_...`; kosongkan bila pembayaran belum aktif).
 - `sentry_dsn.txt`: Sentry project DSN for the Go API (an empty file disables Sentry).
 - `smtp_password.txt`: SMTP password for the `SMTP_USERNAME` account (leave empty when SMTP is disabled).
+- `backup_token.txt`: random token of at least 32 characters shared by the API and the internal backup service. Generate with `openssl rand -base64 48`.
 - `grafana_admin_password.txt`: strong Grafana administrator password.
 - `slack_webhook_url.txt`: Slack Incoming Webhook URL used by Alertmanager.
 - `telegram_bot_token.txt`: Telegram Bot API token used by Alertmanager.

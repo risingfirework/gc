@@ -46,6 +46,7 @@ type RouterOptions struct {
 	Notification             domain.NotificationService
 	Affiliate                domain.AffiliateService
 	Email                    domain.EmailSettingsService
+	Backup                   domain.BackupService
 	Readiness                func(context.Context) error
 }
 
@@ -64,7 +65,10 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 		sentryMiddleware := sentryhttp.New(sentryhttp.Options{Repanic: true, WaitForDelivery: false})
 		router.Use(sentryMiddleware.Handle)
 	}
-	router.Use(timeoutExcept(15*time.Second, 10*time.Minute, "/api/v1/media"))
+	router.Use(timeoutExcept(15*time.Second,
+		timeoutOverride{prefix: "/api/v1/media", timeout: 10 * time.Minute},
+		timeoutOverride{prefix: "/api/v1/admin/backups", timeout: 30 * time.Minute},
+	))
 	router.Use(securityHeaders)
 	router.Use(cors(allowedOrigin))
 	if opts.Metrics != nil {
@@ -262,6 +266,17 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 					router.Put("/email-settings", emailHandler.Update)
 					router.Post("/email-settings/test", emailHandler.SendTest)
 				}
+				if opts.Backup != nil {
+					// Backup & restore hanya untuk owner; restore selalu ke
+					// database recovery, bukan menimpa database produksi.
+					backupHandler := handler.NewBackupHandler(opts.Backup, opts.Admin, logger)
+					router.Get("/backups", backupHandler.Status)
+					router.Post("/backups", backupHandler.Create)
+					router.Post("/backups/restore", backupHandler.Restore)
+					router.Get("/backups/{id}/download", backupHandler.Download)
+					router.Delete("/backups/{id}", backupHandler.Delete)
+					router.Get("/backup-jobs/{id}", backupHandler.Job)
+				}
 			})
 		})
 	}
@@ -377,16 +392,32 @@ func securityHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// timeoutExcept memakai batas waktu lebih panjang untuk unggah/unduh media
-// tanpa melonggarkan batas seluruh endpoint lain.
-func timeoutExcept(defaultTimeout, mediaTimeout time.Duration, mediaPrefix string) func(http.Handler) http.Handler {
+// timeoutExcept memakai batas waktu lebih panjang untuk unggah/unduh media dan
+// backup tanpa melonggarkan batas seluruh endpoint lain.
+type timeoutOverride struct {
+	prefix  string
+	timeout time.Duration
+}
+
+func timeoutExcept(defaultTimeout time.Duration, overrides ...timeoutOverride) func(http.Handler) http.Handler {
 	defaultMiddleware := chimiddleware.Timeout(defaultTimeout)
-	mediaMiddleware := chimiddleware.Timeout(mediaTimeout)
+	compiled := make([]struct {
+		prefix  string
+		handler func(http.Handler) http.Handler
+	}, 0, len(overrides))
+	for _, override := range overrides {
+		compiled = append(compiled, struct {
+			prefix  string
+			handler func(http.Handler) http.Handler
+		}{prefix: override.prefix, handler: chimiddleware.Timeout(override.timeout)})
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if strings.HasPrefix(r.URL.Path, mediaPrefix) {
-				mediaMiddleware(next).ServeHTTP(w, r)
-				return
+			for _, item := range compiled {
+				if strings.HasPrefix(r.URL.Path, item.prefix) {
+					item.handler(next).ServeHTTP(w, r)
+					return
+				}
 			}
 			defaultMiddleware(next).ServeHTTP(w, r)
 		})

@@ -35,6 +35,7 @@ WEBHOOK_SECRET_PATH=$(resolve_path "${PAYMENT_WEBHOOK_SECRET_FILE:-./secrets/pay
 XENDIT_SECRET_PATH=$(resolve_path "${XENDIT_SECRET_KEY_FILE:-./secrets/xendit_secret_key.txt}")
 SENTRY_DSN_PATH=$(resolve_path "${SENTRY_DSN_FILE:-./secrets/sentry_dsn.txt}")
 SMTP_PASSWORD_PATH=$(resolve_path "${SMTP_PASSWORD_FILE:-./secrets/smtp_password.txt}")
+BACKUP_TOKEN_PATH=$(resolve_path "${BACKUP_TOKEN_FILE:-./secrets/backup_token.txt}")
 TLS_CERT_PATH=$(resolve_path "${TLS_CERT_FILE:-./deploy/nginx/certs/fullchain.pem}")
 TLS_KEY_PATH=$(resolve_path "${TLS_KEY_FILE:-./deploy/nginx/certs/privkey.pem}")
 
@@ -46,10 +47,12 @@ require_file "$WEBHOOK_SECRET_PATH" "Xendit webhook token"
 require_file "$XENDIT_SECRET_PATH" "Xendit API key"
 require_file "$SENTRY_DSN_PATH" "Sentry DSN"
 require_file "$SMTP_PASSWORD_PATH" "SMTP password"
+require_file "$BACKUP_TOKEN_PATH" "backup token"
 require_file "$TLS_CERT_PATH" "TLS certificate"
 require_file "$TLS_KEY_PATH" "TLS private key"
 
 [ "$(tr -d '\r\n' < "$JWT_SECRET_PATH" | wc -c)" -ge 32 ] || fail "JWT secret minimal 32 karakter"
+[ "$(tr -d '\r\n' < "$BACKUP_TOKEN_PATH" | wc -c)" -ge 32 ] || fail "backup token minimal 32 karakter"
 [ "$(tr -d '\r\n' < "$WEBHOOK_SECRET_PATH" | wc -c)" -ge 32 ] || fail "webhook token minimal 32 karakter"
 case "$(tr -d '\r\n' < "$XENDIT_SECRET_PATH")" in xnd_*) : ;; *) fail "format Xendit API key tidak valid" ;; esac
 

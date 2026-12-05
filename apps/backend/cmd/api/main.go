@@ -200,6 +200,10 @@ func main() {
 		cfg.MediaMaxAudioBytes,
 		cfg.MediaMaxVideoBytes,
 	)
+	var backupService domain.BackupService
+	if cfg.BackupServiceURL != "" {
+		backupService = service.NewBackupClient(cfg.BackupServiceURL, cfg.BackupToken)
+	}
 	mediaMaxUploadBytes := cfg.MediaMaxVideoBytes
 	if cfg.MediaMaxImageBytes > mediaMaxUploadBytes {
 		mediaMaxUploadBytes = cfg.MediaMaxImageBytes
@@ -267,7 +271,8 @@ func main() {
 				ViewRateLimit:            cfg.PaymentViewRateLimit,
 				ViewRateWindow:           cfg.PaymentViewRateWindow,
 				Admin:                    adminService, Teacher: teacherService, Testimonial: testimonialService, Notification: notificationService, Affiliate: affiliateService, CBTAccess: cbtAccessService, Media: mediaService, MediaMaxUploadBytes: mediaMaxUploadBytes,
-				Email: emailService,
+				Email:  emailService,
+				Backup: backupService,
 				Readiness: func(ctx context.Context) error {
 					if err := db.Ping(ctx); err != nil {
 						return fmt.Errorf("postgres: %w", err)

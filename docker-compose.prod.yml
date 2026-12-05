@@ -151,9 +151,12 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       SIMPKB_CHECK_URL: ${SIMPKB_CHECK_URL:-http://simpkb-check:8080}
       SIMPKB_CHECK_INTERVAL: ${SIMPKB_CHECK_INTERVAL:-5m}
+      BACKUP_SERVICE_URL: http://backup:8080
+      BACKUP_TOKEN_FILE: /run/secrets/backup_token
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN in .env.production}
     volumes:
       - media_data:/data/media:rw
-    secrets: [database_url, redis_password, jwt_secret, payment_webhook_secret, xendit_secret_key, sentry_dsn, smtp_password]
+    secrets: [database_url, redis_password, jwt_secret, payment_webhook_secret, xendit_secret_key, sentry_dsn, smtp_password, backup_token]
     expose: ["8080"]
     networks: [edge, data]
     depends_on:
@@ -167,6 +170,36 @@ services:
       timeout: 3s
       retries: 5
       start_period: 15s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    logging: *default-logging
+
+  # Service backup terpisah karena image backend distroless tidak memuat
+  # pg_dump/pg_restore. Hanya terjangkau dari jaringan internal.
+  backup:
+    build: { context: ./apps/backup }
+    image: ${BACKUP_IMAGE:-tka/backup:local}
+    restart: unless-stopped
+    environment:
+      BACKUP_ADDR: ":8080"
+      BACKUP_DIR: /var/backups/tka
+      DATABASE_URL_FILE: /run/secrets/database_url
+      BACKUP_TOKEN_FILE: /run/secrets/backup_token
+      MEDIA_DIR: /data/media
+      PROJECT_DIR: /project
+      APP_RELEASE: ${APP_RELEASE:-unknown}
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN in .env.production}
+      BACKUP_RETENTION: ${BACKUP_RETENTION:-14}
+    volumes:
+      - backup_data:/var/backups/tka
+      - media_data:/data/media:ro
+      - .:/project:ro
+    secrets: [database_url, backup_token]
+    expose: ["8080"]
+    networks: [edge, data]
+    depends_on:
+      postgres: { condition: service_healthy }
     read_only: true
     tmpfs: [/tmp]
     security_opt: ["no-new-privileges:true"]
@@ -260,6 +293,8 @@ secrets:
     file: "${SENTRY_DSN_FILE:-./secrets/sentry_dsn.txt}"
   smtp_password:
     file: "${SMTP_PASSWORD_FILE:-./secrets/smtp_password.txt}"
+  backup_token:
+    file: "${BACKUP_TOKEN_FILE:-./secrets/backup_token.txt}"
 
 networks:
   edge:
@@ -275,3 +310,4 @@ volumes:
   redis_node_5:
   redis_node_6:
   media_data:
+  backup_data:

@@ -163,6 +163,12 @@ func (s *AdminService) ListAuditLogs(ctx context.Context) ([]domain.AuditLogEntr
 	return s.repository.ListAuditLogs(ctx, 100)
 }
 
+// RecordAudit memungkinkan handler lain (mis. backup & restore) menulis jejak
+// audit dengan pola yang sama seperti mutasi admin lainnya.
+func (s *AdminService) RecordAudit(ctx context.Context, actorID, actorEmail, action, entityType, entityID string, detail any) {
+	s.audit(ctx, actorID, actorEmail, action, entityType, entityID, detail)
+}
+
 func (s *AdminService) ListTeacherVerifications(ctx context.Context, page, perPage int, status string) (domain.Page[domain.TeacherVerification], error) {
 	status = strings.ToLower(strings.TrimSpace(status))
 	if status != "" && status != domain.TeacherVerificationPending && status != domain.TeacherVerificationRejected {

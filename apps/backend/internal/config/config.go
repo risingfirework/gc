@@ -71,6 +71,8 @@ type Config struct {
 	MediaMaxImageBytes       int64
 	MediaMaxAudioBytes       int64
 	MediaMaxVideoBytes       int64
+	BackupServiceURL         string
+	BackupToken              string
 }
 
 func Load() (Config, error) {
@@ -135,6 +137,11 @@ func Load() (Config, error) {
 	if err != nil {
 		return Config{}, err
 	}
+	backupToken, err := secretValue("BACKUP_TOKEN")
+	if err != nil {
+		return Config{}, err
+	}
+	backupServiceURL := strings.TrimSpace(os.Getenv("BACKUP_SERVICE_URL"))
 	sentryTracesRate, err := strconv.ParseFloat(value("SENTRY_TRACES_SAMPLE_RATE", "0.05"), 64)
 	if err != nil || sentryTracesRate < 0 || sentryTracesRate > 1 {
 		return Config{}, fmt.Errorf("SENTRY_TRACES_SAMPLE_RATE must be between 0 and 1")
@@ -271,6 +278,8 @@ func Load() (Config, error) {
 		MediaMaxImageBytes:       mediaMaxImageBytes,
 		MediaMaxAudioBytes:       mediaMaxAudioBytes,
 		MediaMaxVideoBytes:       mediaMaxVideoBytes,
+		BackupServiceURL:         strings.TrimRight(backupServiceURL, "/"),
+		BackupToken:              backupToken,
 	}
 	if clusterAddrs := strings.TrimSpace(os.Getenv("REDIS_CLUSTER_ADDRS")); clusterAddrs != "" {
 		for _, address := range strings.Split(clusterAddrs, ",") {
@@ -299,6 +308,9 @@ func Load() (Config, error) {
 	}
 	if cfg.PaymentProvider == "xendit" && len(cfg.PaymentWebhookSecret) < 32 {
 		return Config{}, fmt.Errorf("PAYMENT_WEBHOOK_SECRET must contain at least 32 characters")
+	}
+	if cfg.BackupServiceURL != "" && len(cfg.BackupToken) < 32 {
+		return Config{}, fmt.Errorf("BACKUP_TOKEN must contain at least 32 characters")
 	}
 	return cfg, nil
 }
