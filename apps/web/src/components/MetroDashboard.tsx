@@ -241,7 +241,9 @@ export default function MetroDashboard() {
       <header className={styles.header}>
         <div className={styles.headerInner}>
           <button type="button" className={styles.brand} onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} aria-label={`Beranda ${platformName}`}>
-            <span className={styles.brandMark}>TKA</span>
+            {settings?.logo_data_url
+              ? <span className={`${styles.brandMark} ${styles.brandMarkImage}`} style={{ backgroundImage: `url(${settings.logo_data_url})` }} aria-hidden="true" />
+              : <span className={styles.brandMark}>TKA</span>}
             <span className={styles.brandText}>
               <strong>{platformName}</strong>
               <span>{tagline}</span>

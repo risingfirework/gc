@@ -59,6 +59,15 @@
   box-shadow: 0 10px 24px rgba(0, 120, 215, 0.4);
 }
 
+.brandMarkImage {
+  background-color: #fff;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+  color: transparent;
+  overflow: hidden;
+}
+
 .brandText {
   display: grid;
   gap: 1px;

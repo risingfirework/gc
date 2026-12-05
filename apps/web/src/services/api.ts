@@ -327,7 +327,7 @@ export const api = {
     return response;
   },
   async packages() { return (await http.get<{ data: Package[] }>("/packages")).data; },
-  async siteSettings() { return (await http.get<{settings:SiteSettings}>("/settings")).data.settings; },
+  async siteSettings() { return (await http.get<{settings:SiteSettings}>("/settings", { params: { t: Date.now() } })).data.settings; },
   async uploadMedia(file: File, kind: MediaKind, onProgress?: (percent: number) => void) {
     const form = new FormData();
     form.append("file", file);
