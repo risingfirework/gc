@@ -100,7 +100,7 @@ func (c *BackupClient) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("layanan backup tidak dapat dihubungi: %w", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode == http.StatusNoContent {
 		return nil
 	}
@@ -126,11 +126,11 @@ func (c *BackupClient) Download(ctx context.Context, id string) (io.ReadCloser, 
 		return nil, fmt.Errorf("layanan backup tidak dapat dihubungi: %w", err)
 	}
 	if response.StatusCode == http.StatusNotFound {
-		response.Body.Close()
+		_ = response.Body.Close()
 		return nil, domain.ErrBackupNotFound
 	}
 	if response.StatusCode != http.StatusOK {
-		defer response.Body.Close()
+		defer func() { _ = response.Body.Close() }()
 		return nil, upstreamError(response)
 	}
 	return response.Body, nil
@@ -154,7 +154,7 @@ func (c *BackupClient) Restore(ctx context.Context, filename string, body io.Rea
 	if err != nil {
 		return nil, fmt.Errorf("layanan backup tidak dapat dihubungi: %w", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode == http.StatusRequestEntityTooLarge {
 		return nil, domain.ErrBackupTooLarge
 	}
@@ -214,7 +214,7 @@ func (c *BackupClient) doJSON(ctx context.Context, method, path string, input, o
 	if err != nil {
 		return fmt.Errorf("layanan backup tidak dapat dihubungi: %w", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		if response.StatusCode == http.StatusNotFound {
 			return domain.ErrBackupNotFound

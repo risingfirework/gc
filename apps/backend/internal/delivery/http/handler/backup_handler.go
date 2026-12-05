@@ -74,7 +74,7 @@ func (h *BackupHandler) Download(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
-	defer body.Close()
+	defer func() { _ = body.Close() }()
 	w.Header().Set("Content-Type", "application/zip")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+id+`.zip"`)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -111,7 +111,7 @@ func (h *BackupHandler) Restore(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "berkas backup (field 'file') wajib diunggah")
 		return
 	}
-	defer filePart.Close()
+	defer func() { _ = filePart.Close() }()
 
 	job, err := h.service.Restore(r.Context(), filePart.FileName(), filePart)
 	if err != nil {
