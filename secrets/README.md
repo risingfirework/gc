@@ -19,3 +19,10 @@ Create the following UTF-8 files locally. They are ignored by Git:
 
 Use your platform's secret manager in real production. Keep file permissions restricted
 to the deployment account and never commit secret values.
+
+Izin berkas: backend berjalan sebagai user nonroot di dalam container, jadi
+berkas secret yang dibacanya (`database_url.txt`, `jwt_secret.txt`,
+`backup_token.txt`, `smtp_password.txt`, dll.) harus terbaca olehnya. Gunakan
+`chmod 644` — **jangan** `chmod 600` dengan pemilik user deployment, karena
+backend akan gagal start dengan `permission denied` dan crash-loop.
+Contoh: `chmod 644 secrets/backup_token.txt`.
