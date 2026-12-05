@@ -545,7 +545,34 @@ export const api = {
   async backupStatus() { return (await http.get<{ status: BackupStatus }>("/admin/backups", { timeout: 30_000 })).data.status; },
   async createBackup(input: BackupCreateInput) { return (await http.post<{ job: BackupJob }>("/admin/backups", input)).data.job; },
   async deleteBackup(id: string) { await http.delete(`/admin/backups/${id}`); },
-  async downloadBackup(id: string) { return (await http.get<Blob>(`/admin/backups/${id}/download`, { responseType: "blob", timeout: 0 })).data; },
+  async downloadBackup(id: string, onProgress?: (receivedBytes: number, totalBytes: number) => void) {
+    // Streaming via fetch agar progres unduhan terlihat; blob axios biasa
+    // hanya selesai di akhir dan tampak menggantung untuk ZIP besar.
+    const baseURL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8080/api/v1";
+    const attempt = () => fetch(`${baseURL}/admin/backups/${id}/download`, {
+      credentials: "include",
+      headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+    });
+    let response = await attempt();
+    if (response.status === 401 && await tryRefreshSession()) response = await attempt();
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null) as { message?: string; error?: string } | null;
+      throw new APIError(payload?.message ?? payload?.error ?? "Backup gagal diunduh.", response.status);
+    }
+    if (!response.body) return response.blob();
+    const total = Number(response.headers.get("Content-Length") ?? 0);
+    const reader = response.body.getReader();
+    const chunks: BlobPart[] = [];
+    let received = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value as Uint8Array<ArrayBuffer>);
+      received += value.byteLength;
+      onProgress?.(received, total);
+    }
+    return new Blob(chunks, { type: "application/zip" });
+  },
   async restoreBackup(file: File, onProgress?: (percent: number) => void) {
     const form = new FormData();
     form.append("file", file);

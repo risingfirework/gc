@@ -38,6 +38,7 @@ export default function BackupPanel() {
   const [restoreFile, setRestoreFile] = useState<File>();
   const [restoreConfirm, setRestoreConfirm] = useState("");
   const [uploadPercent, setUploadPercent] = useState(0);
+  const [downloadProgress, setDownloadProgress] = useState<{ id: string; received: number; total: number } | null>(null);
   const pollRef = useRef<number>(0);
 
   const load = useCallback(() => api.backupStatus().then(setStatus).catch((reason) => {
@@ -104,8 +105,11 @@ export default function BackupPanel() {
   async function download(item: BackupArtifact) {
     setError(""); setMessage("");
     setBusy(`download-${item.id}`);
+    setDownloadProgress({ id: item.id, received: 0, total: item.size_bytes });
     try {
-      const blob = await api.downloadBackup(item.id);
+      const blob = await api.downloadBackup(item.id, (received, total) => {
+        setDownloadProgress({ id: item.id, received, total: total || item.size_bytes });
+      });
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -116,7 +120,7 @@ export default function BackupPanel() {
       window.setTimeout(() => URL.revokeObjectURL(url), 1500);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Backup gagal diunduh.");
-    } finally { setBusy(""); }
+    } finally { setBusy(""); setDownloadProgress(null); }
   }
 
   async function restore(event: FormEvent) {
@@ -199,7 +203,7 @@ export default function BackupPanel() {
                 <td><code title={item.sha256}>{item.sha256.slice(0, 12)}…</code></td>
                 <td>
                   <div className="user-row-actions">
-                    <button type="button" className="table-action" disabled={busy !== ""} onClick={() => void download(item)}>{busy === `download-${item.id}` ? "Mengunduh..." : "Unduh"}</button>
+                    <button type="button" className="table-action" disabled={busy !== ""} onClick={() => void download(item)}>{busy === `download-${item.id}` ? (downloadProgress?.id === item.id && downloadProgress.total > 0 ? `Mengunduh ${Math.min(100, Math.round((downloadProgress.received / downloadProgress.total) * 100))}%` : "Mengunduh...") : "Unduh"}</button>
                     <button type="button" className="danger-action" disabled={busy !== ""} onClick={() => void remove(item)}>Hapus</button>
                   </div>
                 </td>

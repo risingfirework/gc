@@ -67,7 +67,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 	}
 	router.Use(timeoutExcept(15*time.Second,
 		timeoutOverride{prefix: "/api/v1/media", timeout: 10 * time.Minute},
-		timeoutOverride{prefix: "/api/v1/admin/backups", timeout: 30 * time.Minute},
+		timeoutOverride{prefix: "/api/v1/admin/backups", timeout: 2 * time.Hour},
 	))
 	router.Use(securityHeaders)
 	router.Use(cors(allowedOrigin))

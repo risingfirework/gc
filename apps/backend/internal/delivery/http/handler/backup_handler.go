@@ -79,7 +79,8 @@ func (h *BackupHandler) Download(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Disposition", `attachment; filename="`+id+`.zip"`)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")
-	if _, err := io.Copy(w, body); err != nil {
+	buffer := make([]byte, 256<<10)
+	if _, err := io.CopyBuffer(w, body, buffer); err != nil {
 		h.logger.WarnContext(r.Context(), "unduh backup terputus", "id", id, "error", err)
 	}
 }
