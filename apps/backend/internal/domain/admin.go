@@ -141,6 +141,7 @@ type SiteSettings struct {
 	DefaultExamDurationMinutes int             `json:"default_exam_duration_minutes"`
 	DefaultExamTotalQuestions  int             `json:"default_exam_total_questions"`
 	DefaultPassingScore        float64         `json:"default_passing_score"`
+	MinimumSellPackagePrice    int             `json:"minimum_sell_package_price"`
 	HeroSlides                 []HeroSlide     `json:"hero_slides"`
 	ScoreCategories            []ScoreCategory `json:"score_categories"`
 	UpdatedAt                  time.Time       `json:"updated_at"`

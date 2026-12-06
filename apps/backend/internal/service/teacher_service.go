@@ -20,6 +20,28 @@ type TeacherService struct {
 	cbt        domain.CBTService
 }
 
+type minimumSellPackagePriceProvider interface {
+	GetMinimumSellPackagePrice(ctx context.Context) (int, error)
+}
+
+func (s *TeacherService) validateSellPackagePrice(ctx context.Context, input domain.AdminPackageRequest) error {
+	if input.ExamType != "sell" {
+		return nil
+	}
+	minimum := 5000.0
+	if provider, ok := s.repository.(minimumSellPackagePriceProvider); ok {
+		value, err := provider.GetMinimumSellPackagePrice(ctx)
+		if err != nil {
+			return err
+		}
+		minimum = float64(value)
+	}
+	if input.Price < minimum {
+		return domain.ErrInvalidInput
+	}
+	return nil
+}
+
 func NewTeacherService(repository domain.TeacherRepository) *TeacherService {
 	return &TeacherService{repository: repository}
 }
@@ -76,6 +98,9 @@ func (s *TeacherService) CreatePackage(ctx context.Context, publisherID string, 
 	if input.ExamType == "cbt" {
 		input.Status = domain.StatusActive
 	}
+	if err := s.validateSellPackagePrice(ctx, input); err != nil {
+		return nil, err
+	}
 	if validateAdminPackage(input) != nil {
 		return nil, domain.ErrInvalidInput
 	}
@@ -119,6 +144,9 @@ func (s *TeacherService) UpdatePackage(ctx context.Context, publisherID, id stri
 	if input.ExamType == "cbt" {
 		input.Status = domain.StatusActive
 	}
+	if err := s.validateSellPackagePrice(ctx, input); err != nil {
+		return nil, err
+	}
 	if validateAdminPackage(input) != nil {
 		return nil, domain.ErrInvalidInput
 	}
@@ -148,6 +176,9 @@ func (s *TeacherService) CreatePackageBundle(ctx context.Context, publisherID st
 	applyPackagePolicies(&input.Package)
 	if input.Package.ExamType == "cbt" {
 		input.Package.Status = domain.StatusActive
+	}
+	if err := s.validateSellPackagePrice(ctx, input.Package); err != nil {
+		return nil, err
 	}
 	if input.Exam != nil {
 		categories, err := s.repository.ListScoreCategories(ctx)

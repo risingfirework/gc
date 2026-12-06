@@ -65,7 +65,7 @@ func (s *AdminService) UpdateSiteSettings(ctx context.Context, actorID, actorEma
 	input.YouTubeURL = strings.TrimSpace(input.YouTubeURL)
 	validLogo := input.LogoDataURL == "" || strings.HasPrefix(input.LogoDataURL, "data:image/png;base64,") || strings.HasPrefix(input.LogoDataURL, "data:image/jpeg;base64,") || strings.HasPrefix(input.LogoDataURL, "data:image/webp;base64,")
 	validFavicon := input.FaviconDataURL == "" || strings.HasPrefix(input.FaviconDataURL, "data:image/png;base64,") || strings.HasPrefix(input.FaviconDataURL, "data:image/jpeg;base64,") || strings.HasPrefix(input.FaviconDataURL, "data:image/webp;base64,") || strings.HasPrefix(input.FaviconDataURL, "data:image/svg+xml;base64,") || strings.HasPrefix(input.FaviconDataURL, "data:image/svg+xml,")
-	if input.PlatformName == "" || len(input.PlatformName) > 80 || len(input.PlatformTagline) > 180 || !validLogo || len(input.LogoDataURL) > 1400000 || !validFavicon || len(input.FaviconDataURL) > 1000000 || len(input.SupportEmail) > 160 || len(input.WhatsApp) > 32 || len(input.SupportPhone) > 40 || len(input.BusinessAddress) > 500 || len(input.InstagramURL) > 300 || len(input.YouTubeURL) > 300 || input.HeroIntervalMS < 2000 || input.HeroIntervalMS > 30000 || input.CatalogIntervalMS < 2000 || input.CatalogIntervalMS > 30000 || input.DefaultPackageValidityDays < 1 || input.DefaultPackageValidityDays > 3650 || input.DefaultExamDurationMinutes < 1 || input.DefaultExamDurationMinutes > 1440 || input.DefaultExamTotalQuestions < 1 || input.DefaultExamTotalQuestions > 1000 || !validPercent(input.DefaultPassingScore) || len(input.HeroSlides) < 1 || len(input.HeroSlides) > 10 {
+	if input.PlatformName == "" || len(input.PlatformName) > 80 || len(input.PlatformTagline) > 180 || !validLogo || len(input.LogoDataURL) > 1400000 || !validFavicon || len(input.FaviconDataURL) > 1000000 || len(input.SupportEmail) > 160 || len(input.WhatsApp) > 32 || len(input.SupportPhone) > 40 || len(input.BusinessAddress) > 500 || len(input.InstagramURL) > 300 || len(input.YouTubeURL) > 300 || input.HeroIntervalMS < 2000 || input.HeroIntervalMS > 30000 || input.CatalogIntervalMS < 2000 || input.CatalogIntervalMS > 30000 || input.DefaultPackageValidityDays < 1 || input.DefaultPackageValidityDays > 3650 || input.DefaultExamDurationMinutes < 1 || input.DefaultExamDurationMinutes > 1440 || input.DefaultExamTotalQuestions < 1 || input.DefaultExamTotalQuestions > 1000 || !validPercent(input.DefaultPassingScore) || input.MinimumSellPackagePrice < 0 || len(input.HeroSlides) < 1 || len(input.HeroSlides) > 10 {
 		return nil, domain.ErrInvalidInput
 	}
 	if len(input.ScoreCategories) > 0 && !validScoreCategories(input.ScoreCategories) {
@@ -671,6 +671,15 @@ func (s *AdminService) CreatePackage(ctx context.Context, input domain.AdminPack
 	input.Kode = strings.ToUpper(strings.TrimSpace(input.Kode))
 	input.Status = normalizeAdminStatus(input.Status)
 	applyPackagePolicies(&input)
+	if input.ExamType == "sell" {
+		settings, err := s.repository.GetSiteSettings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if input.Price < float64(settings.MinimumSellPackagePrice) {
+			return nil, domain.ErrInvalidInput
+		}
+	}
 	if err := validateAdminPackage(input); err != nil {
 		return nil, err
 	}
@@ -694,6 +703,15 @@ func (s *AdminService) UpdatePackage(ctx context.Context, id string, input domai
 	}
 	input.Status = normalizeAdminStatus(input.Status)
 	applyPackagePolicies(&input)
+	if input.ExamType == "sell" {
+		settings, err := s.repository.GetSiteSettings(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if input.Price < float64(settings.MinimumSellPackagePrice) {
+			return nil, domain.ErrInvalidInput
+		}
+	}
 	if validateAdminPackage(input) != nil {
 		return nil, domain.ErrInvalidInput
 	}

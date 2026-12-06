@@ -23,6 +23,14 @@ type TeacherRepository struct{ db *pgxpool.Pool }
 
 func NewTeacherRepository(db *pgxpool.Pool) *TeacherRepository { return &TeacherRepository{db: db} }
 
+func (r *TeacherRepository) GetMinimumSellPackagePrice(ctx context.Context) (int, error) {
+	var price int
+	if err := r.db.QueryRow(ctx, `SELECT minimum_sell_package_price FROM site_settings WHERE singleton=TRUE`).Scan(&price); err != nil {
+		return 0, fmt.Errorf("minimum sell package price: %w", err)
+	}
+	return price, nil
+}
+
 // Appeal mencatat bukti sanggah guru setelah pendaftarannya ditolak. Status
 // kembali menjadi pending dan alasan penolakan dihapus agar diverifikasi ulang.
 func (r *TeacherRepository) Appeal(ctx context.Context, userID, appealImageDataURL string) error {
