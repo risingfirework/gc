@@ -48,6 +48,39 @@ func (h *CBTAccessHandler) AdminUpdateSettings(w http.ResponseWriter, r *http.Re
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"settings": settings})
 }
+func (h *CBTAccessHandler) AdminPackages(w http.ResponseWriter, r *http.Request) {
+	items, err := h.service.ListAdminAccessPackages(r.Context())
+	if writeAdminError(h.logger, w, r, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+func (h *CBTAccessHandler) AdminCreatePackage(w http.ResponseWriter, r *http.Request) {
+	var input domain.CBTAccessPackageInput
+	if decodeJSON(w, r, &input) != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	id, email := h.actor(r)
+	item, err := h.service.CreateAccessPackage(r.Context(), id, email, input)
+	if writeAdminError(h.logger, w, r, err) {
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"package": item})
+}
+func (h *CBTAccessHandler) AdminUpdatePackage(w http.ResponseWriter, r *http.Request) {
+	var input domain.CBTAccessPackageInput
+	if decodeJSON(w, r, &input) != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	actor, email := h.actor(r)
+	item, err := h.service.UpdateAccessPackage(r.Context(), actor, email, chi.URLParam(r, "id"), input)
+	if writeAdminError(h.logger, w, r, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"package": item})
+}
 
 func (h *CBTAccessHandler) AdminPayments(w http.ResponseWriter, r *http.Request) {
 	page, perPage := pageQuery(r)
@@ -154,4 +187,26 @@ func (h *CBTAccessHandler) TeacherSubmitPayment(w http.ResponseWriter, r *http.R
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"payment": item})
+}
+
+func (h *CBTAccessHandler) TeacherPackages(w http.ResponseWriter, r *http.Request) {
+	items, err := h.service.ListAccessPackages(r.Context())
+	if writeAdminError(h.logger, w, r, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (h *CBTAccessHandler) TeacherCheckout(w http.ResponseWriter, r *http.Request) {
+	var input domain.CBTAccessCheckoutRequest
+	if decodeJSON(w, r, &input) != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	userID, _ := h.actor(r)
+	item, err := h.service.Checkout(r.Context(), userID, input)
+	if writeAdminError(h.logger, w, r, err) {
+		return
+	}
+	writeJSON(w, http.StatusCreated, item)
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/google/uuid"
 	"strings"
 	"time"
 
@@ -14,6 +15,118 @@ const cbtTrialToken = "trial"
 
 type CBTAccessService struct {
 	repository domain.CBTAccessRepository
+	payment    domain.PaymentService
+}
+
+func (s *CBTAccessService) ConfigurePaymentGateway(payment domain.PaymentService) {
+	s.payment = payment
+}
+
+func (s *CBTAccessService) ListAccessPackages(ctx context.Context) ([]domain.CBTAccessPackage, error) {
+	return s.repository.ListAccessPackages(ctx, true)
+}
+
+func (s *CBTAccessService) ListAdminAccessPackages(ctx context.Context) ([]domain.CBTAccessPackage, error) {
+	return s.repository.ListAccessPackages(ctx, false)
+}
+func (s *CBTAccessService) validateAccessPackage(input *domain.CBTAccessPackageInput) error {
+	input.Name = strings.TrimSpace(input.Name)
+	input.Description = strings.TrimSpace(input.Description)
+	input.Currency = strings.ToUpper(strings.TrimSpace(input.Currency))
+	if input.Currency == "" {
+		input.Currency = "IDR"
+	}
+	if input.Name == "" || len(input.Name) > 100 || len(input.Description) > 2000 || input.PriceAmount <= 0 || input.ValidityDays < 1 || input.ValidityDays > 3650 || len(input.Currency) != 3 {
+		return domain.ErrInvalidInput
+	}
+	return nil
+}
+func (s *CBTAccessService) CreateAccessPackage(ctx context.Context, actorID, actorEmail string, input domain.CBTAccessPackageInput) (*domain.CBTAccessPackage, error) {
+	if err := s.validateAccessPackage(&input); err != nil {
+		return nil, err
+	}
+	item, err := s.repository.CreateAccessPackage(ctx, input)
+	if err == nil {
+		s.audit(ctx, actorID, actorEmail, "cbt_access_package_created", "cbt_access_package", item.ID, item)
+	}
+	return item, err
+}
+func (s *CBTAccessService) UpdateAccessPackage(ctx context.Context, actorID, actorEmail, id string, input domain.CBTAccessPackageInput) (*domain.CBTAccessPackage, error) {
+	if !validUUID(id) {
+		return nil, domain.ErrInvalidInput
+	}
+	if err := s.validateAccessPackage(&input); err != nil {
+		return nil, err
+	}
+	item, err := s.repository.UpdateAccessPackage(ctx, id, input)
+	if err == nil {
+		s.audit(ctx, actorID, actorEmail, "cbt_access_package_updated", "cbt_access_package", id, item)
+	}
+	return item, err
+}
+
+func (s *CBTAccessService) Checkout(ctx context.Context, userID string, input domain.CBTAccessCheckoutRequest) (*domain.CBTAccessCheckoutResponse, error) {
+	if s.payment == nil || !validUUID(userID) || !validUUID(input.PackageID) || !validCBTPaymentMethod(strings.ToLower(strings.TrimSpace(input.PaymentMethod))) {
+		return nil, domain.ErrInvalidPayment
+	}
+	pkg, err := s.repository.GetAccessPackage(ctx, input.PackageID)
+	if err != nil {
+		return nil, err
+	}
+	if !pkg.Active {
+		return nil, domain.ErrCBTPaymentNotRequired
+	}
+	verified, err := s.repository.GetTeacherVerification(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	settings, err := s.repository.GetSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if settings.RequireVerifiedTeacher && verified != domain.TeacherVerificationApproved {
+		return nil, &domain.CBTAccessDeniedError{Reason: domain.CBTAccessReasonVerifiedRequired, Message: "Akun guru belum terverifikasi."}
+	}
+	now := time.Now().UTC()
+	expires := now.Add(30 * time.Minute)
+	method := strings.ToLower(strings.TrimSpace(input.PaymentMethod))
+	payment := domain.TeacherCBTPayment{UserID: userID, PackageID: pkg.ID, PackageName: pkg.Name, Amount: pkg.PriceAmount, Currency: pkg.Currency, InvoiceNumber: "CBT-" + now.Format("20060102-150405") + "-" + strings.ToUpper(uuid.NewString()[:8]), Status: domain.CBTPaymentPending}
+	created, err := s.repository.CreateGatewayPayment(ctx, payment)
+	if err != nil {
+		return nil, err
+	}
+	session, err := s.payment.CreateExternalPaymentSession(ctx, domain.Transaction{ID: created.ID, UserID: userID, PackageID: pkg.ID, InvoiceNumber: created.InvoiceNumber, Amount: float64(created.Amount), PaymentStatus: "pending", PaymentMethod: &method, ExpiresAt: &expires, CreatedAt: now})
+	if err != nil {
+		return nil, err
+	}
+	if session.ExpiresAt != nil {
+		expires = *session.ExpiresAt
+	}
+	created, err = s.repository.AttachGatewayPaymentSession(ctx, created.ID, session.URL, session.ID, expires)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.CBTAccessCheckoutResponse{Payment: *created, PaymentURL: session.URL, ExpiresAt: expires}, nil
+}
+
+func validCBTPaymentMethod(value string) bool {
+	return value == "qris" || value == "virtual_account" || value == "e_wallet"
+}
+
+func (s *CBTAccessService) HandleGatewayPayment(ctx context.Context, event domain.PaymentWebhookRequest) (bool, error) {
+	if event.PaymentStatus != "paid" && event.PaymentStatus != "failed" && event.PaymentStatus != "expired" {
+		return false, domain.ErrInvalidPayment
+	}
+	paidAt := time.Now().UTC()
+	if event.PaidAt != nil {
+		paidAt = event.PaidAt.UTC()
+	}
+	item, changed, err := s.repository.SetGatewayPaymentStatus(ctx, event.InvoiceNumber, int64(event.Amount), event.PaymentStatus, paidAt)
+	if err != nil || !changed || event.PaymentStatus != "paid" {
+		return changed, err
+	}
+	s.audit(ctx, item.UserID, item.UserEmail, "cbt_gateway_payment_paid", "teacher_cbt_payment", item.ID, map[string]any{"invoice": item.InvoiceNumber, "amount": item.Amount})
+	return true, nil
 }
 
 func NewCBTAccessService(repository domain.CBTAccessRepository) *CBTAccessService {

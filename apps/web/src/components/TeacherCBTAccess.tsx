@@ -1,7 +1,7 @@
 "use client";
 
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
-import { api, CBTAccessStatus, TeacherCBTPayment } from "@/services/api";
+import { api, CBTAccessPackage, CBTAccessStatus, TeacherCBTPayment } from "@/services/api";
 import DataImage from "./DataImage";
 
 const money = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
@@ -30,10 +30,12 @@ export function TeacherCBTAccessModal({ access, open, onClose, onSubmitted }: { 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [history, setHistory] = useState<TeacherCBTPayment[]>([]);
+  const [packages, setPackages] = useState<CBTAccessPackage[]>([]);
 
   useEffect(() => {
     if (!open) return;
     api.teacherCBTPayments().then(setHistory).catch(() => { /* riwayat bersifat informatif */ });
+    api.teacherCBTAccessPackages().then(setPackages).catch(() => { /* backend lama */ });
   }, [open]);
 
   if (!open) return null;
@@ -70,6 +72,13 @@ export function TeacherCBTAccessModal({ access, open, onClose, onSubmitted }: { 
     finally { setSaving(false); }
   }
 
+  async function checkout(packageId: string) {
+    if (saving) return;
+    setSaving(true); setError("");
+    try { const result = await api.checkoutTeacherCBTAccess(packageId); window.location.assign(result.payment_url); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "Checkout gagal dibuat."); setSaving(false); }
+  }
+
   const pending = history.find((item) => item.status === "pending") ?? access.pending_payment;
   const requiresPayment = access.settings.access_mode !== "free";
 
@@ -90,6 +99,7 @@ export function TeacherCBTAccessModal({ access, open, onClose, onSubmitted }: { 
       {access.settings.contact_info && <p className="muted">Konfirmasi ke admin: {access.settings.contact_info}</p>}
 
       {pending ? <div className="cbt-pending-note"><span aria-hidden="true">⏳</span><p><strong>Pembayaran sedang diperiksa</strong><small>Admin akan memverifikasi bukti transfer Anda. Status akan diperbarui otomatis.</small></p></div>
+        : requiresPayment && !access.can_create_cbt && access.settings.payment_mode === "gateway" && packages.length > 0 ? <div className="cbt-payment-form"><strong>Pilih paket akses</strong>{packages.map((item) => <button type="button" className="button full" key={item.id} disabled={saving} onClick={() => checkout(item.id)}>{item.name} · {money.format(item.price_amount)} · {item.validity_days} hari</button>)}{error && <p className="error">{error}</p>}</div>
         : requiresPayment && !access.can_create_cbt ? <form className="cbt-payment-form" onSubmit={submit}>
           <label className="gate-file-browser"><span>Upload bukti transfer</span><input type="file" accept="image/*" onChange={pickProof} required /><small>Lampirkan screenshot atau foto bukti pembayaran (maks. 4 MB).</small></label>
           {proof && <div className="gate-proof-preview"><DataImage src={proof} alt="Pratinjau bukti pembayaran" width={480} height={360} /></div>}

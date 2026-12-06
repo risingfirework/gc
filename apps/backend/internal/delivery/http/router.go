@@ -142,6 +142,9 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 	})
 	if payment != nil {
 		paymentHandler := handler.NewPaymentHandler(payment, logger)
+		if cbtAccessHandler != nil {
+			paymentHandler.ConfigureCBTAccess(opts.CBTAccess)
+		}
 		router.Get("/api/v1/packages", paymentHandler.ListPackages)
 		// Pembatasan per-IP mencegah penghitungan view katalog di-inflate
 		// dengan membuat visitor_key baru terus-menerus.
@@ -159,6 +162,10 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 		router.With(middleware.RequireAuth(auth)).Get("/api/v1/transactions/mine", paymentHandler.MyTransactions)
 		router.With(middleware.RequireAuth(auth)).Get("/api/v1/transactions/pending", paymentHandler.PendingTransactions)
 		router.With(middleware.RequireAuth(auth)).Get("/api/v1/transactions/{id}/invoice.pdf", paymentHandler.InvoicePDF)
+		if cbtAccessHandler != nil {
+			router.With(middleware.RequireAuth(auth)).Get("/api/v1/teacher/cbt-access/packages", cbtAccessHandler.TeacherPackages)
+			router.With(middleware.RequireAuth(auth)).Post("/api/v1/teacher/cbt-access/checkout", cbtAccessHandler.TeacherCheckout)
+		}
 	}
 	if opts.Admin != nil {
 		adminHandler := handler.NewAdminHandler(opts.Admin, logger, opts.Metrics)
@@ -209,6 +216,9 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 				if cbtAccessHandler != nil {
 					router.Get("/cbt-access-settings", cbtAccessHandler.AdminSettings)
 					router.Put("/cbt-access-settings", cbtAccessHandler.AdminUpdateSettings)
+					router.Get("/cbt-access-packages", cbtAccessHandler.AdminPackages)
+					router.Post("/cbt-access-packages", cbtAccessHandler.AdminCreatePackage)
+					router.Put("/cbt-access-packages/{id}", cbtAccessHandler.AdminUpdatePackage)
 					router.Get("/teachers/cbt-access", cbtAccessHandler.AdminTeacherAccess)
 					router.Post("/teachers/{id}/cbt-access/grant", cbtAccessHandler.AdminGrantAccess)
 					router.Post("/teachers/{id}/cbt-access/revoke", cbtAccessHandler.AdminRevokeAccess)

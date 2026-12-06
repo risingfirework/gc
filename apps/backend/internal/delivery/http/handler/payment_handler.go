@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/go-chi/chi/v5"
 
@@ -15,9 +16,12 @@ import (
 )
 
 type PaymentHandler struct {
-	service domain.PaymentService
-	logger  *slog.Logger
+	service   domain.PaymentService
+	logger    *slog.Logger
+	cbtAccess domain.CBTAccessService
 }
+
+func (h *PaymentHandler) ConfigureCBTAccess(service domain.CBTAccessService) { h.cbtAccess = service }
 
 func NewPaymentHandler(service domain.PaymentService, logger *slog.Logger) *PaymentHandler {
 	return &PaymentHandler{service: service, logger: logger}
@@ -270,11 +274,39 @@ func (h *PaymentHandler) Webhook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid request body")
 		return
 	}
-	processed, err := h.service.HandleWebhook(r.Context(), rawBody, domain.WebhookAuth{
+	auth := domain.WebhookAuth{
 		Token:     r.Header.Get("X-Callback-Token"),
 		Timestamp: r.Header.Get("X-Payment-Timestamp"),
 		Signature: r.Header.Get("X-Payment-Signature"),
-	})
+	}
+	// Pembayaran akses CBT menggunakan gateway yang sama tetapi tidak berada di
+	// tabel transaksi paket siswa. Verifikasi callback tetap dilakukan oleh
+	// PaymentService sebelum status entitlement diubah.
+	if h.cbtAccess != nil {
+		event, parseErr := h.service.ParseWebhook(r.Context(), rawBody, auth)
+		if parseErr == nil && strings.HasPrefix(event.InvoiceNumber, "CBT-") {
+			processed, err := h.cbtAccess.HandleGatewayPayment(r.Context(), *event)
+			if err == nil {
+				writeJSON(w, http.StatusOK, map[string]bool{"received": true, "processed": processed})
+				return
+			}
+			if errors.Is(err, domain.ErrCBTPaymentNotFound) {
+				writeError(w, http.StatusNotFound, err.Error())
+				return
+			}
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if parseErr != nil {
+			if errors.Is(parseErr, domain.ErrInvalidWebhookSignature) {
+				writeError(w, http.StatusUnauthorized, parseErr.Error())
+			} else {
+				writeError(w, http.StatusBadRequest, parseErr.Error())
+			}
+			return
+		}
+	}
+	processed, err := h.service.HandleWebhook(r.Context(), rawBody, auth)
 	if err != nil {
 		switch {
 		case errors.Is(err, domain.ErrInvalidWebhookSignature):

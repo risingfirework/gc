@@ -131,6 +131,41 @@ type TeacherCBTPayment struct {
 	RejectionReason string     `json:"rejection_reason"`
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
+	PackageID       string     `json:"package_id,omitempty"`
+	PackageName     string     `json:"package_name,omitempty"`
+	InvoiceNumber   string     `json:"invoice_number,omitempty"`
+	PaymentURL      string     `json:"payment_url,omitempty"`
+	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
+}
+
+type CBTAccessPackage struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	PriceAmount  int64  `json:"price_amount"`
+	Currency     string `json:"currency"`
+	ValidityDays int    `json:"validity_days"`
+	SortOrder    int    `json:"sort_order"`
+	Active       bool   `json:"active"`
+}
+type CBTAccessPackageInput struct {
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	PriceAmount  int64  `json:"price_amount"`
+	Currency     string `json:"currency"`
+	ValidityDays int    `json:"validity_days"`
+	SortOrder    int    `json:"sort_order"`
+	Active       bool   `json:"active"`
+}
+
+type CBTAccessCheckoutRequest struct {
+	PackageID     string `json:"package_id"`
+	PaymentMethod string `json:"payment_method"`
+}
+type CBTAccessCheckoutResponse struct {
+	Payment    TeacherCBTPayment `json:"payment"`
+	PaymentURL string            `json:"payment_url"`
+	ExpiresAt  time.Time         `json:"expires_at"`
 }
 
 // CBTAccessStatus adalah gabungan kebijakan + entitlement + keputusan akses
@@ -213,6 +248,13 @@ type CBTAccessRepository interface {
 	RejectPayment(ctx context.Context, id, reviewerID, reason string, now time.Time) (*TeacherCBTPayment, error)
 	ListTeacherAccess(ctx context.Context, status, q string, page, perPage int) (Page[TeacherCBTAccessRow], error)
 	InsertAuditLog(ctx context.Context, entry AuditLogEntry) error
+	ListAccessPackages(ctx context.Context, activeOnly bool) ([]CBTAccessPackage, error)
+	GetAccessPackage(ctx context.Context, id string) (*CBTAccessPackage, error)
+	CreateGatewayPayment(ctx context.Context, payment TeacherCBTPayment) (*TeacherCBTPayment, error)
+	AttachGatewayPaymentSession(ctx context.Context, id, url, sessionID string, expiresAt time.Time) (*TeacherCBTPayment, error)
+	SetGatewayPaymentStatus(ctx context.Context, invoice string, amount int64, status string, paidAt time.Time) (*TeacherCBTPayment, bool, error)
+	CreateAccessPackage(ctx context.Context, input CBTAccessPackageInput) (*CBTAccessPackage, error)
+	UpdateAccessPackage(ctx context.Context, id string, input CBTAccessPackageInput) (*CBTAccessPackage, error)
 }
 
 type CBTAccessService interface {
@@ -229,4 +271,10 @@ type CBTAccessService interface {
 	ListTeacherAccess(ctx context.Context, status, q string, page, perPage int) (Page[TeacherCBTAccessRow], error)
 	GrantAccess(ctx context.Context, actorID, actorEmail, userID string, input CBTAccessGrantRequest) error
 	RevokeAccess(ctx context.Context, actorID, actorEmail, userID, reason string) error
+	ListAccessPackages(ctx context.Context) ([]CBTAccessPackage, error)
+	Checkout(ctx context.Context, userID string, input CBTAccessCheckoutRequest) (*CBTAccessCheckoutResponse, error)
+	HandleGatewayPayment(ctx context.Context, event PaymentWebhookRequest) (bool, error)
+	ListAdminAccessPackages(ctx context.Context) ([]CBTAccessPackage, error)
+	CreateAccessPackage(ctx context.Context, actorID, actorEmail string, input CBTAccessPackageInput) (*CBTAccessPackage, error)
+	UpdateAccessPackage(ctx context.Context, actorID, actorEmail, id string, input CBTAccessPackageInput) (*CBTAccessPackage, error)
 }

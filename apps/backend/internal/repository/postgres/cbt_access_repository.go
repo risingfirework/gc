@@ -149,18 +149,18 @@ func (r *CBTAccessRepository) RevokeEntitlement(ctx context.Context, userID stri
 	return nil
 }
 
-const cbtPaymentColumns = `p.id::text,p.user_id::text,COALESCE(u.email,''),COALESCE(u.name,''),p.amount,p.currency,COALESCE(p.proof_image,''),p.note,p.status,p.period_start,p.period_end,COALESCE(p.reviewed_by::text,''),p.reviewed_at,p.rejection_reason,p.created_at,p.updated_at`
+const cbtPaymentColumns = `p.id::text,p.user_id::text,COALESCE(u.email,''),COALESCE(u.name,''),p.amount,p.currency,COALESCE(p.proof_image,''),p.note,p.status,p.period_start,p.period_end,COALESCE(p.reviewed_by::text,''),p.reviewed_at,p.rejection_reason,p.created_at,p.updated_at,COALESCE(p.package_id::text,''),COALESCE(cp.name,''),COALESCE(p.invoice_number,''),COALESCE(p.payment_url,''),p.expires_at`
 
 func scanCBTPayment(row pgx.Row) (*domain.TeacherCBTPayment, error) {
 	var item domain.TeacherCBTPayment
-	if err := row.Scan(&item.ID, &item.UserID, &item.UserEmail, &item.UserName, &item.Amount, &item.Currency, &item.ProofImage, &item.Note, &item.Status, &item.PeriodStart, &item.PeriodEnd, &item.ReviewedBy, &item.ReviewedAt, &item.RejectionReason, &item.CreatedAt, &item.UpdatedAt); err != nil {
+	if err := row.Scan(&item.ID, &item.UserID, &item.UserEmail, &item.UserName, &item.Amount, &item.Currency, &item.ProofImage, &item.Note, &item.Status, &item.PeriodStart, &item.PeriodEnd, &item.ReviewedBy, &item.ReviewedAt, &item.RejectionReason, &item.CreatedAt, &item.UpdatedAt, &item.PackageID, &item.PackageName, &item.InvoiceNumber, &item.PaymentURL, &item.ExpiresAt); err != nil {
 		return nil, err
 	}
 	return &item, nil
 }
 
 func (r *CBTAccessRepository) GetPayment(ctx context.Context, id string) (*domain.TeacherCBTPayment, error) {
-	item, err := scanCBTPayment(r.db.QueryRow(ctx, `SELECT `+cbtPaymentColumns+` FROM teacher_cbt_payments p JOIN users u ON u.id=p.user_id WHERE p.id=$1`, id))
+	item, err := scanCBTPayment(r.db.QueryRow(ctx, `SELECT `+cbtPaymentColumns+` FROM teacher_cbt_payments p JOIN users u ON u.id=p.user_id LEFT JOIN cbt_access_packages cp ON cp.id=p.package_id WHERE p.id=$1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrCBTPaymentNotFound
 	}
@@ -188,7 +188,7 @@ func (r *CBTAccessRepository) ListPayments(ctx context.Context, status string, p
 	if err := r.db.QueryRow(ctx, countQuery, args...).Scan(&total); err != nil {
 		return domain.Page[domain.TeacherCBTPayment]{}, fmt.Errorf("count cbt payments: %w", err)
 	}
-	query := `SELECT ` + cbtPaymentColumns + ` FROM teacher_cbt_payments p JOIN users u ON u.id=p.user_id` + where +
+	query := `SELECT ` + cbtPaymentColumns + ` FROM teacher_cbt_payments p JOIN users u ON u.id=p.user_id LEFT JOIN cbt_access_packages cp ON cp.id=p.package_id` + where +
 		fmt.Sprintf(` ORDER BY p.created_at DESC LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2)
 	args = append(args, perPage, (page-1)*perPage)
 	rows, err := r.db.Query(ctx, query, args...)
@@ -199,7 +199,7 @@ func (r *CBTAccessRepository) ListPayments(ctx context.Context, status string, p
 	items := []domain.TeacherCBTPayment{}
 	for rows.Next() {
 		var item domain.TeacherCBTPayment
-		if err := rows.Scan(&item.ID, &item.UserID, &item.UserEmail, &item.UserName, &item.Amount, &item.Currency, &item.ProofImage, &item.Note, &item.Status, &item.PeriodStart, &item.PeriodEnd, &item.ReviewedBy, &item.ReviewedAt, &item.RejectionReason, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.UserID, &item.UserEmail, &item.UserName, &item.Amount, &item.Currency, &item.ProofImage, &item.Note, &item.Status, &item.PeriodStart, &item.PeriodEnd, &item.ReviewedBy, &item.ReviewedAt, &item.RejectionReason, &item.CreatedAt, &item.UpdatedAt, &item.PackageID, &item.PackageName, &item.InvoiceNumber, &item.PaymentURL, &item.ExpiresAt); err != nil {
 			return domain.Page[domain.TeacherCBTPayment]{}, err
 		}
 		items = append(items, item)
@@ -214,7 +214,7 @@ func (r *CBTAccessRepository) ListUserPayments(ctx context.Context, userID strin
 	if limit <= 0 || limit > 100 {
 		limit = 25
 	}
-	rows, err := r.db.Query(ctx, `SELECT `+cbtPaymentColumns+` FROM teacher_cbt_payments p JOIN users u ON u.id=p.user_id WHERE p.user_id=$1 ORDER BY p.created_at DESC LIMIT $2`, userID, limit)
+	rows, err := r.db.Query(ctx, `SELECT `+cbtPaymentColumns+` FROM teacher_cbt_payments p JOIN users u ON u.id=p.user_id LEFT JOIN cbt_access_packages cp ON cp.id=p.package_id WHERE p.user_id=$1 ORDER BY p.created_at DESC LIMIT $2`, userID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list user cbt payments: %w", err)
 	}
@@ -222,7 +222,7 @@ func (r *CBTAccessRepository) ListUserPayments(ctx context.Context, userID strin
 	items := []domain.TeacherCBTPayment{}
 	for rows.Next() {
 		var item domain.TeacherCBTPayment
-		if err := rows.Scan(&item.ID, &item.UserID, &item.UserEmail, &item.UserName, &item.Amount, &item.Currency, &item.ProofImage, &item.Note, &item.Status, &item.PeriodStart, &item.PeriodEnd, &item.ReviewedBy, &item.ReviewedAt, &item.RejectionReason, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.UserID, &item.UserEmail, &item.UserName, &item.Amount, &item.Currency, &item.ProofImage, &item.Note, &item.Status, &item.PeriodStart, &item.PeriodEnd, &item.ReviewedBy, &item.ReviewedAt, &item.RejectionReason, &item.CreatedAt, &item.UpdatedAt, &item.PackageID, &item.PackageName, &item.InvoiceNumber, &item.PaymentURL, &item.ExpiresAt); err != nil {
 			return nil, err
 		}
 		items = append(items, item)
@@ -231,7 +231,7 @@ func (r *CBTAccessRepository) ListUserPayments(ctx context.Context, userID strin
 }
 
 func (r *CBTAccessRepository) GetPendingPayment(ctx context.Context, userID string) (*domain.TeacherCBTPayment, error) {
-	item, err := scanCBTPayment(r.db.QueryRow(ctx, `SELECT `+cbtPaymentColumns+` FROM teacher_cbt_payments p JOIN users u ON u.id=p.user_id WHERE p.user_id=$1 AND p.status='pending' ORDER BY p.created_at DESC LIMIT 1`, userID))
+	item, err := scanCBTPayment(r.db.QueryRow(ctx, `SELECT `+cbtPaymentColumns+` FROM teacher_cbt_payments p JOIN users u ON u.id=p.user_id LEFT JOIN cbt_access_packages cp ON cp.id=p.package_id WHERE p.user_id=$1 AND p.status='pending' ORDER BY p.created_at DESC LIMIT 1`, userID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -379,4 +379,117 @@ func (r *CBTAccessRepository) InsertAuditLog(ctx context.Context, entry domain.A
 		return fmt.Errorf("insert audit log: %w", err)
 	}
 	return nil
+}
+
+func (r *CBTAccessRepository) ListAccessPackages(ctx context.Context, activeOnly bool) ([]domain.CBTAccessPackage, error) {
+	query := `SELECT id::text,name,description,price_amount,currency,validity_days,sort_order,active FROM cbt_access_packages`
+	if activeOnly {
+		query += ` WHERE active=TRUE`
+	}
+	query += ` ORDER BY sort_order,name`
+	rows, err := r.db.Query(ctx, query)
+	if err != nil {
+		return nil, fmt.Errorf("list cbt access packages: %w", err)
+	}
+	defer rows.Close()
+	items := []domain.CBTAccessPackage{}
+	for rows.Next() {
+		var item domain.CBTAccessPackage
+		if err := rows.Scan(&item.ID, &item.Name, &item.Description, &item.PriceAmount, &item.Currency, &item.ValidityDays, &item.SortOrder, &item.Active); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (r *CBTAccessRepository) GetAccessPackage(ctx context.Context, id string) (*domain.CBTAccessPackage, error) {
+	var item domain.CBTAccessPackage
+	err := r.db.QueryRow(ctx, `SELECT id::text,name,description,price_amount,currency,validity_days,sort_order,active FROM cbt_access_packages WHERE id=$1`, id).Scan(&item.ID, &item.Name, &item.Description, &item.PriceAmount, &item.Currency, &item.ValidityDays, &item.SortOrder, &item.Active)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrCBTPaymentNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get cbt access package: %w", err)
+	}
+	return &item, nil
+}
+
+func (r *CBTAccessRepository) CreateAccessPackage(ctx context.Context, input domain.CBTAccessPackageInput) (*domain.CBTAccessPackage, error) {
+	var item domain.CBTAccessPackage
+	err := r.db.QueryRow(ctx, `INSERT INTO cbt_access_packages(name,description,price_amount,currency,validity_days,sort_order,active) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id::text,name,description,price_amount,currency,validity_days,sort_order,active`, input.Name, input.Description, input.PriceAmount, input.Currency, input.ValidityDays, input.SortOrder, input.Active).Scan(&item.ID, &item.Name, &item.Description, &item.PriceAmount, &item.Currency, &item.ValidityDays, &item.SortOrder, &item.Active)
+	if err != nil {
+		return nil, fmt.Errorf("create cbt access package: %w", err)
+	}
+	return &item, nil
+}
+func (r *CBTAccessRepository) UpdateAccessPackage(ctx context.Context, id string, input domain.CBTAccessPackageInput) (*domain.CBTAccessPackage, error) {
+	var item domain.CBTAccessPackage
+	err := r.db.QueryRow(ctx, `UPDATE cbt_access_packages SET name=$2,description=$3,price_amount=$4,currency=$5,validity_days=$6,sort_order=$7,active=$8,updated_at=now() WHERE id=$1 RETURNING id::text,name,description,price_amount,currency,validity_days,sort_order,active`, id, input.Name, input.Description, input.PriceAmount, input.Currency, input.ValidityDays, input.SortOrder, input.Active).Scan(&item.ID, &item.Name, &item.Description, &item.PriceAmount, &item.Currency, &item.ValidityDays, &item.SortOrder, &item.Active)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrCBTPaymentNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("update cbt access package: %w", err)
+	}
+	return &item, nil
+}
+
+func (r *CBTAccessRepository) CreateGatewayPayment(ctx context.Context, payment domain.TeacherCBTPayment) (*domain.TeacherCBTPayment, error) {
+	var id string
+	err := r.db.QueryRow(ctx, `INSERT INTO teacher_cbt_payments(user_id,package_id,amount,currency,note,status,invoice_number) VALUES($1,$2,$3,$4,'','pending',$5) RETURNING id::text`, payment.UserID, payment.PackageID, payment.Amount, payment.Currency, payment.InvoiceNumber).Scan(&id)
+	if err != nil {
+		return nil, fmt.Errorf("create cbt gateway payment: %w", err)
+	}
+	return r.GetPayment(ctx, id)
+}
+
+func (r *CBTAccessRepository) AttachGatewayPaymentSession(ctx context.Context, id, url, sessionID string, expiresAt time.Time) (*domain.TeacherCBTPayment, error) {
+	_, err := r.db.Exec(ctx, `UPDATE teacher_cbt_payments SET payment_url=$2,provider_session_id=$3,expires_at=$4,updated_at=now() WHERE id=$1`, id, url, sessionID, expiresAt)
+	if err != nil {
+		return nil, fmt.Errorf("attach cbt payment session: %w", err)
+	}
+	return r.GetPayment(ctx, id)
+}
+
+func (r *CBTAccessRepository) SetGatewayPaymentStatus(ctx context.Context, invoice string, amount int64, status string, paidAt time.Time) (*domain.TeacherCBTPayment, bool, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var id, userID, current string
+	var expected int64
+	var days int
+	err = tx.QueryRow(ctx, `SELECT p.id::text,p.user_id::text,p.status,p.amount,cp.validity_days FROM teacher_cbt_payments p JOIN cbt_access_packages cp ON cp.id=p.package_id WHERE p.invoice_number=$1 FOR UPDATE`, invoice).Scan(&id, &userID, &current, &expected, &days)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, false, domain.ErrCBTPaymentNotFound
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if expected != amount {
+		return nil, false, domain.ErrInvalidPayment
+	}
+	if current != "pending" {
+		item, e := r.GetPayment(ctx, id)
+		return item, false, e
+	}
+	if status == "paid" {
+		until := paidAt.AddDate(0, 0, days)
+		_, err = tx.Exec(ctx, `UPDATE teacher_cbt_payments SET status='approved',paid_at=$2,reviewed_at=$2,period_start=$2,period_end=$3,updated_at=$2 WHERE id=$1`, id, paidAt, until)
+		if err == nil {
+			_, err = tx.Exec(ctx, `INSERT INTO teacher_cbt_entitlements(user_id,status,active_from,active_until,source,updated_at) VALUES($1,'active',$2,$3,'payment',$2) ON CONFLICT(user_id) DO UPDATE SET status='active',active_from=EXCLUDED.active_from,active_until=EXCLUDED.active_until,source='payment',updated_at=EXCLUDED.updated_at`, userID, paidAt, until)
+		}
+	} else {
+		_, err = tx.Exec(ctx, `UPDATE teacher_cbt_payments SET status='cancelled',updated_at=$2 WHERE id=$1`, id, paidAt)
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, false, err
+	}
+	item, err := r.GetPayment(ctx, id)
+	return item, true, err
 }

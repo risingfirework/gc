@@ -300,6 +300,8 @@ export type CBTAccessSettings = { access_mode: CBTAccessMode; price_amount: numb
 export type TeacherCBTEntitlement = { user_id: string; status: "trial_available" | "trial_used" | "active" | "expired" | "pending" | "blocked"; free_quota_used: number; active_from?: string; active_until?: string; source?: "free" | "trial" | "payment" | "admin_grant"; created_at: string; updated_at: string };
 export type TeacherCBTPayment = { id: string; user_id: string; user_email?: string; user_name?: string; amount: number; currency: string; proof_image?: string; note: string; status: "pending" | "approved" | "rejected" | "cancelled"; period_start?: string; period_end?: string; reviewed_by?: string; reviewed_at?: string; rejection_reason: string; created_at: string; updated_at: string };
 export type CBTAccessStatus = { settings: CBTAccessSettings; entitlement: TeacherCBTEntitlement; can_create_cbt: boolean; reason: string; message: string; pending_payment?: TeacherCBTPayment };
+export type CBTAccessPackage = { id: string; name: string; description: string; price_amount: number; currency: string; validity_days: number; sort_order: number; active: boolean };
+export type CBTAccessPackageInput = Omit<CBTAccessPackage, "id">;
 export type TeacherCBTAccessRow = { user_id: string; email: string; name: string; verification_status: string; entitlement: TeacherCBTEntitlement; can_create_cbt: boolean; reason: string; message: string; has_pending_payment: boolean };
 export type CBTPaymentInput = { proof_image: string; note: string };
 export type CBTPaymentReviewInput = { period_start?: string; period_end?: string; note?: string; reason?: string };
@@ -585,6 +587,9 @@ export const api = {
   },
   async backupJob(id: string) { return (await http.get<{ job: BackupJob }>(`/admin/backup-jobs/${id}`, { timeout: 30_000 })).data.job; },
   async adminCBTAccessSettings() { return (await http.get<{ settings: CBTAccessSettings }>("/admin/cbt-access-settings")).data.settings; },
+  async adminCBTAccessPackages() { return (await http.get<{ items: CBTAccessPackage[] }>("/admin/cbt-access-packages")).data.items; },
+  async createAdminCBTAccessPackage(input: CBTAccessPackageInput) { return (await http.post<{ package: CBTAccessPackage }>("/admin/cbt-access-packages", input)).data.package; },
+  async updateAdminCBTAccessPackage(id: string, input: CBTAccessPackageInput) { return (await http.put<{ package: CBTAccessPackage }>(`/admin/cbt-access-packages/${id}`, input)).data.package; },
   async updateAdminCBTAccessSettings(input: Omit<CBTAccessSettings, "updated_at">) { return (await http.put<{ settings: CBTAccessSettings }>("/admin/cbt-access-settings", input)).data.settings; },
   async adminCBTPayments(page: number = 1, perPage: number = 25, status?: string) {
     const params = new URLSearchParams({ page: String(page), per_page: String(perPage) });
@@ -603,5 +608,7 @@ export const api = {
   async adminRevokeCBTAccess(id: string, reason: string) { await http.post(`/admin/teachers/${id}/cbt-access/revoke`, { reason }); },
   async teacherCBTAccess() { return (await http.get<{ access: CBTAccessStatus }>("/teacher/cbt-access")).data.access; },
   async teacherCBTPayments() { return (await http.get<{ items: TeacherCBTPayment[] }>("/teacher/cbt-payments")).data.items; },
+  async teacherCBTAccessPackages() { return (await http.get<{ items: CBTAccessPackage[] }>("/teacher/cbt-access/packages")).data.items; },
+  async checkoutTeacherCBTAccess(packageId: string) { return (await http.post<{ payment: TeacherCBTPayment; payment_url: string; expires_at: string }>("/teacher/cbt-access/checkout", { package_id: packageId, payment_method: "qris" })).data; },
   async submitTeacherCBTPayment(input: CBTPaymentInput) { return (await http.post<{ payment: TeacherCBTPayment }>("/teacher/cbt-payments", input)).data.payment; },
 };

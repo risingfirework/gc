@@ -273,4 +273,6 @@ type PaymentService interface {
 	ListPendingTransactions(ctx context.Context, userID string) ([]PendingTransaction, error)
 	ExpirePendingTransactions(ctx context.Context) (int64, error)
 	GenerateInvoicePDF(ctx context.Context, transactionID, requesterID string, isAdmin bool) ([]byte, string, error)
+	CreateExternalPaymentSession(ctx context.Context, transaction Transaction) (*PaymentSession, error)
+	ParseWebhook(ctx context.Context, rawBody []byte, auth WebhookAuth) (*PaymentWebhookRequest, error)
 }

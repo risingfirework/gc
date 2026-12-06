@@ -353,6 +353,18 @@ func (s *PaymentService) CreateRefund(ctx context.Context, transaction domain.Tr
 	return s.gateway.Get().CreateRefund(ctx, transaction, reason)
 }
 
+func (s *PaymentService) CreateExternalPaymentSession(ctx context.Context, transaction domain.Transaction) (*domain.PaymentSession, error) {
+	return s.gateway.Get().CreatePaymentSession(ctx, transaction)
+}
+
+// ParseWebhook dipakai produk pembayaran lain yang berbagi gateway yang sama.
+func (s *PaymentService) ParseWebhook(ctx context.Context, rawBody []byte, auth domain.WebhookAuth) (*domain.PaymentWebhookRequest, error) {
+	if err := s.gateway.Get().VerifyWebhook(rawBody, auth, s.now().UTC()); err != nil {
+		return nil, err
+	}
+	return s.gateway.Get().ParseWebhook(rawBody)
+}
+
 func (s *PaymentService) ensurePackageNotOwned(ctx context.Context, userID, packageID string) error {
 	items, err := s.repository.ListMyPackages(ctx, userID)
 	if err != nil {

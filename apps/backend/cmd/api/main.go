@@ -187,6 +187,7 @@ func main() {
 	adminService.ConfigureCBT(cbtService)
 	teacherService := service.NewTeacherService(postgresrepo.NewTeacherRepository(db))
 	cbtAccessService := service.NewCBTAccessService(postgresrepo.NewCBTAccessRepository(db))
+	cbtAccessService.ConfigurePaymentGateway(paymentService)
 	teacherService.ConfigureCBTAccess(cbtAccessService)
 	teacherService.ConfigureAnalytics(examService)
 	teacherService.ConfigureCBT(cbtService)

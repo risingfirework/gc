@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { api, CBTAccessSettings, TeacherCBTAccessRow, TeacherCBTPayment } from "@/services/api";
+import { api, CBTAccessPackage, CBTAccessPackageInput, CBTAccessSettings, TeacherCBTAccessRow, TeacherCBTPayment } from "@/services/api";
 import DataImage from "./DataImage";
 
 const money = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
@@ -15,7 +15,7 @@ const entitlementLabel: Record<string, string> = {
   blocked: "Diblokir",
 };
 const paymentStatusLabel: Record<string, string> = { pending: "Menunggu verifikasi", approved: "Disetujui", rejected: "Ditolak", cancelled: "Dibatalkan" };
-type Tab = "kebijakan" | "pembayaran" | "akses";
+type Tab = "kebijakan" | "paket" | "pembayaran" | "akses";
 
 export default function CBTAccessAdminPanel() {
   const [tab, setTab] = useState<Tab>("kebijakan");
@@ -23,6 +23,8 @@ export default function CBTAccessAdminPanel() {
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [saving, setSaving] = useState("");
+  const [accessPackages, setAccessPackages] = useState<CBTAccessPackage[]>([]);
+  const [editingPackage, setEditingPackage] = useState<CBTAccessPackage | null>(null);
 
   const [payments, setPayments] = useState<TeacherCBTPayment[]>([]);
   const [paymentPage, setPaymentPage] = useState(1);
@@ -41,6 +43,7 @@ export default function CBTAccessAdminPanel() {
     api.adminCBTAccessSettings().then(setSettings).catch((reason) => setError(reason instanceof Error ? reason.message : "Pengaturan akses CBT gagal dimuat."));
   }, []);
   useEffect(() => { loadSettings(); }, [loadSettings]);
+  useEffect(() => { if (tab === "paket") api.adminCBTAccessPackages().then(setAccessPackages).catch((reason) => setError(reason instanceof Error ? reason.message : "Paket akses gagal dimuat.")); }, [tab]);
   useEffect(() => { if (!toast) return; const timer = window.setTimeout(() => setToast(""), 3500); return () => window.clearTimeout(timer); }, [toast]);
 
   useEffect(() => {
@@ -82,6 +85,12 @@ export default function CBTAccessAdminPanel() {
       setToast("Kebijakan akses CBT berhasil disimpan.");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Kebijakan gagal disimpan."); }
     finally { setSaving(""); }
+  }
+
+  async function savePackage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); const form = new FormData(event.currentTarget);
+    const input: CBTAccessPackageInput = { name: String(form.get("name")).trim(), description: String(form.get("description")).trim(), price_amount: Number(form.get("price_amount")), currency: "IDR", validity_days: Number(form.get("validity_days")), sort_order: Number(form.get("sort_order")), active: form.get("active") === "on" };
+    setSaving("package"); setError(""); try { const result = editingPackage ? await api.updateAdminCBTAccessPackage(editingPackage.id, input) : await api.createAdminCBTAccessPackage(input); setAccessPackages((current) => editingPackage ? current.map((item) => item.id === result.id ? result : item) : [...current, result].sort((a,b) => a.sort_order-b.sort_order)); setEditingPackage(null); setToast("Paket akses CBT berhasil disimpan."); } catch (reason) { setError(reason instanceof Error ? reason.message : "Paket gagal disimpan."); } finally { setSaving(""); }
   }
 
   async function approve(payment: TeacherCBTPayment) {
@@ -132,6 +141,7 @@ export default function CBTAccessAdminPanel() {
     {error && <p className="error">{error}</p>}
     <div className="content-subtabs cbt-access-tabs">
       <button type="button" className={tab === "kebijakan" ? "active" : ""} onClick={() => setTab("kebijakan")}>Kebijakan &amp; Tarif</button>
+      <button type="button" className={tab === "paket" ? "active" : ""} onClick={() => { setTab("paket"); setEditingPackage(null); }}>Paket Durasi</button>
       <button type="button" className={tab === "pembayaran" ? "active" : ""} onClick={() => setTab("pembayaran")}>Pembayaran</button>
       <button type="button" className={tab === "akses" ? "active" : ""} onClick={() => setTab("akses")}>Akses Guru</button>
     </div>
@@ -139,11 +149,11 @@ export default function CBTAccessAdminPanel() {
     {tab === "kebijakan" && settings && <form className="card cbt-access-form" onSubmit={saveSettings}>
       <div className="cbt-access-grid">
         <label><span>Mode akses</span><select name="access_mode" defaultValue={settings.access_mode}><option value="free">Gratis untuk semua guru</option><option value="trial_then_paid">Paket gratis sekali, lalu berbayar</option><option value="paid">Berbayar</option></select><small>Gratis = tanpa gate. Paket gratis sekali = guru mendapat jatah gratis sebelum wajib berlangganan.</small></label>
-        <label><span>Tarif per guru</span><div className="finance-number"><i>Rp</i><input name="price_amount" type="number" min="0" step="1000" defaultValue={settings.price_amount} required /></div><small>Nominal yang harus dibayar guru untuk mengaktifkan akses CBT.</small></label>
-        <label><span>Masa berlaku akses (hari)</span><input name="validity_days" type="number" min="0" max="3650" defaultValue={settings.validity_days} required /><small>Isi 0 untuk akses tanpa batas waktu.</small></label>
+        <label><span>Tarif lama (kompatibilitas)</span><div className="finance-number"><i>Rp</i><input name="price_amount" type="number" min="0" step="1000" defaultValue={settings.price_amount} required /></div><small>Untuk checkout gateway, gunakan tab Paket Durasi sebagai sumber harga.</small></label>
+        <label><span>Durasi lama (kompatibilitas)</span><input name="validity_days" type="number" min="0" max="3650" defaultValue={settings.validity_days} required /><small>Untuk checkout gateway, gunakan durasi pada setiap Paket Durasi.</small></label>
         <label><span>Jatah paket gratis</span><input name="free_quota" type="number" min="0" max="100" defaultValue={settings.free_quota} required /><small>Jumlah paket CBT yang boleh dibuat sebelum akses berbayar diperlukan.</small></label>
         <label><span>Reset jatah gratis</span><select name="free_quota_reset" defaultValue={settings.free_quota_reset}><option value="never">Tidak pernah</option><option value="yearly" disabled>Tahunan (belum tersedia)</option></select><small>Reset otomatis belum tersedia pada versi ini.</small></label>
-        <label><span>Metode pembayaran</span><select name="payment_mode" defaultValue={settings.payment_mode}><option value="manual">Verifikasi manual (transfer)</option><option value="gateway" disabled>Payment gateway (belum tersedia)</option></select><small>Versi ini memakai verifikasi manual oleh admin.</small></label>
+        <label><span>Metode pembayaran</span><select name="payment_mode" defaultValue={settings.payment_mode}><option value="manual">Verifikasi manual (transfer)</option><option value="gateway">Payment gateway (Duitku/Xendit)</option></select><small>Gateway mengarahkan guru ke halaman bayar dan mengaktifkan akses otomatis saat callback sukses.</small></label>
         <label><span>Cakupan penguncian</span><select name="lock_scope" defaultValue={settings.lock_scope}><option value="create_new_cbt">Hanya pembuatan CBT baru</option><option value="all_cbt_features" disabled>Seluruh fitur CBT (belum tersedia)</option></select><small>Guru tetap dapat mengelola CBT yang sudah ada saat akses habis.</small></label>
         <label><span>Masa tenggang (hari)</span><input name="grace_days" type="number" min="0" max="90" defaultValue={settings.grace_days} required /></label>
       </div>
@@ -158,6 +168,17 @@ export default function CBTAccessAdminPanel() {
         <button className="button" disabled={saving === "settings"}>{saving === "settings" ? "Menyimpan..." : "Simpan kebijakan"}</button>
       </div>
     </form>}
+
+    {tab === "paket" && <div className="cbt-access-grid"><form className="card cbt-access-form" onSubmit={savePackage}>
+      <p className="muted">{editingPackage ? "Ubah paket akses. Menonaktifkan paket tidak memengaruhi akses guru yang sudah aktif." : "Tambahkan pilihan paket yang akan terlihat saat guru checkout lewat Duitku."}</p>
+      <label><span>Nama paket</span><input name="name" maxLength={100} defaultValue={editingPackage?.name} required placeholder="Contoh: Paket 1 Tahun" /></label>
+      <label><span>Deskripsi</span><textarea name="description" rows={2} maxLength={2000} defaultValue={editingPackage?.description} placeholder="Opsional" /></label>
+      <label><span>Harga</span><div className="finance-number"><i>Rp</i><input name="price_amount" type="number" min="1" step="1000" defaultValue={editingPackage?.price_amount ?? 50000} required /></div></label>
+      <label><span>Durasi (hari)</span><input name="validity_days" type="number" min="1" max="3650" defaultValue={editingPackage?.validity_days ?? 365} required /></label>
+      <label><span>Urutan tampil</span><input name="sort_order" type="number" defaultValue={editingPackage?.sort_order ?? accessPackages.length} required /></label>
+      <label className="check-row"><input name="active" type="checkbox" defaultChecked={editingPackage?.active ?? true} /><span><strong>Paket aktif</strong><small>Hanya paket aktif dapat dipilih guru.</small></span></label>
+      <button className="button" disabled={saving === "package"}>{saving === "package" ? "Menyimpan..." : editingPackage ? "Simpan perubahan" : "Tambah paket"}</button>
+    </form><div className="card admin-table-card"><div className="ranking-table-wrap"><table className="ranking-table"><thead><tr><th>Paket</th><th>Harga</th><th>Durasi</th><th>Status</th><th></th></tr></thead><tbody>{accessPackages.length ? accessPackages.map((item) => <tr key={item.id}><td><strong>{item.name}</strong><small>{item.description}</small></td><td>{money.format(item.price_amount)}</td><td>{item.validity_days} hari</td><td><span className={`request-status ${item.active ? "approved" : "cancelled"}`}>{item.active ? "Aktif" : "Nonaktif"}</span></td><td><button className="table-action" type="button" onClick={() => setEditingPackage(item)}>Ubah</button></td></tr>) : <tr><td colSpan={5} className="empty-state">Belum ada paket aktif.</td></tr>}</tbody></table></div></div></div>}
 
     {tab === "pembayaran" && <>
       <div className="content-subtabs cbt-access-tabs">
