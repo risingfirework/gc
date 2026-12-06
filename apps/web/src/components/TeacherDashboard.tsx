@@ -330,7 +330,8 @@ function CrudDialog({ dialog, exams, levels, mapels, academicYears, kategoris, k
   const [options, setOptions] = useState<{ key: string; content: string }[]>(dialog.kind === "question" ? (dialog.item?.options ?? [{ key: "A", content: "" }, { key: "B", content: "" }]) : []);
   const [pkgExamType] = useState<AdminPackage["exam_type"]>(dialog.kind === "package" ? (dialog.item?.exam_type ?? dialog.defaultExamType ?? "sell") : "sell");
   const [cbtToken, setCbtToken] = useState<string>(dialog.kind === "package" ? (dialog.item?.cbt_token ?? "") : "");
-  const [pkgPrice, setPkgPrice] = useState<string>(dialog.kind === "package" ? String(dialog.item?.price ?? 0) : "0");
+  const minimumSellPrice = systemSettings?.minimum_sell_package_price ?? 5000;
+  const [pkgPrice, setPkgPrice] = useState<string>(dialog.kind === "package" ? String(dialog.item?.price ?? (pkgExamType === "cbt" ? 0 : minimumSellPrice)) : "0");
   const [pkgStartDate, setPkgStartDate] = useState<string>(dialog.kind === "package" ? (dialog.item?.start_date?.slice(0, 10) ?? "") : "");
   const [pkgEndDate, setPkgEndDate] = useState<string>(dialog.kind === "package" ? (dialog.item?.end_date?.slice(0, 10) ?? "") : "");
   const [formError, setFormError] = useState("");
