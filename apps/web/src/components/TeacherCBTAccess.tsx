@@ -6,7 +6,11 @@ import DataImage from "./DataImage";
 
 const money = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
 const dateLabel = (value?: string) => (value ? new Date(value).toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" }) : "—");
+const dateTimeLabel = (value?: string) => (value ? new Date(value).toLocaleString("id-ID", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 const paymentStatusLabel: Record<string, string> = { pending: "Menunggu verifikasi", approved: "Disetujui", rejected: "Ditolak", cancelled: "Dibatalkan" };
+const isGatewayPayment = (item: TeacherCBTPayment) => Boolean(item.payment_url && item.expires_at);
+const paymentPendingLabel = (item: TeacherCBTPayment) => isGatewayPayment(item) ? "Menunggu pembayaran" : paymentStatusLabel.pending;
+const paymentLinkActive = (item: TeacherCBTPayment) => Boolean(item.payment_url && item.expires_at && new Date(item.expires_at).getTime() > Date.now());
 
 export function TeacherCBTAccessBanner({ access, onOpen }: { access: CBTAccessStatus; onOpen: () => void }) {
   if (access.settings.access_mode === "free") return null;
@@ -80,13 +84,14 @@ export function TeacherCBTAccessModal({ access, open, onClose, onSubmitted }: { 
   }
 
   const pending = history.find((item) => item.status === "pending") ?? access.pending_payment;
+  const pendingGateway = pending && isGatewayPayment(pending);
   const requiresPayment = access.settings.access_mode !== "free";
 
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
     <div className="card checkout-modal cbt-access-modal" onMouseDown={(event) => event.stopPropagation()}>
       <button type="button" className="modal-close" disabled={saving} onClick={close}>×</button>
       <p className="eyebrow">Akses fitur CBT</p>
-      <h2>{pending ? "Menunggu verifikasi admin" : access.can_create_cbt ? "Akses CBT Anda" : "Aktifkan akses CBT"}</h2>
+      <h2>{pending ? (pendingGateway ? "Lanjutkan pembayaran CBT" : "Menunggu verifikasi admin") : access.can_create_cbt ? "Akses CBT Anda" : "Aktifkan akses CBT"}</h2>
       <p className="muted">{access.message}</p>
 
       {requiresPayment && <div className="cbt-tariff-card">
@@ -98,7 +103,7 @@ export function TeacherCBTAccessModal({ access, open, onClose, onSubmitted }: { 
       {access.settings.payment_instructions && <div className="cbt-instructions"><strong>Instruksi pembayaran</strong><p>{access.settings.payment_instructions}</p></div>}
       {access.settings.contact_info && <p className="muted">Konfirmasi ke admin: {access.settings.contact_info}</p>}
 
-      {pending ? <div className="cbt-pending-note"><span aria-hidden="true">⏳</span><p><strong>Pembayaran sedang diperiksa</strong><small>Admin akan memverifikasi bukti transfer Anda. Status akan diperbarui otomatis.</small></p></div>
+      {pending ? <div className="cbt-pending-note"><span aria-hidden="true">⏳</span><p><strong>{pendingGateway ? "Pembayaran belum selesai" : "Pembayaran sedang diperiksa"}</strong><small>{pendingGateway ? `Selesaikan pembayaran sebelum ${dateTimeLabel(pending.expires_at)}.` : "Admin akan memverifikasi bukti transfer Anda. Status akan diperbarui otomatis."}</small>{pendingGateway && pending.payment_url && <button className="button full" type="button" disabled={saving || !paymentLinkActive(pending)} onClick={() => window.location.assign(pending.payment_url!)}>{paymentLinkActive(pending) ? "Lanjutkan bayar di Duitku" : "Batas pembayaran terlewati"}</button>}</p></div>
         : requiresPayment && !access.can_create_cbt && access.settings.payment_mode === "gateway" && packages.length > 0 ? <div className="cbt-payment-form"><strong>Pilih paket akses</strong>{packages.map((item) => <button type="button" className="button full" key={item.id} disabled={saving} onClick={() => checkout(item.id)}>{item.name} · {money.format(item.price_amount)} · {item.validity_days} hari</button>)}{error && <p className="error">{error}</p>}</div>
         : requiresPayment && !access.can_create_cbt ? <form className="cbt-payment-form" onSubmit={submit}>
           <label className="gate-file-browser"><span>Upload bukti transfer</span><input type="file" accept="image/*" onChange={pickProof} required /><small>Lampirkan screenshot atau foto bukti pembayaran (maks. 4 MB).</small></label>
@@ -112,8 +117,9 @@ export function TeacherCBTAccessModal({ access, open, onClose, onSubmitted }: { 
       {history.length > 0 && <div className="cbt-payment-history">
         <strong>Riwayat pembayaran</strong>
         {history.map((item) => <div className="cbt-payment-row" key={item.id}>
-          <div><strong>{money.format(item.amount)}</strong><small>{dateLabel(item.created_at)}</small></div>
-          <span className={`request-status ${item.status}`}>{paymentStatusLabel[item.status] ?? item.status}</span>
+          <div><strong>{money.format(item.amount)}</strong><small>{dateLabel(item.created_at)}</small>{item.status === "pending" && isGatewayPayment(item) && <small>Batas bayar: {dateTimeLabel(item.expires_at)}</small>}</div>
+          <span className={`request-status ${item.status}`}>{item.status === "pending" ? paymentPendingLabel(item) : paymentStatusLabel[item.status] ?? item.status}</span>
+          {item.status === "pending" && isGatewayPayment(item) && item.payment_url && <button className="table-action" type="button" disabled={!paymentLinkActive(item)} onClick={() => window.location.assign(item.payment_url!)}>{paymentLinkActive(item) ? "Lanjutkan bayar" : "Kedaluwarsa"}</button>}
           {item.rejection_reason && <small className="cbt-payment-reason">{item.rejection_reason}</small>}
         </div>)}
       </div>}
