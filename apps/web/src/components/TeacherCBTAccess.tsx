@@ -9,8 +9,13 @@ const dateLabel = (value?: string) => (value ? new Date(value).toLocaleDateStrin
 const dateTimeLabel = (value?: string) => (value ? new Date(value).toLocaleString("id-ID", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
 const paymentStatusLabel: Record<string, string> = { pending: "Menunggu verifikasi", approved: "Disetujui", rejected: "Ditolak", cancelled: "Dibatalkan" };
 const isGatewayPayment = (item: TeacherCBTPayment) => Boolean(item.payment_url && item.expires_at);
-const paymentPendingLabel = (item: TeacherCBTPayment) => isGatewayPayment(item) ? "Menunggu pembayaran" : paymentStatusLabel.pending;
 const paymentLinkActive = (item: TeacherCBTPayment) => Boolean(item.payment_url && item.expires_at && new Date(item.expires_at).getTime() > Date.now());
+const paymentStatusText = (item: TeacherCBTPayment) => {
+  if (item.status === "pending" && isGatewayPayment(item)) {
+    return paymentLinkActive(item) ? "Menunggu pembayaran" : "Kedaluwarsa";
+  }
+  return paymentStatusLabel[item.status] ?? item.status;
+};
 
 export function TeacherCBTAccessBanner({ access, onOpen }: { access: CBTAccessStatus; onOpen: () => void }) {
   if (access.settings.access_mode === "free") return null;
@@ -118,7 +123,7 @@ export function TeacherCBTAccessModal({ access, open, onClose, onSubmitted }: { 
         <strong>Riwayat pembayaran</strong>
         {history.map((item) => <div className="cbt-payment-row" key={item.id}>
           <div><strong>{money.format(item.amount)}</strong><small>{dateLabel(item.created_at)}</small>{item.status === "pending" && isGatewayPayment(item) && <small>Batas bayar: {dateTimeLabel(item.expires_at)}</small>}</div>
-          <span className={`request-status ${item.status}`}>{item.status === "pending" ? paymentPendingLabel(item) : paymentStatusLabel[item.status] ?? item.status}</span>
+          <span className={`request-status ${item.status}`}>{paymentStatusText(item)}</span>
           {item.status === "pending" && isGatewayPayment(item) && item.payment_url && <button className="table-action" type="button" disabled={!paymentLinkActive(item)} onClick={() => window.location.assign(item.payment_url!)}>{paymentLinkActive(item) ? "Lanjutkan bayar" : "Kedaluwarsa"}</button>}
           {item.rejection_reason && <small className="cbt-payment-reason">{item.rejection_reason}</small>}
         </div>)}
