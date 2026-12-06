@@ -522,14 +522,30 @@ func (r *PaymentRepository) ProcessWebhook(ctx context.Context, event domain.Pay
 // panel pengguna. Invoice pending yang sudah lewat batas waktu ditampilkan
 // sebagai expired meski scheduler belum sempat menandainya.
 func (r *PaymentRepository) ListMyTransactions(ctx context.Context, userID string) ([]domain.MyTransaction, error) {
-	const query = `SELECT t.id, t.invoice_number, COALESCE(t.package_id::text,''), COALESCE(p.title,''),
-		t.amount,
-		CASE WHEN t.payment_status='pending' AND t.expires_at IS NOT NULL AND t.expires_at <= NOW()
-			THEN 'expired' ELSE t.payment_status END,
-		COALESCE(t.payment_method,''), COALESCE(t.payment_url,''), t.expires_at, t.paid_at, t.created_at
-		FROM transactions t LEFT JOIN packages p ON p.id=t.package_id
-		WHERE t.user_id=$1
-		ORDER BY t.created_at DESC LIMIT 50`
+	const query = `SELECT item.id, item.invoice_number, item.package_id, item.package_title, item.amount,
+		item.status, item.payment_method, item.payment_url, item.expires_at, item.paid_at, item.created_at
+		FROM (
+			SELECT t.id, t.invoice_number, COALESCE(t.package_id::text,'') AS package_id, COALESCE(p.title,'') AS package_title,
+				t.amount,
+				CASE WHEN t.payment_status='pending' AND t.expires_at IS NOT NULL AND t.expires_at <= NOW()
+					THEN 'expired' ELSE t.payment_status END AS status,
+				COALESCE(t.payment_method,'') AS payment_method, COALESCE(t.payment_url,'') AS payment_url, t.expires_at, t.paid_at, t.created_at
+			FROM transactions t LEFT JOIN packages p ON p.id=t.package_id
+			WHERE t.user_id=$1
+			UNION ALL
+			SELECT p.id, p.invoice_number, COALESCE(p.package_id::text,''), COALESCE(cp.name,''),
+				p.amount,
+				CASE
+					WHEN p.status='pending' AND p.expires_at IS NOT NULL AND p.expires_at <= NOW() THEN 'expired'
+					WHEN p.status='approved' THEN 'paid'
+					WHEN p.status='rejected' THEN 'failed'
+					ELSE p.status
+				END,
+				'cbt_gateway', COALESCE(p.payment_url,''), p.expires_at, p.paid_at, p.created_at
+			FROM teacher_cbt_payments p LEFT JOIN cbt_access_packages cp ON cp.id=p.package_id
+			WHERE p.user_id=$1
+		) item
+		ORDER BY item.created_at DESC LIMIT 50`
 	rows, err := r.db.Query(ctx, query, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list my transactions: %w", err)
