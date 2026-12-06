@@ -40,6 +40,12 @@ func (s *CBTAccessService) validateAccessPackage(input *domain.CBTAccessPackageI
 	if input.PackageKind == "" {
 		input.PackageKind = "base"
 	}
+	if input.PackageKind == "base" && input.DailyStudentLimit == 0 && input.TotalStudentLimit == 0 && input.ActiveCBTLimit == 0 && input.DailyCreationLimit == 0 {
+		input.DailyStudentLimit = 100
+		input.TotalStudentLimit = 3000
+		input.ActiveCBTLimit = 5
+		input.DailyCreationLimit = 5
+	}
 	if input.Name == "" || len(input.Name) > 100 || len(input.Description) > 2000 || (input.PackageKind != "base" && input.PackageKind != "addon") || input.PriceAmount <= 0 || input.ValidityDays < 1 || input.ValidityDays > 3650 || input.DailyStudentLimit < 0 || input.TotalStudentLimit < 0 || input.ActiveCBTLimit < 0 || input.DailyCreationLimit < 0 || len(input.Currency) != 3 {
 		return domain.ErrInvalidInput
 	}
