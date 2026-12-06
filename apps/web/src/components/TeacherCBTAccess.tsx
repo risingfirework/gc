@@ -83,9 +83,10 @@ export function TeacherCBTAccessModal({ access, open, onClose, onSubmitted }: { 
     catch (reason) { setError(reason instanceof Error ? reason.message : "Checkout gagal dibuat."); setSaving(false); }
   }
 
-  const pending = history.find((item) => item.status === "pending") ?? access.pending_payment;
+  const pending = history.find((item) => item.status === "pending" && (!isGatewayPayment(item) || paymentLinkActive(item))) ?? access.pending_payment;
   const pendingGateway = pending && isGatewayPayment(pending);
   const requiresPayment = access.settings.access_mode !== "free";
+  const gatewayPackages = requiresPayment && access.settings.payment_mode === "gateway" && packages.length > 0;
 
   return <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) close(); }}>
     <div className="card checkout-modal cbt-access-modal" onMouseDown={(event) => event.stopPropagation()}>
@@ -94,7 +95,7 @@ export function TeacherCBTAccessModal({ access, open, onClose, onSubmitted }: { 
       <h2>{pending ? (pendingGateway ? "Lanjutkan pembayaran CBT" : "Menunggu verifikasi admin") : access.can_create_cbt ? "Akses CBT Anda" : "Aktifkan akses CBT"}</h2>
       <p className="muted">{access.message}</p>
 
-      {requiresPayment && <div className="cbt-tariff-card">
+      {requiresPayment && access.settings.payment_mode !== "gateway" && <div className="cbt-tariff-card">
         <div><small>Tarif akses</small><strong>{money.format(access.settings.price_amount)}</strong></div>
         <div><small>Masa berlaku</small><strong>{access.settings.validity_days > 0 ? `${access.settings.validity_days} hari` : "Tanpa batas"}</strong></div>
         {access.settings.free_quota > 0 && <div><small>Jatah gratis</small><strong>{Math.max(0, access.settings.free_quota - access.entitlement.free_quota_used)} paket tersisa</strong></div>}
@@ -103,16 +104,15 @@ export function TeacherCBTAccessModal({ access, open, onClose, onSubmitted }: { 
       {access.settings.payment_instructions && <div className="cbt-instructions"><strong>Instruksi pembayaran</strong><p>{access.settings.payment_instructions}</p></div>}
       {access.settings.contact_info && <p className="muted">Konfirmasi ke admin: {access.settings.contact_info}</p>}
 
-      {pending ? <div className="cbt-pending-note"><span aria-hidden="true">⏳</span><p><strong>{pendingGateway ? "Pembayaran belum selesai" : "Pembayaran sedang diperiksa"}</strong><small>{pendingGateway ? `Selesaikan pembayaran sebelum ${dateTimeLabel(pending.expires_at)}.` : "Admin akan memverifikasi bukti transfer Anda. Status akan diperbarui otomatis."}</small>{pendingGateway && pending.payment_url && <button className="button full" type="button" disabled={saving || !paymentLinkActive(pending)} onClick={() => window.location.assign(pending.payment_url!)}>{paymentLinkActive(pending) ? "Lanjutkan bayar di Duitku" : "Batas pembayaran terlewati"}</button>}</p></div>
-        : requiresPayment && !access.can_create_cbt && access.settings.payment_mode === "gateway" && packages.length > 0 ? <div className="cbt-payment-form"><strong>Pilih paket akses</strong>{packages.map((item) => <button type="button" className="button full" key={item.id} disabled={saving} onClick={() => checkout(item.id)}>{item.name} · {money.format(item.price_amount)} · {item.validity_days} hari</button>)}{error && <p className="error">{error}</p>}</div>
-        : requiresPayment && !access.can_create_cbt ? <form className="cbt-payment-form" onSubmit={submit}>
+      {pending && <div className="cbt-pending-note"><span aria-hidden="true">⏳</span><p><strong>{pendingGateway ? "Pembayaran belum selesai" : "Pembayaran sedang diperiksa"}</strong><small>{pendingGateway ? `Selesaikan pembayaran sebelum ${dateTimeLabel(pending.expires_at)}.` : "Admin akan memverifikasi bukti transfer Anda. Status akan diperbarui otomatis."}</small>{pendingGateway && pending.payment_url && <button className="button full" type="button" disabled={saving || !paymentLinkActive(pending)} onClick={() => window.location.assign(pending.payment_url!)}>{paymentLinkActive(pending) ? "Lanjutkan bayar di Duitku" : "Batas pembayaran terlewati"}</button>}</p></div>}
+      {gatewayPackages && <div className="cbt-payment-form"><strong>{pendingGateway ? "Atau buat pesanan baru" : "Pilih paket akses"}</strong>{packages.map((item) => <button type="button" className="button full" key={item.id} disabled={saving} onClick={() => checkout(item.id)}>{item.name} · {money.format(item.price_amount)} · {item.validity_days} hari</button>)}{error && <p className="error">{error}</p>}</div>}
+      {!pending && !gatewayPackages && requiresPayment && !access.can_create_cbt ? <form className="cbt-payment-form" onSubmit={submit}>
           <label className="gate-file-browser"><span>Upload bukti transfer</span><input type="file" accept="image/*" onChange={pickProof} required /><small>Lampirkan screenshot atau foto bukti pembayaran (maks. 4 MB).</small></label>
           {proof && <div className="gate-proof-preview"><DataImage src={proof} alt="Pratinjau bukti pembayaran" width={480} height={360} /></div>}
           <label><span>Catatan untuk admin <em>Opsional</em></span><textarea rows={2} value={note} maxLength={500} onChange={(event) => setNote(event.target.value)} placeholder="Contoh: transfer atas nama sekolah." /></label>
           {error && <p className="error">{error}</p>}
           <button className="button full" disabled={saving || !proof}>{saving ? "Mengirim..." : "Kirim bukti pembayaran"}</button>
-        </form>
-        : <div className="cbt-access-active"><span aria-hidden="true">✓</span><p><strong>Akses CBT aktif</strong><small>Anda dapat membuat paket CBT baru sesuai kebijakan yang berlaku.</small></p></div>}
+        </form> : !pending && !gatewayPackages && <div className="cbt-access-active"><span aria-hidden="true">✓</span><p><strong>Akses CBT aktif</strong><small>Anda dapat membuat paket CBT baru sesuai kebijakan yang berlaku.</small></p></div>}
 
       {history.length > 0 && <div className="cbt-payment-history">
         <strong>Riwayat pembayaran</strong>

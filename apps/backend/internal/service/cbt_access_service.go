@@ -251,6 +251,9 @@ func resolveCBTAccess(settings *domain.CBTAccessSettings, entitlement *domain.Te
 		return true, domain.CBTAccessReasonGracePeriod, "Masa berlaku akses CBT sudah berakhir, tetapi Anda masih dalam masa tenggang sampai " + graceEnd.Format("02 Jan 2006") + "."
 	}
 	if pending != nil {
+		if pending.PaymentURL != "" && pending.ExpiresAt != nil {
+			return false, domain.CBTAccessReasonPendingReview, "Pembayaran CBT belum selesai. Lanjutkan pembayaran sebelum " + pending.ExpiresAt.Format("02 Jan 2006 15:04") + " atau buat pesanan baru."
+		}
 		return false, domain.CBTAccessReasonPendingReview, "Pembayaran Anda sedang menunggu verifikasi admin."
 	}
 	if entitlement.Status == domain.CBTAccessEntitlementExpired || (entitlement.ActiveUntil != nil && !now.Before(*entitlement.ActiveUntil)) {

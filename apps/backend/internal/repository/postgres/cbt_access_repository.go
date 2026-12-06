@@ -231,7 +231,7 @@ func (r *CBTAccessRepository) ListUserPayments(ctx context.Context, userID strin
 }
 
 func (r *CBTAccessRepository) GetPendingPayment(ctx context.Context, userID string) (*domain.TeacherCBTPayment, error) {
-	item, err := scanCBTPayment(r.db.QueryRow(ctx, `SELECT `+cbtPaymentColumns+` FROM teacher_cbt_payments p JOIN users u ON u.id=p.user_id LEFT JOIN cbt_access_packages cp ON cp.id=p.package_id WHERE p.user_id=$1 AND p.status='pending' ORDER BY p.created_at DESC LIMIT 1`, userID))
+	item, err := scanCBTPayment(r.db.QueryRow(ctx, `SELECT `+cbtPaymentColumns+` FROM teacher_cbt_payments p JOIN users u ON u.id=p.user_id LEFT JOIN cbt_access_packages cp ON cp.id=p.package_id WHERE p.user_id=$1 AND p.status='pending' AND (p.expires_at IS NULL OR p.expires_at > now()) ORDER BY p.created_at DESC LIMIT 1`, userID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -345,7 +345,7 @@ func (r *CBTAccessRepository) ListTeacherAccess(ctx context.Context, status, q s
 	query := `SELECT u.id::text,COALESCE(u.email,''),COALESCE(u.name,''),COALESCE(u.teacher_verification_status,''),
 		COALESCE(e.status,'trial_available'),COALESCE(e.free_quota_used,0),e.active_from,e.active_until,COALESCE(e.source,''),
 		COALESCE(e.created_at,u.created_at),COALESCE(e.updated_at,u.updated_at),
-		EXISTS(SELECT 1 FROM teacher_cbt_payments p WHERE p.user_id=u.id AND p.status='pending')
+		EXISTS(SELECT 1 FROM teacher_cbt_payments p WHERE p.user_id=u.id AND p.status='pending' AND (p.expires_at IS NULL OR p.expires_at > now()))
 		FROM users u LEFT JOIN teacher_cbt_entitlements e ON e.user_id=u.id` + where +
 		fmt.Sprintf(` ORDER BY u.name,u.email LIMIT $%d OFFSET $%d`, len(args)+1, len(args)+2)
 	args = append(args, perPage, (page-1)*perPage)
