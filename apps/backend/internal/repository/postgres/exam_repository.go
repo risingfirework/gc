@@ -28,7 +28,7 @@ func (r *ExamRepository) GetExamWithQuestions(ctx context.Context, examID string
 	const examQuery = `
 		SELECT e.id, e.package_id, e.title, e.duration_minutes, e.total_questions, e.passing_score, e.scoring_method,
 		       e.shuffle_questions, e.shuffle_options, e.created_at,
-		       p.exam_type, COALESCE(p.cbt_token,''), e.status, p.status, p.start_date, p.end_date,
+		       COALESCE(p.publisher_id::text,''), p.exam_type, COALESCE(p.cbt_token,''), e.status, p.status, p.start_date, p.end_date,
 		       e.screen_lock_enabled, e.screen_lock_seconds
 		FROM exams e
 		JOIN packages p ON p.id = e.package_id
@@ -38,7 +38,7 @@ func (r *ExamRepository) GetExamWithQuestions(ctx context.Context, examID string
 		&exam.ID, &exam.PackageID, &exam.Title, &exam.DurationMinutes,
 		&exam.TotalQuestions, &exam.PassingScore, &exam.ScoringMethod,
 		&exam.ShuffleQuestions, &exam.ShuffleOptions, &exam.CreatedAt,
-		&exam.PackageExamType, &exam.PackageCBTToken,
+		&exam.PublisherID, &exam.PackageExamType, &exam.PackageCBTToken,
 		&exam.Status, &exam.PackageStatus, &exam.StartDate, &exam.EndDate,
 		&exam.ScreenLockEnabled, &exam.ScreenLockSeconds,
 	)

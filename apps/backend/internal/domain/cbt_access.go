@@ -81,6 +81,7 @@ var (
 	ErrCBTPaymentNotRequired   = errors.New("akses CBT saat ini tidak memerlukan pembayaran")
 	ErrCBTTeacherNotFound      = errors.New("guru tidak ditemukan")
 	ErrCBTAccessTrialExhausted = errors.New("jatah gratis CBT sudah habis")
+	ErrCBTCapacityExceeded     = errors.New("kapasitas CBT paket sudah habis")
 )
 
 // CBTAccessSettings adalah kebijakan global akses CBT guru (satu baris).
@@ -103,14 +104,18 @@ type CBTAccessSettings struct {
 
 // TeacherCBTEntitlement adalah status akses CBT seorang guru.
 type TeacherCBTEntitlement struct {
-	UserID        string     `json:"user_id"`
-	Status        string     `json:"status"`
-	FreeQuotaUsed int        `json:"free_quota_used"`
-	ActiveFrom    *time.Time `json:"active_from,omitempty"`
-	ActiveUntil   *time.Time `json:"active_until,omitempty"`
-	Source        string     `json:"source,omitempty"`
-	CreatedAt     time.Time  `json:"created_at"`
-	UpdatedAt     time.Time  `json:"updated_at"`
+	UserID             string     `json:"user_id"`
+	Status             string     `json:"status"`
+	FreeQuotaUsed      int        `json:"free_quota_used"`
+	DailyStudentLimit  int        `json:"daily_student_limit"`
+	TotalStudentLimit  int        `json:"total_student_limit"`
+	ActiveCBTLimit     int        `json:"active_cbt_limit"`
+	DailyCreationLimit int        `json:"daily_creation_limit"`
+	ActiveFrom         *time.Time `json:"active_from,omitempty"`
+	ActiveUntil        *time.Time `json:"active_until,omitempty"`
+	Source             string     `json:"source,omitempty"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 }
 
 // TeacherCBTPayment adalah pengajuan pembayaran akses CBT oleh guru.
@@ -139,23 +144,33 @@ type TeacherCBTPayment struct {
 }
 
 type CBTAccessPackage struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Description  string `json:"description"`
-	PriceAmount  int64  `json:"price_amount"`
-	Currency     string `json:"currency"`
-	ValidityDays int    `json:"validity_days"`
-	SortOrder    int    `json:"sort_order"`
-	Active       bool   `json:"active"`
+	ID                 string `json:"id"`
+	Name               string `json:"name"`
+	Description        string `json:"description"`
+	PackageKind        string `json:"package_kind"`
+	PriceAmount        int64  `json:"price_amount"`
+	Currency           string `json:"currency"`
+	ValidityDays       int    `json:"validity_days"`
+	DailyStudentLimit  int    `json:"daily_student_limit"`
+	TotalStudentLimit  int    `json:"total_student_limit"`
+	ActiveCBTLimit     int    `json:"active_cbt_limit"`
+	DailyCreationLimit int    `json:"daily_creation_limit"`
+	SortOrder          int    `json:"sort_order"`
+	Active             bool   `json:"active"`
 }
 type CBTAccessPackageInput struct {
-	Name         string `json:"name"`
-	Description  string `json:"description"`
-	PriceAmount  int64  `json:"price_amount"`
-	Currency     string `json:"currency"`
-	ValidityDays int    `json:"validity_days"`
-	SortOrder    int    `json:"sort_order"`
-	Active       bool   `json:"active"`
+	Name               string `json:"name"`
+	Description        string `json:"description"`
+	PackageKind        string `json:"package_kind"`
+	PriceAmount        int64  `json:"price_amount"`
+	Currency           string `json:"currency"`
+	ValidityDays       int    `json:"validity_days"`
+	DailyStudentLimit  int    `json:"daily_student_limit"`
+	TotalStudentLimit  int    `json:"total_student_limit"`
+	ActiveCBTLimit     int    `json:"active_cbt_limit"`
+	DailyCreationLimit int    `json:"daily_creation_limit"`
+	SortOrder          int    `json:"sort_order"`
+	Active             bool   `json:"active"`
 }
 
 type CBTAccessCheckoutRequest struct {
@@ -255,6 +270,11 @@ type CBTAccessRepository interface {
 	SetGatewayPaymentStatus(ctx context.Context, invoice string, amount int64, status string, paidAt time.Time) (*TeacherCBTPayment, bool, error)
 	CreateAccessPackage(ctx context.Context, input CBTAccessPackageInput) (*CBTAccessPackage, error)
 	UpdateAccessPackage(ctx context.Context, id string, input CBTAccessPackageInput) (*CBTAccessPackage, error)
+	CheckCBTCreationCapacity(ctx context.Context, userID string, now time.Time) error
+}
+
+type CBTCapacityRepository interface {
+	ReserveCBTStudentUsage(ctx context.Context, teacherID, studentID string, now time.Time) error
 }
 
 type CBTAccessService interface {

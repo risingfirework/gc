@@ -132,9 +132,11 @@ func main() {
 	}
 	authService.ConfigureEmail(cfg.PublicWebURL, cfg.Environment, emailService)
 	examRepository := postgresrepo.NewExamRepository(db)
+	cbtAccessRepository := postgresrepo.NewCBTAccessRepository(db)
 	authService.ConfigureExams(examRepository)
 	cbtRepository := redisrepo.NewCBTRepository(redisClient)
 	cbtService := service.NewCBTService(examRepository, cbtRepository, logger, examRepository).
+		WithCapacityRepository(cbtAccessRepository).
 		WithScreenLockRepository(postgresrepo.NewExamScreenLockRepository(db))
 	paymentRepository := postgresrepo.NewPaymentRepository(db)
 	paymentEnv := service.PaymentSettingsEnv{
@@ -186,7 +188,7 @@ func main() {
 	adminService.ConfigureAnalytics(examService)
 	adminService.ConfigureCBT(cbtService)
 	teacherService := service.NewTeacherService(postgresrepo.NewTeacherRepository(db))
-	cbtAccessService := service.NewCBTAccessService(postgresrepo.NewCBTAccessRepository(db))
+	cbtAccessService := service.NewCBTAccessService(cbtAccessRepository)
 	cbtAccessService.ConfigurePaymentGateway(paymentService)
 	teacherService.ConfigureCBTAccess(cbtAccessService)
 	teacherService.ConfigureAnalytics(examService)

@@ -41,12 +41,18 @@ func lockSecondsFor(value int) int {
 }
 
 type CBTService struct {
-	exams  domain.ExamRepository
-	cache  domain.CBTRepository
-	logger *slog.Logger
-	access domain.ExamAccessRepository
-	locks  domain.ExamScreenLockRepository
-	now    func() time.Time
+	exams    domain.ExamRepository
+	cache    domain.CBTRepository
+	logger   *slog.Logger
+	access   domain.ExamAccessRepository
+	capacity domain.CBTCapacityRepository
+	locks    domain.ExamScreenLockRepository
+	now      func() time.Time
+}
+
+func (s *CBTService) WithCapacityRepository(capacity domain.CBTCapacityRepository) *CBTService {
+	s.capacity = capacity
+	return s
 }
 
 func NewCBTService(exams domain.ExamRepository, cache domain.CBTRepository, logger *slog.Logger, access ...domain.ExamAccessRepository) *CBTService {
@@ -111,6 +117,11 @@ func (s *CBTService) StartExam(ctx context.Context, userID, examID, token, devic
 		}
 		if provided != exam.PackageCBTToken {
 			return nil, domain.ErrCBTTokenInvalid
+		}
+		if s.capacity != nil {
+			if err := s.capacity.ReserveCBTStudentUsage(ctx, exam.PublisherID, userID, now); err != nil {
+				return nil, err
+			}
 		}
 	}
 	attempt, err := s.exams.StartOrGetUserExam(ctx, userID, examID, now)

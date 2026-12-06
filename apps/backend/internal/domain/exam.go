@@ -5,6 +5,7 @@ import "time"
 type Exam struct {
 	ID               string
 	PackageID        string
+	PublisherID      string
 	Title            string
 	DurationMinutes  int
 	TotalQuestions   int

@@ -32,11 +32,21 @@ func (s *CBTAccessService) ListAdminAccessPackages(ctx context.Context) ([]domai
 func (s *CBTAccessService) validateAccessPackage(input *domain.CBTAccessPackageInput) error {
 	input.Name = strings.TrimSpace(input.Name)
 	input.Description = strings.TrimSpace(input.Description)
+	input.PackageKind = strings.ToLower(strings.TrimSpace(input.PackageKind))
 	input.Currency = strings.ToUpper(strings.TrimSpace(input.Currency))
 	if input.Currency == "" {
 		input.Currency = "IDR"
 	}
-	if input.Name == "" || len(input.Name) > 100 || len(input.Description) > 2000 || input.PriceAmount <= 0 || input.ValidityDays < 1 || input.ValidityDays > 3650 || len(input.Currency) != 3 {
+	if input.PackageKind == "" {
+		input.PackageKind = "base"
+	}
+	if input.Name == "" || len(input.Name) > 100 || len(input.Description) > 2000 || (input.PackageKind != "base" && input.PackageKind != "addon") || input.PriceAmount <= 0 || input.ValidityDays < 1 || input.ValidityDays > 3650 || input.DailyStudentLimit < 0 || input.TotalStudentLimit < 0 || input.ActiveCBTLimit < 0 || input.DailyCreationLimit < 0 || len(input.Currency) != 3 {
+		return domain.ErrInvalidInput
+	}
+	if input.PackageKind == "base" && (input.DailyStudentLimit == 0 || input.TotalStudentLimit == 0 || input.ActiveCBTLimit == 0 || input.DailyCreationLimit == 0) {
+		return domain.ErrInvalidInput
+	}
+	if input.PackageKind == "addon" && (input.DailyStudentLimit == 0 || input.TotalStudentLimit == 0) {
 		return domain.ErrInvalidInput
 	}
 	return nil
@@ -285,6 +295,11 @@ func (s *CBTAccessService) BeginCBTCreation(ctx context.Context, userID string) 
 	status := s.buildStatus(settings, entitlement, verified, pending)
 	if !status.CanCreateCBT {
 		return "", &domain.CBTAccessDeniedError{Reason: status.Reason, Message: status.Message, Access: status}
+	}
+	if entitlement.Status == domain.CBTAccessEntitlementActive {
+		if err := s.repository.CheckCBTCreationCapacity(ctx, userID, time.Now().UTC()); err != nil {
+			return "", &domain.CBTAccessDeniedError{Reason: domain.CBTAccessReasonAccessDenied, Message: "Kapasitas pembuatan CBT paket ini sudah habis.", Access: status}
+		}
 	}
 	if status.Reason != domain.CBTAccessReasonTrialAvailable {
 		return "", nil

@@ -20,7 +20,7 @@ func NewCBTAccessRepository(db *pgxpool.Pool) *CBTAccessRepository {
 
 const cbtAccessSettingsColumns = `access_mode,price_amount,currency,validity_days,free_quota,free_quota_reset,payment_mode,payment_instructions,contact_info,lock_scope,allow_manage_existing,grace_days,require_verified_teacher,updated_at`
 
-const cbtEntitlementColumns = `user_id::text,status,free_quota_used,active_from,active_until,COALESCE(source,''),created_at,updated_at`
+const cbtEntitlementColumns = `user_id::text,status,free_quota_used,daily_student_limit,total_student_limit,active_cbt_limit,daily_creation_limit,active_from,active_until,COALESCE(source,''),created_at,updated_at`
 
 func scanCBTAccessSettings(row pgx.Row) (*domain.CBTAccessSettings, error) {
 	var item domain.CBTAccessSettings
@@ -61,7 +61,7 @@ func (r *CBTAccessRepository) UpdateSettings(ctx context.Context, input domain.C
 func (r *CBTAccessRepository) GetEntitlement(ctx context.Context, userID string) (*domain.TeacherCBTEntitlement, error) {
 	var item domain.TeacherCBTEntitlement
 	err := r.db.QueryRow(ctx, `SELECT `+cbtEntitlementColumns+` FROM teacher_cbt_entitlements WHERE user_id=$1`, userID).
-		Scan(&item.UserID, &item.Status, &item.FreeQuotaUsed, &item.ActiveFrom, &item.ActiveUntil, &item.Source, &item.CreatedAt, &item.UpdatedAt)
+		Scan(&item.UserID, &item.Status, &item.FreeQuotaUsed, &item.DailyStudentLimit, &item.TotalStudentLimit, &item.ActiveCBTLimit, &item.DailyCreationLimit, &item.ActiveFrom, &item.ActiveUntil, &item.Source, &item.CreatedAt, &item.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -343,7 +343,7 @@ func (r *CBTAccessRepository) ListTeacherAccess(ctx context.Context, status, q s
 		return domain.Page[domain.TeacherCBTAccessRow]{}, fmt.Errorf("count teacher cbt access: %w", err)
 	}
 	query := `SELECT u.id::text,COALESCE(u.email,''),COALESCE(u.name,''),COALESCE(u.teacher_verification_status,''),
-		COALESCE(e.status,'trial_available'),COALESCE(e.free_quota_used,0),e.active_from,e.active_until,COALESCE(e.source,''),
+		COALESCE(e.status,'trial_available'),COALESCE(e.free_quota_used,0),COALESCE(e.daily_student_limit,0),COALESCE(e.total_student_limit,0),COALESCE(e.active_cbt_limit,0),COALESCE(e.daily_creation_limit,0),e.active_from,e.active_until,COALESCE(e.source,''),
 		COALESCE(e.created_at,u.created_at),COALESCE(e.updated_at,u.updated_at),
 		EXISTS(SELECT 1 FROM teacher_cbt_payments p WHERE p.user_id=u.id AND p.status='pending' AND (p.expires_at IS NULL OR p.expires_at > now()))
 		FROM users u LEFT JOIN teacher_cbt_entitlements e ON e.user_id=u.id` + where +
@@ -357,7 +357,7 @@ func (r *CBTAccessRepository) ListTeacherAccess(ctx context.Context, status, q s
 	items := []domain.TeacherCBTAccessRow{}
 	for rows.Next() {
 		var item domain.TeacherCBTAccessRow
-		if err := rows.Scan(&item.UserID, &item.Email, &item.Name, &item.VerificationStatus, &item.Entitlement.Status, &item.Entitlement.FreeQuotaUsed, &item.Entitlement.ActiveFrom, &item.Entitlement.ActiveUntil, &item.Entitlement.Source, &item.Entitlement.CreatedAt, &item.Entitlement.UpdatedAt, &item.HasPendingPayment); err != nil {
+		if err := rows.Scan(&item.UserID, &item.Email, &item.Name, &item.VerificationStatus, &item.Entitlement.Status, &item.Entitlement.FreeQuotaUsed, &item.Entitlement.DailyStudentLimit, &item.Entitlement.TotalStudentLimit, &item.Entitlement.ActiveCBTLimit, &item.Entitlement.DailyCreationLimit, &item.Entitlement.ActiveFrom, &item.Entitlement.ActiveUntil, &item.Entitlement.Source, &item.Entitlement.CreatedAt, &item.Entitlement.UpdatedAt, &item.HasPendingPayment); err != nil {
 			return domain.Page[domain.TeacherCBTAccessRow]{}, err
 		}
 		item.Entitlement.UserID = item.UserID
@@ -382,7 +382,7 @@ func (r *CBTAccessRepository) InsertAuditLog(ctx context.Context, entry domain.A
 }
 
 func (r *CBTAccessRepository) ListAccessPackages(ctx context.Context, activeOnly bool) ([]domain.CBTAccessPackage, error) {
-	query := `SELECT id::text,name,description,price_amount,currency,validity_days,sort_order,active FROM cbt_access_packages`
+	query := `SELECT id::text,name,description,package_kind,price_amount,currency,validity_days,daily_student_limit,total_student_limit,active_cbt_limit,daily_creation_limit,sort_order,active FROM cbt_access_packages`
 	if activeOnly {
 		query += ` WHERE active=TRUE`
 	}
@@ -395,7 +395,7 @@ func (r *CBTAccessRepository) ListAccessPackages(ctx context.Context, activeOnly
 	items := []domain.CBTAccessPackage{}
 	for rows.Next() {
 		var item domain.CBTAccessPackage
-		if err := rows.Scan(&item.ID, &item.Name, &item.Description, &item.PriceAmount, &item.Currency, &item.ValidityDays, &item.SortOrder, &item.Active); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.Description, &item.PackageKind, &item.PriceAmount, &item.Currency, &item.ValidityDays, &item.DailyStudentLimit, &item.TotalStudentLimit, &item.ActiveCBTLimit, &item.DailyCreationLimit, &item.SortOrder, &item.Active); err != nil {
 			return nil, err
 		}
 		items = append(items, item)
@@ -405,7 +405,7 @@ func (r *CBTAccessRepository) ListAccessPackages(ctx context.Context, activeOnly
 
 func (r *CBTAccessRepository) GetAccessPackage(ctx context.Context, id string) (*domain.CBTAccessPackage, error) {
 	var item domain.CBTAccessPackage
-	err := r.db.QueryRow(ctx, `SELECT id::text,name,description,price_amount,currency,validity_days,sort_order,active FROM cbt_access_packages WHERE id=$1`, id).Scan(&item.ID, &item.Name, &item.Description, &item.PriceAmount, &item.Currency, &item.ValidityDays, &item.SortOrder, &item.Active)
+	err := r.db.QueryRow(ctx, `SELECT id::text,name,description,package_kind,price_amount,currency,validity_days,daily_student_limit,total_student_limit,active_cbt_limit,daily_creation_limit,sort_order,active FROM cbt_access_packages WHERE id=$1`, id).Scan(&item.ID, &item.Name, &item.Description, &item.PackageKind, &item.PriceAmount, &item.Currency, &item.ValidityDays, &item.DailyStudentLimit, &item.TotalStudentLimit, &item.ActiveCBTLimit, &item.DailyCreationLimit, &item.SortOrder, &item.Active)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrCBTPaymentNotFound
 	}
@@ -417,7 +417,7 @@ func (r *CBTAccessRepository) GetAccessPackage(ctx context.Context, id string) (
 
 func (r *CBTAccessRepository) CreateAccessPackage(ctx context.Context, input domain.CBTAccessPackageInput) (*domain.CBTAccessPackage, error) {
 	var item domain.CBTAccessPackage
-	err := r.db.QueryRow(ctx, `INSERT INTO cbt_access_packages(name,description,price_amount,currency,validity_days,sort_order,active) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id::text,name,description,price_amount,currency,validity_days,sort_order,active`, input.Name, input.Description, input.PriceAmount, input.Currency, input.ValidityDays, input.SortOrder, input.Active).Scan(&item.ID, &item.Name, &item.Description, &item.PriceAmount, &item.Currency, &item.ValidityDays, &item.SortOrder, &item.Active)
+	err := r.db.QueryRow(ctx, `INSERT INTO cbt_access_packages(name,description,package_kind,price_amount,currency,validity_days,daily_student_limit,total_student_limit,active_cbt_limit,daily_creation_limit,sort_order,active) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id::text,name,description,package_kind,price_amount,currency,validity_days,daily_student_limit,total_student_limit,active_cbt_limit,daily_creation_limit,sort_order,active`, input.Name, input.Description, input.PackageKind, input.PriceAmount, input.Currency, input.ValidityDays, input.DailyStudentLimit, input.TotalStudentLimit, input.ActiveCBTLimit, input.DailyCreationLimit, input.SortOrder, input.Active).Scan(&item.ID, &item.Name, &item.Description, &item.PackageKind, &item.PriceAmount, &item.Currency, &item.ValidityDays, &item.DailyStudentLimit, &item.TotalStudentLimit, &item.ActiveCBTLimit, &item.DailyCreationLimit, &item.SortOrder, &item.Active)
 	if err != nil {
 		return nil, fmt.Errorf("create cbt access package: %w", err)
 	}
@@ -425,7 +425,7 @@ func (r *CBTAccessRepository) CreateAccessPackage(ctx context.Context, input dom
 }
 func (r *CBTAccessRepository) UpdateAccessPackage(ctx context.Context, id string, input domain.CBTAccessPackageInput) (*domain.CBTAccessPackage, error) {
 	var item domain.CBTAccessPackage
-	err := r.db.QueryRow(ctx, `UPDATE cbt_access_packages SET name=$2,description=$3,price_amount=$4,currency=$5,validity_days=$6,sort_order=$7,active=$8,updated_at=now() WHERE id=$1 RETURNING id::text,name,description,price_amount,currency,validity_days,sort_order,active`, id, input.Name, input.Description, input.PriceAmount, input.Currency, input.ValidityDays, input.SortOrder, input.Active).Scan(&item.ID, &item.Name, &item.Description, &item.PriceAmount, &item.Currency, &item.ValidityDays, &item.SortOrder, &item.Active)
+	err := r.db.QueryRow(ctx, `UPDATE cbt_access_packages SET name=$2,description=$3,package_kind=$4,price_amount=$5,currency=$6,validity_days=$7,daily_student_limit=$8,total_student_limit=$9,active_cbt_limit=$10,daily_creation_limit=$11,sort_order=$12,active=$13,updated_at=now() WHERE id=$1 RETURNING id::text,name,description,package_kind,price_amount,currency,validity_days,daily_student_limit,total_student_limit,active_cbt_limit,daily_creation_limit,sort_order,active`, id, input.Name, input.Description, input.PackageKind, input.PriceAmount, input.Currency, input.ValidityDays, input.DailyStudentLimit, input.TotalStudentLimit, input.ActiveCBTLimit, input.DailyCreationLimit, input.SortOrder, input.Active).Scan(&item.ID, &item.Name, &item.Description, &item.PackageKind, &item.PriceAmount, &item.Currency, &item.ValidityDays, &item.DailyStudentLimit, &item.TotalStudentLimit, &item.ActiveCBTLimit, &item.DailyCreationLimit, &item.SortOrder, &item.Active)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrCBTPaymentNotFound
 	}
@@ -433,6 +433,98 @@ func (r *CBTAccessRepository) UpdateAccessPackage(ctx context.Context, id string
 		return nil, fmt.Errorf("update cbt access package: %w", err)
 	}
 	return &item, nil
+}
+
+func (r *CBTAccessRepository) ReserveCBTStudentUsage(ctx context.Context, teacherID, studentID string, now time.Time) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("reserve cbt student usage begin: %w", err)
+	}
+
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var dailyLimit, totalLimit int
+	var activeUntil *time.Time
+	err = tx.QueryRow(ctx, `SELECT daily_student_limit,total_student_limit,active_until
+			FROM teacher_cbt_entitlements
+			WHERE user_id=$1 AND status='active'
+			  AND (active_until IS NULL OR active_until > $2)
+			FOR UPDATE`, teacherID, now).Scan(&dailyLimit, &totalLimit, &activeUntil)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("reserve cbt student usage entitlement: %w", err)
+	}
+	if dailyLimit <= 0 || totalLimit <= 0 {
+		return domain.ErrCBTCapacityExceeded
+	}
+
+	var inserted bool
+	if err := tx.QueryRow(ctx, `INSERT INTO teacher_cbt_student_usage(teacher_id,student_id,usage_date,first_started_at)
+			VALUES($1,$2,$3,$4)
+			ON CONFLICT (teacher_id,student_id,usage_date) DO NOTHING
+			RETURNING TRUE`, teacherID, studentID, now.UTC().Truncate(24*time.Hour), now).Scan(&inserted); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return tx.Commit(ctx)
+		}
+		return fmt.Errorf("reserve cbt student usage insert: %w", err)
+	}
+
+	var dailyCount, totalCount int
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM teacher_cbt_student_usage
+			WHERE teacher_id=$1 AND usage_date=$2`, teacherID, now.UTC().Truncate(24*time.Hour)).Scan(&dailyCount); err != nil {
+		return fmt.Errorf("count cbt daily students: %w", err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT COUNT(DISTINCT student_id) FROM teacher_cbt_student_usage
+			WHERE teacher_id=$1`, teacherID).Scan(&totalCount); err != nil {
+		return fmt.Errorf("count cbt total students: %w", err)
+	}
+	if dailyCount > dailyLimit || totalCount > totalLimit {
+		if _, err := tx.Exec(ctx, `DELETE FROM teacher_cbt_student_usage
+				WHERE teacher_id=$1 AND student_id=$2 AND usage_date=$3`, teacherID, studentID, now.UTC().Truncate(24*time.Hour)); err != nil {
+			return fmt.Errorf("rollback cbt student usage: %w", err)
+		}
+		return domain.ErrCBTCapacityExceeded
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("reserve cbt student usage commit: %w", err)
+	}
+	return nil
+}
+
+func (r *CBTAccessRepository) CheckCBTCreationCapacity(ctx context.Context, userID string, now time.Time) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("check cbt creation capacity begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, userID); err != nil {
+		return fmt.Errorf("lock cbt creation capacity: %w", err)
+	}
+	var activeLimit, dailyLimit int
+	err = tx.QueryRow(ctx, `SELECT active_cbt_limit,daily_creation_limit
+		FROM teacher_cbt_entitlements
+		WHERE user_id=$1 AND status='active'
+		  AND (active_until IS NULL OR active_until > $2)
+		FOR UPDATE`, userID, now).Scan(&activeLimit, &dailyLimit)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return tx.Commit(ctx)
+	}
+	if err != nil {
+		return fmt.Errorf("check cbt creation entitlement: %w", err)
+	}
+	var activeCount, dailyCount int
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM packages WHERE publisher_id=$1 AND exam_type='cbt' AND status='active'`, userID).Scan(&activeCount); err != nil {
+		return fmt.Errorf("count active cbt packages: %w", err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM packages WHERE publisher_id=$1 AND exam_type='cbt' AND created_at >= $2::date AND created_at < ($2::date + INTERVAL '1 day')`, userID, now).Scan(&dailyCount); err != nil {
+		return fmt.Errorf("count daily cbt packages: %w", err)
+	}
+	if activeLimit > 0 && activeCount >= activeLimit || dailyLimit > 0 && dailyCount >= dailyLimit {
+		return domain.ErrCBTCapacityExceeded
+	}
+	return tx.Commit(ctx)
 }
 
 func (r *CBTAccessRepository) CreateGatewayPayment(ctx context.Context, payment domain.TeacherCBTPayment) (*domain.TeacherCBTPayment, error) {
@@ -458,10 +550,12 @@ func (r *CBTAccessRepository) SetGatewayPaymentStatus(ctx context.Context, invoi
 		return nil, false, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	var id, userID, current string
+	var id, userID, current, packageKind string
 	var expected int64
-	var days int
-	err = tx.QueryRow(ctx, `SELECT p.id::text,p.user_id::text,p.status,p.amount,cp.validity_days FROM teacher_cbt_payments p JOIN cbt_access_packages cp ON cp.id=p.package_id WHERE p.invoice_number=$1 FOR UPDATE`, invoice).Scan(&id, &userID, &current, &expected, &days)
+	var days, dailyStudents, totalStudents, activeCBTs, dailyCreations int
+	err = tx.QueryRow(ctx, `SELECT p.id::text,p.user_id::text,p.status,p.amount,cp.package_kind,cp.validity_days,cp.daily_student_limit,cp.total_student_limit,cp.active_cbt_limit,cp.daily_creation_limit
+		FROM teacher_cbt_payments p JOIN cbt_access_packages cp ON cp.id=p.package_id
+		WHERE p.invoice_number=$1 FOR UPDATE`, invoice).Scan(&id, &userID, &current, &expected, &packageKind, &days, &dailyStudents, &totalStudents, &activeCBTs, &dailyCreations)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, domain.ErrCBTPaymentNotFound
 	}
@@ -479,7 +573,19 @@ func (r *CBTAccessRepository) SetGatewayPaymentStatus(ctx context.Context, invoi
 		until := paidAt.AddDate(0, 0, days)
 		_, err = tx.Exec(ctx, `UPDATE teacher_cbt_payments SET status='approved',paid_at=$2,reviewed_at=$2,period_start=$2,period_end=$3,updated_at=$2 WHERE id=$1`, id, paidAt, until)
 		if err == nil {
-			_, err = tx.Exec(ctx, `INSERT INTO teacher_cbt_entitlements(user_id,status,active_from,active_until,source,updated_at) VALUES($1,'active',$2,$3,'payment',$2) ON CONFLICT(user_id) DO UPDATE SET status='active',active_from=EXCLUDED.active_from,active_until=EXCLUDED.active_until,source='payment',updated_at=EXCLUDED.updated_at`, userID, paidAt, until)
+			_, err = tx.Exec(ctx, `INSERT INTO teacher_cbt_entitlements(user_id,status,active_from,active_until,source,daily_student_limit,total_student_limit,active_cbt_limit,daily_creation_limit,updated_at)
+				VALUES($1,'active',$2,$3,'payment',$4,$5,$6,$7,$2)
+				ON CONFLICT(user_id) DO UPDATE SET
+					status='active',
+					active_from=CASE WHEN teacher_cbt_entitlements.active_until IS NOT NULL AND teacher_cbt_entitlements.active_until > $2 THEN teacher_cbt_entitlements.active_from ELSE EXCLUDED.active_from END,
+					active_until=CASE WHEN teacher_cbt_entitlements.active_until IS NULL THEN EXCLUDED.active_until ELSE GREATEST(teacher_cbt_entitlements.active_until, EXCLUDED.active_until) END,
+					source='payment',
+					daily_student_limit=CASE WHEN $8='addon' THEN teacher_cbt_entitlements.daily_student_limit + EXCLUDED.daily_student_limit ELSE EXCLUDED.daily_student_limit END,
+					total_student_limit=CASE WHEN $8='addon' THEN teacher_cbt_entitlements.total_student_limit + EXCLUDED.total_student_limit ELSE EXCLUDED.total_student_limit END,
+					active_cbt_limit=CASE WHEN $8='addon' THEN teacher_cbt_entitlements.active_cbt_limit + EXCLUDED.active_cbt_limit ELSE EXCLUDED.active_cbt_limit END,
+					daily_creation_limit=CASE WHEN $8='addon' THEN teacher_cbt_entitlements.daily_creation_limit + EXCLUDED.daily_creation_limit ELSE EXCLUDED.daily_creation_limit END,
+					updated_at=EXCLUDED.updated_at`,
+				userID, paidAt, until, dailyStudents, totalStudents, activeCBTs, dailyCreations, packageKind)
 		}
 	} else {
 		_, err = tx.Exec(ctx, `UPDATE teacher_cbt_payments SET status='cancelled',updated_at=$2 WHERE id=$1`, id, paidAt)
