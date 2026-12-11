@@ -1,0 +1,1 @@
+DROP INDEX IF EXISTS idx_issued_documents_active_report_card;

@@ -1,0 +1,6 @@
+BEGIN;
+
+DROP INDEX IF EXISTS users_nisn_uidx;
+ALTER TABLE users DROP COLUMN nisn;
+
+COMMIT;

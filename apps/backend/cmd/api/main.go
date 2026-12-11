@@ -188,6 +188,15 @@ func main() {
 	adminService.ConfigureAnalytics(examService)
 	adminService.ConfigureCBT(cbtService)
 	teacherService := service.NewTeacherService(postgresrepo.NewTeacherRepository(db))
+	schoolRepository := postgresrepo.NewSchoolRepository(db)
+	schoolService := service.NewSchoolService(schoolRepository)
+	schoolImportService := service.NewSchoolImportService(schoolRepository)
+	eReportService := service.NewEReportService(postgresrepo.NewEReportRepository(db))
+	eReportCardService := service.NewEReportCardService(postgresrepo.NewEReportCardRepository(db))
+	eReportGradeService := service.NewEReportGradeService(postgresrepo.NewEReportGradeRepository(db))
+	eReportApprovalService := service.NewEReportApprovalService(postgresrepo.NewEReportApprovalRepository(db))
+	eReportCommonService := service.NewEReportCommonService(postgresrepo.NewEReportCommonRepository(db))
+	documentService := service.NewEReportDocumentService(postgresrepo.NewEReportDocumentRepository(db))
 	cbtAccessService := service.NewCBTAccessService(cbtAccessRepository)
 	cbtAccessService.ConfigurePaymentGateway(paymentService)
 	teacherService.ConfigureCBTAccess(cbtAccessService)
@@ -273,7 +282,7 @@ func main() {
 				TrustProxy:               cfg.TrustProxy,
 				ViewRateLimit:            cfg.PaymentViewRateLimit,
 				ViewRateWindow:           cfg.PaymentViewRateWindow,
-				Admin:                    adminService, Teacher: teacherService, Testimonial: testimonialService, Notification: notificationService, Affiliate: affiliateService, CBTAccess: cbtAccessService, Media: mediaService, MediaMaxUploadBytes: mediaMaxUploadBytes,
+				Admin:                    adminService, Teacher: teacherService, School: schoolService, SchoolImport: schoolImportService, EReport: eReportService, EReportCard: eReportCardService, EReportGrade: eReportGradeService, EReportApproval: eReportApprovalService, EReportCommon: eReportCommonService, Document: documentService, Testimonial: testimonialService, Notification: notificationService, Affiliate: affiliateService, CBTAccess: cbtAccessService, Media: mediaService, MediaMaxUploadBytes: mediaMaxUploadBytes,
 				Email:  emailService,
 				Backup: backupService,
 				Readiness: func(ctx context.Context) error {

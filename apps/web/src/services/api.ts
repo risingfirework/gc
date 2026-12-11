@@ -163,7 +163,7 @@ http.interceptors.response.use(
   },
 );
 
-export type User = { id: string; email: string; name: string; birth_date: string; phone: string; role: "student" | "teacher" | "admin" | "owner" | "finance" | "affiliate"; referral_code?: string; school_level: "SD" | "SMP" | "SMA"; totp_enabled?: boolean; teacher_ktp?: string; teacher_verification_status?: "pending" | "approved" | "rejected"; teacher_rejection_reason?: string; teacher_appeal_image?: string; email_verified?: boolean; created_at: string; updated_at: string };
+export type User = { id: string; email: string; name: string; birth_date: string; phone: string; role: "student" | "teacher" | "admin" | "owner" | "finance" | "affiliate"; referral_code?: string; school_level: "SD" | "SMP" | "SMA" | "SMK"; totp_enabled?: boolean; teacher_ktp?: string; teacher_verification_status?: "pending" | "approved" | "rejected"; teacher_rejection_reason?: string; teacher_appeal_image?: string; email_verified?: boolean; created_at: string; updated_at: string };
 export type Status = "active" | "inactive";
 export type LoginResponse = { access_token?: string; token_type?: "Bearer"; expires_in?: number; refresh_token?: string; refresh_expires_in?: number; user: User; requires_2fa?: boolean; mfa_token?: string };
 export type QuestionOption = { key: string; content: string; image_url?: string };
@@ -305,6 +305,18 @@ export type CBTAccessPackageInput = Omit<CBTAccessPackage, "id">;
 export type TeacherCBTAccessRow = { user_id: string; email: string; name: string; verification_status: string; entitlement: TeacherCBTEntitlement; can_create_cbt: boolean; reason: string; message: string; has_pending_payment: boolean };
 export type CBTPaymentInput = { proof_image: string; note: string };
 export type CBTPaymentReviewInput = { period_start?: string; period_end?: string; note?: string; reason?: string };
+export type School = { id: string; name: string; npsn: string; address: string; phone: string; email: string; created_at: string; updated_at: string };
+export type ReportCardSummary = { id: string; report_period_id: string; period_name: string; semester: string; student_id: string; student_name: string; nisn?: string; class_id: string; class_name: string; status: string; created_at: string; updated_at: string };
+export type ReportGrade = { id: string; report_card_id: string; subject_id: string; teacher_id: string; score?: number; predicate: string; description: string; updated_at: string };
+export type ReportAttendance = { report_card_id: string; sick_days: number; permission_days: number; absent_days: number; note: string; updated_at: string };
+export type ReportExtracurricular = { id: string; report_card_id: string; name: string; predicate: string; description: string; updated_at: string };
+export type ReportNote = { id: string; report_card_id: string; note_type: string; content: string; author_id: string; updated_at: string };
+export type ReportApproval = { id: string; report_card_id: string; approver_id: string; role: string; status: string; comment: string; approved_at?: string };
+export type IssuedReportDocument = { id: string; report_card_id?: string; document_type: string; document_number: string; title: string; barcode_token: string; content_hash: string; school_level: string; issued_at: string };
+export type TeacherImportRecord = { row: number; name: string; email: string; phone: string; nip: string; nuptk: string };
+export type StudentImportRecord = { row: number; name: string; nisn: string; nipd: string; nik: string; birth_date: string; gender: string };
+export type ImportIssue = { row: number; field: string; code: string; message: string; level: "error" | "warning" };
+export type ImportValidation = { total: number; valid: number; warnings: number; rejected: number; issues: ImportIssue[] };
 
 export const tokenStore = {
   set(token: string, user?: User) {
@@ -360,6 +372,62 @@ export const api = {
     const response = (await http.get<{ user: User }>("/auth/me")).data.user;
     tokenStore.setUser(response);
     return response;
+  },
+  async schools() { return (await http.get<{ schools: School[] }>("/schools/")).data.schools; },
+  async reportCards(schoolID: string, periodID?: string) {
+    return (await http.get<{ report_cards: ReportCardSummary[] }>(`/schools/${schoolID}/report-cards/`, { params: periodID ? { period_id: periodID } : undefined })).data.report_cards;
+  },
+  async reportCard(schoolID: string, cardID: string) {
+    return (await http.get<{ report_card: ReportCardSummary }>(`/schools/${schoolID}/report-cards/${cardID}`)).data.report_card;
+  },
+  async reportGrades(schoolID: string, cardID: string) {
+    return (await http.get<{ grades: ReportGrade[] }>(`/schools/${schoolID}/report-cards/${cardID}/grades`)).data.grades;
+  },
+  async reportApprovals(schoolID: string, cardID: string) {
+    return (await http.get<{ approvals: ReportApproval[] }>(`/schools/${schoolID}/report-cards/${cardID}/approvals`)).data.approvals;
+  },
+  async reportAttendance(schoolID: string, cardID: string) {
+    return (await http.get<{ attendance: ReportAttendance }>(`/schools/${schoolID}/report-cards/${cardID}/attendance`)).data.attendance;
+  },
+  async reportExtracurriculars(schoolID: string, cardID: string) {
+    return (await http.get<{ extracurriculars: ReportExtracurricular[] }>(`/schools/${schoolID}/report-cards/${cardID}/extracurriculars`)).data.extracurriculars;
+  },
+  async reportNotes(schoolID: string, cardID: string) {
+    return (await http.get<{ notes: ReportNote[] }>(`/schools/${schoolID}/report-cards/${cardID}/notes`)).data.notes;
+  },
+  async updateReportGrade(schoolID: string, cardID: string, input: { subject_id: string; score: number; predicate?: string; description?: string }) {
+    return (await http.post<{ grade: ReportGrade }>(`/schools/${schoolID}/report-cards/${cardID}/grades`, input)).data.grade;
+  },
+  async approveReportCard(schoolID: string, cardID: string, input: { role: "teacher" | "principal"; status: "approved" | "rejected"; comment?: string }) {
+    return (await http.post<{ approval: ReportApproval }>(`/schools/${schoolID}/report-cards/${cardID}/approvals`, input)).data.approval;
+  },
+  async issueReportDocument(schoolID: string, cardID: string, input: { document_number: string; title: string; school_level: User["school_level"] }) {
+    return (await http.post<{ document: IssuedReportDocument }>(`/schools/${schoolID}/report-cards/${cardID}/documents`, { ...input, payload: { student_name: "", nisn: "", class_name: "", grades: [], attendance: "", notes: "" } })).data.document;
+  },
+  async updateReportAttendance(schoolID: string, cardID: string, input: Omit<ReportAttendance, "report_card_id" | "updated_at">) {
+    return (await http.put<{ result: ReportAttendance }>(`/schools/${schoolID}/report-cards/${cardID}/attendance`, input)).data.result;
+  },
+  async updateReportExtracurricular(schoolID: string, cardID: string, input: { name: string; predicate: string; description?: string }) {
+    return (await http.put<{ result: ReportExtracurricular }>(`/schools/${schoolID}/report-cards/${cardID}/extracurriculars`, input)).data.result;
+  },
+  async updateReportNote(schoolID: string, cardID: string, input: { note_type: string; content: string }) {
+    return (await http.put<{ result: ReportNote }>(`/schools/${schoolID}/report-cards/${cardID}/notes`, input)).data.result;
+  },
+  async validateTeacherWorkbook(schoolID: string, file: File) {
+    const form = new FormData();
+    form.append("file", file);
+    return (await http.post<{ records: TeacherImportRecord[]; validation: ImportValidation }>(`/schools/${schoolID}/imports/teachers/validate-xlsx`, form, { headers: { "Content-Type": "multipart/form-data" } })).data;
+  },
+  async validateStudentWorkbook(schoolID: string, file: File) {
+    const form = new FormData();
+    form.append("file", file);
+    return (await http.post<{ records: StudentImportRecord[]; validation: ImportValidation }>(`/schools/${schoolID}/imports/students/validate-xlsx`, form, { headers: { "Content-Type": "multipart/form-data" } })).data;
+  },
+  async commitTeacherImport(schoolID: string, schoolLevel: User["school_level"], records: TeacherImportRecord[], validation: ImportValidation) {
+    return (await http.post<{ imported: number; skipped: number }>(`/schools/${schoolID}/imports/teachers/commit`, { school_level: schoolLevel, records, validation })).data;
+  },
+  async commitStudentImport(schoolID: string, schoolLevel: User["school_level"], records: StudentImportRecord[], validation: ImportValidation) {
+    return (await http.post<{ imported: number; skipped: number }>(`/schools/${schoolID}/imports/students/commit`, { school_level: schoolLevel, records, validation })).data;
   },
   async updateProfile(input: { name?: string; birth_date?: string; phone?: string; school_level?: User["school_level"]; current_password?: string; new_password?: string }) {
     const response = (await http.patch<{ user: User }>("/auth/me", input)).data.user;

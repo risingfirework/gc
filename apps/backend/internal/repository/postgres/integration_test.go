@@ -139,6 +139,7 @@ func TestIntegrationMigrateUpDownRoundTrip(t *testing.T) {
 	assertIndexExists(t, ctx, pool, "users_school_level_idx", true)
 	assertIndexExists(t, ctx, pool, "packages_exam_type_status_idx", true)
 	assertIndexExists(t, ctx, pool, "notifications_unread_idx", true)
+	assertIndexExists(t, ctx, pool, "idx_issued_documents_active_report_card", true)
 }
 
 func assertIndexExists(t *testing.T, ctx context.Context, pool *pgxpool.Pool, name string, want bool) {

@@ -21,6 +21,11 @@ seluruh skenario lulus.
 
 ## 2. Smoke test staging
 
+Siapkan environment staging terpisah dari production. Gunakan
+`.env.staging.example` sebagai template, secret pada `secrets/staging/`, dan
+sertifikat untuk domain staging. Jangan menggunakan database, Redis, secret, atau
+Xendit live key production.
+
 ```bash
 ENV_FILE=.env.staging LIVE_CHECK=1 sh scripts/preflight-production.sh
 ```

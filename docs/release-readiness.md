@@ -16,6 +16,8 @@ Tanggal pemeriksaan terakhir: 21 September 2026.
 - Image backend dan web berhasil dibangun. Binary backend terbukti memakai Go 1.26.10.
 - Runtime image web mengembalikan HTTP 200 dan CSP nonce, `strict-dynamic`, `frame-ancestors 'none'`, `DENY`, serta `nosniff`.
 - `docker compose ... config --quiet` dan sintaks `scripts/preflight-production.sh` lulus.
+- Workflow deployment produksi berjalan manual melalui GitHub Environment `production`; push ke `main` tidak melakukan deploy otomatis.
+- Workflow deployment mengambil dan menjalankan commit SHA yang disetujui, bukan `main` terbaru setelah approval.
 - Seluruh workflow YAML dapat diparse dan skrip preflight/backup/restore/bootstrap lulus ShellCheck.
 - Preflight terbukti fail-closed: konfigurasi contoh ditolak karena domain placeholder.
 

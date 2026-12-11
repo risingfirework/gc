@@ -28,6 +28,16 @@ type cbtStub struct {
 	start func(context.Context, string, string, string, string) (*domain.ExamStartResponse, error)
 }
 
+type reportCardRouterStub struct{}
+
+func (reportCardRouterStub) ListCards(context.Context, string, string, string) ([]domain.ReportCardSummary, error) {
+	return nil, nil
+}
+
+func (reportCardRouterStub) GetCard(_ context.Context, _, _, cardID string) (*domain.ReportCardSummary, error) {
+	return &domain.ReportCardSummary{ID: cardID}, nil
+}
+
 func (s cbtStub) LookupCBT(context.Context, string, string) ([]domain.CBTLookupPackage, error) {
 	return nil, nil
 }
@@ -55,6 +65,37 @@ func (s cbtStub) GetScreenLock(context.Context, string, string) (*domain.ReportV
 
 func (s cbtStub) GetTimerStatus(context.Context, string, string) (*domain.ExamTimerStatus, error) {
 	return &domain.ExamTimerStatus{}, nil
+}
+
+func TestRouterReportCardDetailRoute(t *testing.T) {
+	auth := authStub{
+		validate: func(context.Context, string) (*domain.AuthClaims, error) {
+			return &domain.AuthClaims{UserID: "actor-id"}, nil
+		},
+	}
+	router := NewRouter(
+		auth,
+		nil,
+		nil,
+		nil,
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+		"",
+		RouterOptions{EReportCard: reportCardRouterStub{}},
+	)
+	request := httptest.NewRequest(http.MethodGet,
+		"/api/v1/schools/9b1f8320-5743-4ab1-9913-19e50ffeea46/report-cards/75000000-0000-0000-0000-000000000001",
+		nil)
+	request.Header.Set("Authorization", "Bearer test-token")
+	response := httptest.NewRecorder()
+
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("report card detail status = %d, want %d; body=%s", response.Code, http.StatusOK, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), `"id":"75000000-0000-0000-0000-000000000001"`) {
+		t.Fatalf("report card detail body = %s", response.Body.String())
+	}
 }
 func (s cbtStub) PauseUserExam(context.Context, string) error       { return nil }
 func (s cbtStub) ResumeUserExam(context.Context, string) error      { return nil }

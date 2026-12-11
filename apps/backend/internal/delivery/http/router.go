@@ -47,6 +47,14 @@ type RouterOptions struct {
 	Affiliate                domain.AffiliateService
 	Email                    domain.EmailSettingsService
 	Backup                   domain.BackupService
+	School                   domain.SchoolService
+	SchoolImport             domain.SchoolImportService
+	EReport                  domain.ReportService
+	EReportCard              domain.ReportCardService
+	EReportGrade             domain.ReportGradeService
+	EReportApproval          domain.ReportApprovalService
+	EReportCommon            domain.ReportCommonService
+	Document                 domain.DocumentService
 	Readiness                func(context.Context) error
 }
 
@@ -288,6 +296,81 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 					router.Get("/backup-jobs/{id}", backupHandler.Job)
 				}
 			})
+		})
+	}
+	if opts.School != nil {
+		schoolHandler := handler.NewSchoolHandler(opts.School, logger)
+		schoolImportHandler := handler.NewSchoolImportHandler(opts.School, opts.SchoolImport, logger)
+		router.Route("/api/v1/schools", func(router chi.Router) {
+			router.Use(middleware.RequireAuth(auth))
+			router.Get("/", schoolHandler.List)
+			router.Get("/{schoolID}/members", schoolHandler.ListMembers)
+			router.Post("/{schoolID}/members", schoolHandler.AddMember)
+			router.Post("/{schoolID}/imports/teachers/validate", schoolImportHandler.ValidateTeachers)
+			router.Post("/{schoolID}/imports/students/validate", schoolImportHandler.ValidateStudents)
+			router.Post("/{schoolID}/imports/teachers/validate-xlsx", schoolImportHandler.ValidateTeacherWorkbook)
+			router.Post("/{schoolID}/imports/students/validate-xlsx", schoolImportHandler.ValidateStudentWorkbook)
+			if opts.SchoolImport != nil {
+				router.Post("/{schoolID}/imports/teachers/commit", schoolImportHandler.CommitTeachers)
+				router.Post("/{schoolID}/imports/students/commit", schoolImportHandler.CommitStudents)
+			}
+			router.Group(func(router chi.Router) {
+				router.Use(middleware.RequireRoles(domain.RoleOwner, domain.RoleAdmin))
+				router.Post("/", schoolHandler.Create)
+			})
+		})
+	}
+	if opts.EReport != nil {
+		eReportHandler := handler.NewEReportHandler(opts.EReport, logger)
+		router.Route("/api/v1/schools/{schoolID}/report-periods", func(router chi.Router) {
+			router.Use(middleware.RequireAuth(auth))
+			router.Get("/", eReportHandler.ListPeriods)
+			router.Post("/", eReportHandler.CreatePeriod)
+		})
+	}
+	if opts.EReportGrade != nil {
+		gradeHandler := handler.NewEReportGradeHandler(opts.EReportGrade, logger)
+		router.Route("/api/v1/schools/{schoolID}/report-cards/{reportCardID}/grades", func(router chi.Router) {
+			router.Use(middleware.RequireAuth(auth))
+			router.Get("/", gradeHandler.List)
+			router.Post("/", gradeHandler.Upsert)
+		})
+	}
+	if opts.EReportCard != nil {
+		cardHandler := handler.NewEReportCardHandler(opts.EReportCard, logger)
+		router.Route("/api/v1/schools/{schoolID}/report-cards", func(router chi.Router) {
+			router.Use(middleware.RequireAuth(auth))
+			router.Get("/", cardHandler.List)
+			router.Get("/{reportCardID}", cardHandler.Get)
+		})
+	}
+	if opts.EReportApproval != nil {
+		approvalHandler := handler.NewEReportApprovalHandler(opts.EReportApproval, logger)
+		router.Route("/api/v1/schools/{schoolID}/report-cards/{reportCardID}/approvals", func(router chi.Router) {
+			router.Use(middleware.RequireAuth(auth))
+			router.Get("/", approvalHandler.List)
+			router.Post("/", approvalHandler.Approve)
+		})
+	}
+	if opts.EReportCommon != nil {
+		commonHandler := handler.NewEReportCommonHandler(opts.EReportCommon, logger)
+		router.Route("/api/v1/schools/{schoolID}/report-cards/{reportCardID}", func(router chi.Router) {
+			router.Use(middleware.RequireAuth(auth))
+			router.Get("/attendance", commonHandler.AttendanceList)
+			router.Get("/extracurriculars", commonHandler.ExtracurricularList)
+			router.Get("/notes", commonHandler.NoteList)
+			router.Put("/attendance", commonHandler.Attendance)
+			router.Put("/extracurriculars", commonHandler.Extracurricular)
+			router.Put("/notes", commonHandler.Note)
+		})
+	}
+	if opts.Document != nil {
+		documentHandler := handler.NewEReportDocumentHandler(opts.Document, logger)
+		router.Get("/api/v1/documents/verify/{token}", documentHandler.Verify)
+		router.Get("/api/v1/documents/{token}.pdf", documentHandler.PDF)
+		router.Route("/api/v1/schools/{schoolID}/report-cards/{reportCardID}/documents", func(router chi.Router) {
+			router.Use(middleware.RequireAuth(auth))
+			router.Post("/", documentHandler.Issue)
 		})
 	}
 	if opts.Media != nil {
