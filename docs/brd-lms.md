@@ -194,6 +194,8 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 
 ### FR-03. White-label
 
+- Pada lingkup branding dasar, operator sekolah dapat mengatur nama sekolah, logo, dan
+  warna utama. Logo menggunakan media yang diunggah ke platform.
 - Admin instansi dapat mengatur nama platform, logo, favicon, warna, kontak, dan
   halaman bantuan.
 - Sistem harus mendukung subdomain tenant.
@@ -288,6 +290,8 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 - Password, token, secret, dan bukti pembayaran tidak boleh masuk ke log biasa.
 - Data sensitif harus ditransmisikan melalui HTTPS.
 - Perubahan permission dan akses harus tercatat di audit log.
+- Mutasi e-Rapor penting harus tercatat pada audit log tenant; nilai, absensi, catatan,
+  komentar approval, dan token dokumen tidak disalin ke detail log.
 - Sistem harus memiliki rate limiting untuk login, token CBT, pembayaran, dan endpoint
   yang rentan disalahgunakan.
 
@@ -421,7 +425,7 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 
 ### Fase 2 - Fitur LMS institusi
 
-- Kelas, rombel, tahun ajaran, dan mata pelajaran.
+- Pengelolaan tahun ajaran, kelas/rombel, dan mata pelajaran per sekolah tersedia; kelas terikat ke tahun ajaran dan data dikelola operator. Penugasan siswa/guru ke kelas menyusul.
 - Import/export siswa dan guru.
 - Penugasan guru.
 - Laporan institusi.

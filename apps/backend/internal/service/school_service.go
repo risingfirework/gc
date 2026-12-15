@@ -2,9 +2,18 @@ package service
 
 import (
 	"context"
+	"regexp"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"tka/apps/backend/internal/domain"
+)
+
+var (
+	schoolLogoURLPattern      = regexp.MustCompile(`^/api/v1/media/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	schoolPrimaryColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	schoolSubjectCodePattern  = regexp.MustCompile(`^[A-Z0-9_-]+$`)
 )
 
 type SchoolServiceImpl struct {
@@ -29,6 +38,89 @@ func (s *SchoolServiceImpl) Create(ctx context.Context, actorID string, input do
 
 func (s *SchoolServiceImpl) List(ctx context.Context, actorID string) ([]domain.School, error) {
 	return s.repository.ListForUser(ctx, actorID)
+}
+
+func (s *SchoolServiceImpl) GetMembership(ctx context.Context, actorID, schoolID string) (*domain.SchoolMembership, error) {
+	if strings.TrimSpace(schoolID) == "" {
+		return nil, domain.ErrInvalidSchoolRequest
+	}
+	return s.repository.GetMembership(ctx, actorID, schoolID)
+}
+
+func (s *SchoolServiceImpl) ListAcademicYears(ctx context.Context, actorID, schoolID string) ([]domain.AcademicYear, error) {
+	if strings.TrimSpace(schoolID) == "" {
+		return nil, domain.ErrInvalidAcademicYear
+	}
+	return s.repository.ListAcademicYears(ctx, actorID, schoolID)
+}
+
+func (s *SchoolServiceImpl) CreateAcademicYear(ctx context.Context, actorID, schoolID string, input domain.CreateAcademicYearRequest) (*domain.AcademicYear, error) {
+	input.Name = strings.TrimSpace(input.Name)
+	input.StartsOn = strings.TrimSpace(input.StartsOn)
+	input.EndsOn = strings.TrimSpace(input.EndsOn)
+	startsOn, startErr := time.Parse("2006-01-02", input.StartsOn)
+	endsOn, endErr := time.Parse("2006-01-02", input.EndsOn)
+	if strings.TrimSpace(schoolID) == "" || input.Name == "" || utf8.RuneCountInString(input.Name) > 32 ||
+		startErr != nil || endErr != nil || !endsOn.After(startsOn) {
+		return nil, domain.ErrInvalidAcademicYear
+	}
+	return s.repository.CreateAcademicYear(ctx, actorID, schoolID, input)
+}
+
+func (s *SchoolServiceImpl) SetCurrentAcademicYear(ctx context.Context, actorID, schoolID, yearID string) error {
+	if strings.TrimSpace(schoolID) == "" || strings.TrimSpace(yearID) == "" {
+		return domain.ErrInvalidAcademicYear
+	}
+	return s.repository.SetCurrentAcademicYear(ctx, actorID, schoolID, yearID)
+}
+
+func (s *SchoolServiceImpl) ListSchoolClasses(ctx context.Context, actorID, schoolID, academicYearID string) ([]domain.SchoolClass, error) {
+	if strings.TrimSpace(schoolID) == "" {
+		return nil, domain.ErrInvalidSchoolClass
+	}
+	return s.repository.ListSchoolClasses(ctx, actorID, schoolID, strings.TrimSpace(academicYearID))
+}
+
+func (s *SchoolServiceImpl) CreateSchoolClass(ctx context.Context, actorID, schoolID string, input domain.CreateSchoolClassRequest) (*domain.SchoolClass, error) {
+	input.AcademicYearID = strings.TrimSpace(input.AcademicYearID)
+	input.Name = strings.TrimSpace(input.Name)
+	input.GradeLevel = strings.ToUpper(strings.TrimSpace(input.GradeLevel))
+	if strings.TrimSpace(schoolID) == "" || input.AcademicYearID == "" || input.Name == "" ||
+		utf8.RuneCountInString(input.Name) > 80 || input.GradeLevel == "" || utf8.RuneCountInString(input.GradeLevel) > 16 {
+		return nil, domain.ErrInvalidSchoolClass
+	}
+	return s.repository.CreateSchoolClass(ctx, actorID, schoolID, input)
+}
+
+func (s *SchoolServiceImpl) ListSchoolSubjects(ctx context.Context, actorID, schoolID string) ([]domain.SchoolSubject, error) {
+	schoolID = strings.TrimSpace(schoolID)
+	if schoolID == "" {
+		return nil, domain.ErrInvalidSchoolSubject
+	}
+	return s.repository.ListSchoolSubjects(ctx, actorID, schoolID)
+}
+
+func (s *SchoolServiceImpl) CreateSchoolSubject(ctx context.Context, actorID, schoolID string, input domain.CreateSchoolSubjectRequest) (*domain.SchoolSubject, error) {
+	schoolID = strings.TrimSpace(schoolID)
+	input.Code = strings.ToUpper(strings.TrimSpace(input.Code))
+	input.Name = strings.TrimSpace(input.Name)
+	if schoolID == "" || !schoolSubjectCodePattern.MatchString(input.Code) || utf8.RuneCountInString(input.Code) > 32 ||
+		input.Name == "" || utf8.RuneCountInString(input.Name) > 120 {
+		return nil, domain.ErrInvalidSchoolSubject
+	}
+	return s.repository.CreateSchoolSubject(ctx, actorID, schoolID, input)
+}
+
+func (s *SchoolServiceImpl) UpdateBranding(ctx context.Context, actorID, schoolID string, input domain.UpdateSchoolBrandingRequest) (*domain.School, error) {
+	input.Name = strings.TrimSpace(input.Name)
+	input.LogoURL = strings.TrimSpace(input.LogoURL)
+	input.PrimaryColor = strings.ToLower(strings.TrimSpace(input.PrimaryColor))
+	if input.Name == "" || utf8.RuneCountInString(input.Name) > 200 ||
+		(input.LogoURL != "" && !schoolLogoURLPattern.MatchString(input.LogoURL)) ||
+		!schoolPrimaryColorPattern.MatchString(input.PrimaryColor) || strings.TrimSpace(schoolID) == "" {
+		return nil, domain.ErrInvalidSchoolRequest
+	}
+	return s.repository.UpdateBranding(ctx, actorID, schoolID, input)
 }
 
 func (s *SchoolServiceImpl) AddMember(ctx context.Context, actorID, schoolID string, input domain.AddSchoolMemberRequest) (*domain.SchoolMembership, error) {

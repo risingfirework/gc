@@ -33,10 +33,10 @@ func (r *SchoolRepository) Create(ctx context.Context, input domain.CreateSchool
 	err = tx.QueryRow(ctx, `
 		INSERT INTO schools (name, npsn, address, phone, email)
 		VALUES ($1, NULLIF($2, ''), $3, $4, $5)
-		RETURNING id, name, COALESCE(npsn, ''), address, phone, email, created_at, updated_at
+		RETURNING id, name, COALESCE(npsn, ''), address, phone, email, logo_url, primary_color, created_at, updated_at
 	`, input.Name, input.NPSN, input.Address, input.Phone, input.Email).Scan(
 		&school.ID, &school.Name, &school.NPSN, &school.Address,
-		&school.Phone, &school.Email, &school.CreatedAt, &school.UpdatedAt,
+		&school.Phone, &school.Email, &school.LogoURL, &school.PrimaryColor, &school.CreatedAt, &school.UpdatedAt,
 	)
 	if err != nil {
 		return nil, mapSchoolError(err)
@@ -47,7 +47,7 @@ func (r *SchoolRepository) Create(ctx context.Context, input domain.CreateSchool
 	`, school.ID, operatorID); err != nil {
 		return nil, mapSchoolError(err)
 	}
-	if err = insertSchoolAuditLog(ctx, tx, school.ID, operatorID, "school_created", "school", school.ID, map[string]string{
+	if err = insertTenantAuditLog(ctx, tx, school.ID, operatorID, "school_created", "school", school.ID, map[string]string{
 		"name": school.Name,
 	}); err != nil {
 		return nil, err
@@ -60,7 +60,7 @@ func (r *SchoolRepository) Create(ctx context.Context, input domain.CreateSchool
 
 func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]domain.School, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT s.id, s.name, COALESCE(s.npsn, ''), s.address, s.phone, s.email, s.created_at, s.updated_at
+		SELECT s.id, s.name, COALESCE(s.npsn, ''), s.address, s.phone, s.email, s.logo_url, s.primary_color, s.created_at, s.updated_at
 		FROM schools s
 		JOIN school_memberships sm ON sm.school_id = s.id
 		WHERE sm.user_id = $1 AND sm.status = 'active'
@@ -73,12 +73,380 @@ func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]do
 	schools := make([]domain.School, 0)
 	for rows.Next() {
 		var item domain.School
-		if err := rows.Scan(&item.ID, &item.Name, &item.NPSN, &item.Address, &item.Phone, &item.Email, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.NPSN, &item.Address, &item.Phone, &item.Email, &item.LogoURL, &item.PrimaryColor, &item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, err
 		}
 		schools = append(schools, item)
 	}
 	return schools, rows.Err()
+}
+
+func (r *SchoolRepository) GetMembership(ctx context.Context, userID, schoolID string) (*domain.SchoolMembership, error) {
+	var membership domain.SchoolMembership
+	err := r.db.QueryRow(ctx, `
+		SELECT id, school_id, user_id, role, status, created_at
+		FROM school_memberships
+		WHERE user_id = $1 AND school_id = $2 AND status = 'active'
+	`, userID, schoolID).Scan(
+		&membership.ID, &membership.SchoolID, &membership.UserID,
+		&membership.Role, &membership.Status, &membership.CreatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrSchoolAccessDenied
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get school membership: %w", err)
+	}
+	return &membership, nil
+}
+
+func (r *SchoolRepository) ListAcademicYears(ctx context.Context, actorID, schoolID string) ([]domain.AcademicYear, error) {
+	var hasMembership bool
+	if err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM school_memberships
+			WHERE user_id = $1 AND school_id = $2 AND status = 'active'
+		)
+	`, actorID, schoolID).Scan(&hasMembership); err != nil {
+		return nil, err
+	}
+	if !hasMembership {
+		return nil, domain.ErrSchoolAccessDenied
+	}
+
+	rows, err := r.db.Query(ctx, `
+		SELECT id, school_id, name, starts_on::text, ends_on::text, is_current, created_at
+		FROM academic_years
+		WHERE school_id = $1
+		ORDER BY starts_on DESC, name DESC, id
+	`, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	years := make([]domain.AcademicYear, 0)
+	for rows.Next() {
+		var year domain.AcademicYear
+		if err := rows.Scan(&year.ID, &year.SchoolID, &year.Name, &year.StartsOn, &year.EndsOn, &year.IsCurrent, &year.CreatedAt); err != nil {
+			return nil, err
+		}
+		years = append(years, year)
+	}
+	return years, rows.Err()
+}
+
+func (r *SchoolRepository) CreateAcademicYear(ctx context.Context, actorID, schoolID string, input domain.CreateAcademicYearRequest) (*domain.AcademicYear, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var lockedSchoolID string
+	if err := tx.QueryRow(ctx, `SELECT id FROM schools WHERE id = $1 FOR UPDATE`, schoolID).Scan(&lockedSchoolID); err != nil {
+		return nil, err
+	}
+	var isOperator bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM school_memberships
+			WHERE user_id = $1 AND school_id = $2 AND role = 'operator' AND status = 'active'
+		)
+	`, actorID, schoolID).Scan(&isOperator); err != nil {
+		return nil, err
+	}
+	if !isOperator {
+		return nil, domain.ErrSchoolAccessDenied
+	}
+	if input.IsCurrent {
+		if _, err := tx.Exec(ctx, `UPDATE academic_years SET is_current = FALSE WHERE school_id = $1`, schoolID); err != nil {
+			return nil, err
+		}
+	}
+
+	var year domain.AcademicYear
+	err = tx.QueryRow(ctx, `
+		INSERT INTO academic_years (school_id, name, starts_on, ends_on, is_current)
+		VALUES ($1, $2, $3::date, $4::date, $5)
+		RETURNING id, school_id, name, starts_on::text, ends_on::text, is_current, created_at
+	`, schoolID, input.Name, input.StartsOn, input.EndsOn, input.IsCurrent).Scan(
+		&year.ID, &year.SchoolID, &year.Name, &year.StartsOn, &year.EndsOn, &year.IsCurrent, &year.CreatedAt,
+	)
+	if err != nil {
+		return nil, mapSchoolError(err)
+	}
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_academic_year_created", "academic_year", year.ID, map[string]string{
+		"name":       year.Name,
+		"starts_on":  year.StartsOn,
+		"ends_on":    year.EndsOn,
+		"is_current": fmt.Sprint(year.IsCurrent),
+	}); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &year, nil
+}
+
+func (r *SchoolRepository) SetCurrentAcademicYear(ctx context.Context, actorID, schoolID, yearID string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var lockedSchoolID string
+	if err := tx.QueryRow(ctx, `SELECT id FROM schools WHERE id = $1 FOR UPDATE`, schoolID).Scan(&lockedSchoolID); err != nil {
+		return err
+	}
+	var isOperator bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM school_memberships
+			WHERE user_id = $1 AND school_id = $2 AND role = 'operator' AND status = 'active'
+		)
+	`, actorID, schoolID).Scan(&isOperator); err != nil {
+		return err
+	}
+	if !isOperator {
+		return domain.ErrSchoolAccessDenied
+	}
+
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM academic_years WHERE id = $1 AND school_id = $2)`, yearID, schoolID).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return domain.ErrAcademicYearNotFound
+	}
+	if _, err := tx.Exec(ctx, `UPDATE academic_years SET is_current = FALSE WHERE school_id = $1 AND is_current`, schoolID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE academic_years SET is_current = TRUE WHERE id = $1 AND school_id = $2`, yearID, schoolID); err != nil {
+		return err
+	}
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_academic_year_set_current", "academic_year", yearID, map[string]string{
+		"is_current": "true",
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+func (r *SchoolRepository) ListSchoolClasses(ctx context.Context, actorID, schoolID, academicYearID string) ([]domain.SchoolClass, error) {
+	var hasMembership bool
+	if err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM school_memberships
+			WHERE user_id = $1 AND school_id = $2 AND status = 'active'
+		)
+	`, actorID, schoolID).Scan(&hasMembership); err != nil {
+		return nil, err
+	}
+	if !hasMembership {
+		return nil, domain.ErrSchoolAccessDenied
+	}
+
+	rows, err := r.db.Query(ctx, `
+		SELECT sc.id, sc.school_id, sc.academic_year_id, sc.name, sc.grade_level, sc.created_at
+		FROM school_classes sc
+		JOIN academic_years ay ON ay.school_id = sc.school_id AND ay.id = sc.academic_year_id
+		WHERE sc.school_id = $1 AND ($2 = '' OR sc.academic_year_id::text = $2)
+		ORDER BY ay.is_current DESC, ay.starts_on DESC, sc.grade_level, sc.name, sc.id
+	`, schoolID, academicYearID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	classes := make([]domain.SchoolClass, 0)
+	for rows.Next() {
+		var item domain.SchoolClass
+		if err := rows.Scan(&item.ID, &item.SchoolID, &item.AcademicYearID, &item.Name, &item.GradeLevel, &item.CreatedAt); err != nil {
+			return nil, err
+		}
+		classes = append(classes, item)
+	}
+	return classes, rows.Err()
+}
+
+func (r *SchoolRepository) CreateSchoolClass(ctx context.Context, actorID, schoolID string, input domain.CreateSchoolClassRequest) (*domain.SchoolClass, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var lockedSchoolID string
+	if err := tx.QueryRow(ctx, `SELECT id FROM schools WHERE id = $1 FOR UPDATE`, schoolID).Scan(&lockedSchoolID); err != nil {
+		return nil, err
+	}
+	var isOperator bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM school_memberships
+			WHERE user_id = $1 AND school_id = $2 AND role = 'operator' AND status = 'active'
+		)
+	`, actorID, schoolID).Scan(&isOperator); err != nil {
+		return nil, err
+	}
+	if !isOperator {
+		return nil, domain.ErrSchoolAccessDenied
+	}
+	var yearExists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM academic_years WHERE school_id = $1 AND id = $2)`, schoolID, input.AcademicYearID).Scan(&yearExists); err != nil {
+		return nil, err
+	}
+	if !yearExists {
+		return nil, domain.ErrAcademicYearNotFound
+	}
+
+	var item domain.SchoolClass
+	err = tx.QueryRow(ctx, `
+		INSERT INTO school_classes (school_id, academic_year_id, name, grade_level)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, school_id, academic_year_id, name, grade_level, created_at
+	`, schoolID, input.AcademicYearID, input.Name, input.GradeLevel).Scan(
+		&item.ID, &item.SchoolID, &item.AcademicYearID, &item.Name, &item.GradeLevel, &item.CreatedAt,
+	)
+	if err != nil {
+		return nil, mapSchoolError(err)
+	}
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_class_created", "school_class", item.ID, map[string]string{
+		"academic_year_id": item.AcademicYearID,
+		"name":             item.Name,
+		"grade_level":      item.GradeLevel,
+	}); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
+func (r *SchoolRepository) ListSchoolSubjects(ctx context.Context, actorID, schoolID string) ([]domain.SchoolSubject, error) {
+	var hasMembership bool
+	if err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM school_memberships
+			WHERE user_id = $1 AND school_id = $2 AND status = 'active'
+		)
+	`, actorID, schoolID).Scan(&hasMembership); err != nil {
+		return nil, err
+	}
+	if !hasMembership {
+		return nil, domain.ErrSchoolAccessDenied
+	}
+
+	rows, err := r.db.Query(ctx, `
+		SELECT id, school_id, code, name, is_active, created_at
+		FROM school_subjects
+		WHERE school_id = $1
+		ORDER BY is_active DESC, name, code, id
+	`, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	subjects := make([]domain.SchoolSubject, 0)
+	for rows.Next() {
+		var item domain.SchoolSubject
+		if err := rows.Scan(&item.ID, &item.SchoolID, &item.Code, &item.Name, &item.IsActive, &item.CreatedAt); err != nil {
+			return nil, err
+		}
+		subjects = append(subjects, item)
+	}
+	return subjects, rows.Err()
+}
+
+func (r *SchoolRepository) CreateSchoolSubject(ctx context.Context, actorID, schoolID string, input domain.CreateSchoolSubjectRequest) (*domain.SchoolSubject, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var lockedSchoolID string
+	if err := tx.QueryRow(ctx, `SELECT id FROM schools WHERE id = $1 FOR UPDATE`, schoolID).Scan(&lockedSchoolID); err != nil {
+		return nil, err
+	}
+	var isOperator bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM school_memberships
+			WHERE user_id = $1 AND school_id = $2 AND role = 'operator' AND status = 'active'
+		)
+	`, actorID, schoolID).Scan(&isOperator); err != nil {
+		return nil, err
+	}
+	if !isOperator {
+		return nil, domain.ErrSchoolAccessDenied
+	}
+
+	var item domain.SchoolSubject
+	err = tx.QueryRow(ctx, `
+		INSERT INTO school_subjects (school_id, code, name)
+		VALUES ($1, $2, $3)
+		RETURNING id, school_id, code, name, is_active, created_at
+	`, schoolID, input.Code, input.Name).Scan(
+		&item.ID, &item.SchoolID, &item.Code, &item.Name, &item.IsActive, &item.CreatedAt,
+	)
+	if err != nil {
+		return nil, mapSchoolError(err)
+	}
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_subject_created", "school_subject", item.ID, map[string]string{
+		"code": item.Code,
+		"name": item.Name,
+	}); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &item, nil
+}
+
+func (r *SchoolRepository) UpdateBranding(ctx context.Context, actorID, schoolID string, input domain.UpdateSchoolBrandingRequest) (*domain.School, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var school domain.School
+	err = tx.QueryRow(ctx, `
+		UPDATE schools s
+		SET name = $3, logo_url = $4, primary_color = $5
+		WHERE s.id = $1 AND EXISTS (
+			SELECT 1 FROM school_memberships sm
+			WHERE sm.school_id = s.id AND sm.user_id = $2
+			  AND sm.role = 'operator' AND sm.status = 'active'
+		)
+		RETURNING s.id, s.name, COALESCE(s.npsn, ''), s.address, s.phone, s.email,
+		          s.logo_url, s.primary_color, s.created_at, s.updated_at
+	`, schoolID, actorID, input.Name, input.LogoURL, input.PrimaryColor).Scan(
+		&school.ID, &school.Name, &school.NPSN, &school.Address, &school.Phone, &school.Email,
+		&school.LogoURL, &school.PrimaryColor, &school.CreatedAt, &school.UpdatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrSchoolAccessDenied
+	}
+	if err != nil {
+		return nil, mapSchoolError(err)
+	}
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_branding_updated", "school", schoolID, map[string][]string{
+		"updated_fields": {"name", "logo_url", "primary_color"},
+	}); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &school, nil
 }
 
 func (r *SchoolRepository) AddMember(ctx context.Context, actorID, schoolID string, input domain.AddSchoolMemberRequest) (*domain.SchoolMembership, error) {
@@ -121,7 +489,7 @@ func (r *SchoolRepository) AddMember(ctx context.Context, actorID, schoolID stri
 	if err != nil {
 		return nil, mapSchoolError(err)
 	}
-	if err = insertSchoolAuditLog(ctx, tx, schoolID, actorID, "school_member_added", "school_membership", membership.ID, map[string]string{
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_member_added", "school_membership", membership.ID, map[string]string{
 		"role":    membership.Role,
 		"user_id": membership.UserID,
 	}); err != nil {
@@ -205,20 +573,20 @@ func (r *SchoolRepository) CanManage(ctx context.Context, actorID, schoolID stri
 	return r.isOperator(ctx, actorID, schoolID)
 }
 
-func insertSchoolAuditLog(ctx context.Context, tx pgx.Tx, schoolID, actorID, action, entityType, entityID string, detail any) error {
+func insertTenantAuditLog(ctx context.Context, tx pgx.Tx, schoolID, actorID, action, entityType, entityID string, detail any) error {
 	detailJSON, err := json.Marshal(detail)
 	if err != nil {
-		return fmt.Errorf("marshal school audit detail: %w", err)
+		return fmt.Errorf("marshal tenant audit detail: %w", err)
 	}
 	var actorEmail string
 	if err := tx.QueryRow(ctx, `SELECT email FROM users WHERE id = $1`, actorID).Scan(&actorEmail); err != nil {
-		return fmt.Errorf("load school audit actor: %w", err)
+		return fmt.Errorf("load tenant audit actor: %w", err)
 	}
 	if _, err := tx.Exec(ctx, `
 		INSERT INTO audit_logs (school_id, actor_id, actor_email, action, entity_type, entity_id, detail)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 	`, schoolID, actorID, actorEmail, action, entityType, entityID, string(detailJSON)); err != nil {
-		return fmt.Errorf("insert school audit log: %w", err)
+		return fmt.Errorf("insert tenant audit log: %w", err)
 	}
 	return nil
 }
@@ -251,6 +619,15 @@ func mapSchoolError(err error) error {
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 		if pgErr.ConstraintName == "schools_npsn_uidx" {
 			return domain.ErrSchoolExists
+		}
+		if pgErr.ConstraintName == "academic_years_school_name_unique" {
+			return domain.ErrAcademicYearExists
+		}
+		if pgErr.ConstraintName == "school_classes_school_year_name_unique" {
+			return domain.ErrSchoolClassExists
+		}
+		if pgErr.ConstraintName == "school_subjects_school_code_unique" {
+			return domain.ErrSchoolSubjectExists
 		}
 		return domain.ErrSchoolMemberExists
 	}

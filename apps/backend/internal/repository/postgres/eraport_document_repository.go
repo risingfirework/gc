@@ -89,8 +89,14 @@ func (r *EReportDocumentRepository) IssueReportCard(ctx context.Context, actorID
 	if input.DocumentNumber == "" || input.BarcodeToken == "" || input.ContentHash == "" {
 		return nil, domain.ErrDocumentAccessDenied
 	}
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	var item domain.IssuedDocument
-	err := r.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO issued_documents (school_id, report_card_id, document_type, document_number, title, school_level, barcode_token, content_hash, payload_json)
 			SELECT $1, $2, 'report_card', $3, $4, $5, $6, $7, $8
 		WHERE EXISTS (
@@ -106,7 +112,18 @@ func (r *EReportDocumentRepository) IssueReportCard(ctx context.Context, actorID
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrDocumentAccessDenied
 	}
-	return &item, err
+	if err != nil {
+		return nil, err
+	}
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "report_card_document_issued", "issued_document", item.ID, map[string]string{
+		"report_card_id": cardID,
+	}); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &item, nil
 }
 
 func (r *EReportDocumentRepository) FindByToken(ctx context.Context, token string) (*domain.IssuedDocument, error) {

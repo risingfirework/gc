@@ -30,6 +30,71 @@ type cbtStub struct {
 
 type reportCardRouterStub struct{}
 
+type schoolRouterStub struct{}
+
+type deniedSchoolRouterStub struct{ schoolRouterStub }
+
+func (deniedSchoolRouterStub) GetMembership(context.Context, string, string) (*domain.SchoolMembership, error) {
+	return nil, domain.ErrSchoolAccessDenied
+}
+
+func (schoolRouterStub) Create(context.Context, string, domain.CreateSchoolRequest) (*domain.School, error) {
+	return nil, nil
+}
+func (schoolRouterStub) List(context.Context, string) ([]domain.School, error) {
+	return nil, nil
+}
+func (s schoolRouterStub) GetMembership(_ context.Context, userID, schoolID string) (*domain.SchoolMembership, error) {
+	return &domain.SchoolMembership{
+		ID:       "membership-1",
+		SchoolID: schoolID,
+		UserID:   userID,
+		Role:     domain.SchoolRoleTeacher,
+		Status:   "active",
+	}, nil
+}
+func (schoolRouterStub) ListAcademicYears(context.Context, string, string) ([]domain.AcademicYear, error) {
+	return nil, nil
+}
+func (schoolRouterStub) CreateAcademicYear(_ context.Context, _, schoolID string, input domain.CreateAcademicYearRequest) (*domain.AcademicYear, error) {
+	return &domain.AcademicYear{SchoolID: schoolID, Name: input.Name}, nil
+}
+func (schoolRouterStub) SetCurrentAcademicYear(context.Context, string, string, string) error {
+	return nil
+}
+func (schoolRouterStub) ListSchoolClasses(context.Context, string, string, string) ([]domain.SchoolClass, error) {
+	return nil, nil
+}
+func (schoolRouterStub) CreateSchoolClass(_ context.Context, _, schoolID string, input domain.CreateSchoolClassRequest) (*domain.SchoolClass, error) {
+	return &domain.SchoolClass{SchoolID: schoolID, Name: input.Name, GradeLevel: input.GradeLevel}, nil
+}
+func (schoolRouterStub) ListSchoolSubjects(context.Context, string, string) ([]domain.SchoolSubject, error) {
+	return nil, nil
+}
+func (schoolRouterStub) CreateSchoolSubject(_ context.Context, _, schoolID string, input domain.CreateSchoolSubjectRequest) (*domain.SchoolSubject, error) {
+	return &domain.SchoolSubject{SchoolID: schoolID, Code: input.Code, Name: input.Name, IsActive: true}, nil
+}
+func (schoolRouterStub) UpdateBranding(_ context.Context, _, schoolID string, input domain.UpdateSchoolBrandingRequest) (*domain.School, error) {
+	return &domain.School{
+		ID:           schoolID,
+		Name:         input.Name,
+		LogoURL:      input.LogoURL,
+		PrimaryColor: input.PrimaryColor,
+	}, nil
+}
+func (schoolRouterStub) AddMember(context.Context, string, string, domain.AddSchoolMemberRequest) (*domain.SchoolMembership, error) {
+	return nil, nil
+}
+func (schoolRouterStub) ListMembers(context.Context, string, string) ([]domain.SchoolMembership, error) {
+	return nil, nil
+}
+func (schoolRouterStub) ListAuditLogs(context.Context, string, string, int) ([]domain.AuditLogEntry, error) {
+	return nil, nil
+}
+func (schoolRouterStub) CanManage(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+
 func (reportCardRouterStub) ListCards(context.Context, string, string, string) ([]domain.ReportCardSummary, error) {
 	return nil, nil
 }
@@ -80,7 +145,7 @@ func TestRouterReportCardDetailRoute(t *testing.T) {
 		nil,
 		slog.New(slog.NewTextHandler(io.Discard, nil)),
 		"",
-		RouterOptions{EReportCard: reportCardRouterStub{}},
+		RouterOptions{School: schoolRouterStub{}, EReportCard: reportCardRouterStub{}},
 	)
 	request := httptest.NewRequest(http.MethodGet,
 		"/api/v1/schools/9b1f8320-5743-4ab1-9913-19e50ffeea46/report-cards/75000000-0000-0000-0000-000000000001",
@@ -97,6 +162,170 @@ func TestRouterReportCardDetailRoute(t *testing.T) {
 		t.Fatalf("report card detail body = %s", response.Body.String())
 	}
 }
+
+func TestRouterSchoolBrandingRequiresMembership(t *testing.T) {
+	auth := authStub{
+		validate: func(context.Context, string) (*domain.AuthClaims, error) {
+			return &domain.AuthClaims{UserID: "actor-id"}, nil
+		},
+	}
+	router := NewRouter(
+		auth,
+		nil,
+		nil,
+		nil,
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+		"",
+		RouterOptions{School: schoolRouterStub{}},
+	)
+	request := httptest.NewRequest(http.MethodPut,
+		"/api/v1/schools/9b1f8320-5743-4ab1-9913-19e50ffeea46/branding",
+		strings.NewReader(`{"name":"SMA Contoh","logo_url":"","primary_color":"#00a894"}`))
+	request.Header.Set("Authorization", "Bearer test-token")
+	request.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+
+	router.ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("school branding status = %d, want %d; body=%s", response.Code, http.StatusOK, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), `"name":"SMA Contoh"`) {
+		t.Fatalf("school branding body = %s", response.Body.String())
+	}
+
+	deniedRouter := NewRouter(
+		auth,
+		nil,
+		nil,
+		nil,
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+		"",
+		RouterOptions{School: deniedSchoolRouterStub{}},
+	)
+	request = httptest.NewRequest(http.MethodPut,
+		"/api/v1/schools/9b1f8320-5743-4ab1-9913-19e50ffeea46/branding",
+		strings.NewReader(`{"name":"SMA Contoh","logo_url":"","primary_color":"#00a894"}`))
+	request.Header.Set("Authorization", "Bearer test-token")
+	request.Header.Set("Content-Type", "application/json")
+	response = httptest.NewRecorder()
+
+	deniedRouter.ServeHTTP(response, request)
+
+	if response.Code != http.StatusForbidden {
+		t.Fatalf("non-member school branding status = %d, want %d; body=%s", response.Code, http.StatusForbidden, response.Body.String())
+	}
+}
+
+func TestRouterSchoolAcademicYearEndpoints(t *testing.T) {
+	auth := authStub{
+		validate: func(context.Context, string) (*domain.AuthClaims, error) {
+			return &domain.AuthClaims{UserID: "actor-id"}, nil
+		},
+	}
+	router := NewRouter(
+		auth,
+		nil,
+		nil,
+		nil,
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+		"",
+		RouterOptions{School: schoolRouterStub{}},
+	)
+	const basePath = "/api/v1/schools/9b1f8320-5743-4ab1-9913-19e50ffeea46/academic-years"
+	for _, test := range []struct {
+		method string
+		path   string
+		body   string
+		status int
+	}{
+		{method: http.MethodGet, path: basePath, status: http.StatusOK},
+		{method: http.MethodPost, path: basePath, body: `{"name":"2026/2027","starts_on":"2026-07-01","ends_on":"2027-06-30"}`, status: http.StatusCreated},
+		{method: http.MethodPut, path: basePath + "/75000000-0000-0000-0000-000000000001/current", status: http.StatusOK},
+	} {
+		request := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
+		request.Header.Set("Authorization", "Bearer test-token")
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if response.Code != test.status {
+			t.Errorf("%s %s status = %d, want %d; body=%s", test.method, test.path, response.Code, test.status, response.Body.String())
+		}
+	}
+}
+
+func TestRouterSchoolClassEndpoints(t *testing.T) {
+	auth := authStub{
+		validate: func(context.Context, string) (*domain.AuthClaims, error) {
+			return &domain.AuthClaims{UserID: "actor-id"}, nil
+		},
+	}
+	router := NewRouter(
+		auth,
+		nil,
+		nil,
+		nil,
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+		"",
+		RouterOptions{School: schoolRouterStub{}},
+	)
+	const basePath = "/api/v1/schools/9b1f8320-5743-4ab1-9913-19e50ffeea46/classes"
+	for _, test := range []struct {
+		method string
+		path   string
+		body   string
+		status int
+	}{
+		{method: http.MethodGet, path: basePath + "?academic_year_id=75000000-0000-0000-0000-000000000001", status: http.StatusOK},
+		{method: http.MethodPost, path: basePath, body: `{"academic_year_id":"75000000-0000-0000-0000-000000000001","name":"X-A","grade_level":"SMA"}`, status: http.StatusCreated},
+	} {
+		request := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
+		request.Header.Set("Authorization", "Bearer test-token")
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if response.Code != test.status {
+			t.Errorf("%s %s status = %d, want %d; body=%s", test.method, test.path, response.Code, test.status, response.Body.String())
+		}
+	}
+}
+
+func TestRouterSchoolSubjectEndpoints(t *testing.T) {
+	auth := authStub{
+		validate: func(context.Context, string) (*domain.AuthClaims, error) {
+			return &domain.AuthClaims{UserID: "actor-id"}, nil
+		},
+	}
+	router := NewRouter(
+		auth,
+		nil,
+		nil,
+		nil,
+		slog.New(slog.NewTextHandler(io.Discard, nil)),
+		"",
+		RouterOptions{School: schoolRouterStub{}},
+	)
+	const basePath = "/api/v1/schools/9b1f8320-5743-4ab1-9913-19e50ffeea46/subjects"
+	for _, test := range []struct {
+		method string
+		path   string
+		body   string
+		status int
+	}{
+		{method: http.MethodGet, path: basePath, status: http.StatusOK},
+		{method: http.MethodPost, path: basePath, body: `{"code":"MAT","name":"Matematika"}`, status: http.StatusCreated},
+	} {
+		request := httptest.NewRequest(test.method, test.path, strings.NewReader(test.body))
+		request.Header.Set("Authorization", "Bearer test-token")
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, request)
+		if response.Code != test.status {
+			t.Errorf("%s %s status = %d, want %d; body=%s", test.method, test.path, response.Code, test.status, response.Body.String())
+		}
+	}
+}
+
 func (s cbtStub) PauseUserExam(context.Context, string) error       { return nil }
 func (s cbtStub) ResumeUserExam(context.Context, string) error      { return nil }
 func (s cbtStub) ResetUserExamDevice(context.Context, string) error { return nil }

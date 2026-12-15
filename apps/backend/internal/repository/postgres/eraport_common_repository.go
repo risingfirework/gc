@@ -17,8 +17,14 @@ func NewEReportCommonRepository(db *pgxpool.Pool) *EReportCommonRepository {
 }
 
 func (r *EReportCommonRepository) UpsertAttendance(ctx context.Context, actorID, schoolID, cardID string, input domain.UpsertAttendanceRequest) (*domain.ReportAttendance, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	var item domain.ReportAttendance
-	err := r.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO report_card_attendance (report_card_id, sick_days, permission_days, absent_days, note)
 		SELECT $1, $4, $5, $6, $7
 		WHERE EXISTS (
@@ -37,12 +43,27 @@ func (r *EReportCommonRepository) UpsertAttendance(ctx context.Context, actorID,
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
-	return &item, err
+	if err != nil {
+		return nil, err
+	}
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "report_card_attendance_updated", "report_card_attendance", cardID, nil); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &item, nil
 }
 
 func (r *EReportCommonRepository) UpsertExtracurricular(ctx context.Context, actorID, schoolID, cardID string, input domain.UpsertExtracurricularRequest) (*domain.ReportExtracurricular, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	var item domain.ReportExtracurricular
-	err := r.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO report_card_extracurriculars (report_card_id, name, predicate, description)
 		SELECT $1, $4, $5, $6
 		WHERE EXISTS (SELECT 1 FROM school_memberships WHERE school_id=$2 AND user_id=$3 AND role IN ('operator','teacher','principal') AND status='active')
@@ -55,12 +76,29 @@ func (r *EReportCommonRepository) UpsertExtracurricular(ctx context.Context, act
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrCommonReportAccessDenied
 	}
-	return &item, err
+	if err != nil {
+		return nil, err
+	}
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "report_card_extracurricular_upserted", "report_card_extracurricular", item.ID, map[string]string{
+		"report_card_id": cardID,
+	}); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &item, nil
 }
 
 func (r *EReportCommonRepository) UpsertNote(ctx context.Context, actorID, schoolID, cardID string, input domain.UpsertReportNoteRequest) (*domain.ReportNote, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	var item domain.ReportNote
-	err := r.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO report_card_notes (report_card_id, note_type, content, author_user_id)
 		SELECT $1, $4, $5, $3
 		WHERE EXISTS (SELECT 1 FROM school_memberships WHERE school_id=$2 AND user_id=$3 AND role IN ('operator','teacher','principal') AND status='active')
@@ -73,7 +111,19 @@ func (r *EReportCommonRepository) UpsertNote(ctx context.Context, actorID, schoo
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrCommonReportAccessDenied
 	}
-	return &item, err
+	if err != nil {
+		return nil, err
+	}
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "report_card_note_upserted", "report_card_note", item.ID, map[string]string{
+		"report_card_id": cardID,
+		"note_type":      item.NoteType,
+	}); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &item, nil
 }
 
 func (r *EReportCommonRepository) GetAttendance(ctx context.Context, actorID, schoolID, cardID string) (*domain.ReportAttendance, error) {

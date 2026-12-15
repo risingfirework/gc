@@ -27,16 +27,16 @@ func (r *EReportApprovalRepository) Approve(ctx context.Context, actorID, school
 	var approvedAt *time.Time
 	err = tx.QueryRow(ctx, `
 		INSERT INTO report_card_approvals (report_card_id, approver_user_id, role, status, comment, approved_at)
-		SELECT $1, $2, $3, $4, $5, CASE WHEN $4 = 'approved' THEN NOW() ELSE NULL END
+		SELECT $1, $2, $3::text, $4::text, $5, CASE WHEN $4::text = 'approved' THEN NOW() ELSE NULL END
 		WHERE EXISTS (
 			SELECT 1 FROM school_memberships
-			WHERE school_id = $6 AND user_id = $2 AND role = $3 AND status = 'active'
+			WHERE school_id = $6 AND user_id = $2 AND role = $3::text AND status = 'active'
 		) AND EXISTS (
 			SELECT 1 FROM report_cards rc
 			JOIN report_periods rp ON rp.id = rc.report_period_id
 			WHERE rc.id = $1 AND rp.school_id = $6
 		) AND (
-			$3 <> 'principal' OR EXISTS (
+			$3::text <> 'principal' OR EXISTS (
 				SELECT 1 FROM report_card_approvals previous
 				WHERE previous.report_card_id = $1
 				  AND previous.role = 'teacher'
@@ -83,9 +83,9 @@ func (r *EReportApprovalRepository) Approve(ctx context.Context, actorID, school
 		}
 		if _, err = tx.Exec(ctx, `
 			INSERT INTO notifications (user_id, title, body, link)
-			SELECT sm.user_id, $1, $2, '/sekolah/rapor/' || $3 || '?school_id=' || $4
+			SELECT sm.user_id, $1, $2, '/sekolah/rapor/' || $3::text || '?school_id=' || $4::text
 			FROM school_memberships sm
-			WHERE sm.school_id = $4 AND sm.role = 'principal' AND sm.status = 'active' AND sm.user_id <> $5
+			WHERE sm.school_id = $4::uuid AND sm.role = 'principal' AND sm.status = 'active' AND sm.user_id <> $5::uuid
 		`, title, body, reportCardID, schoolID, actorID); err != nil {
 			return nil, err
 		}
@@ -98,12 +98,19 @@ func (r *EReportApprovalRepository) Approve(ctx context.Context, actorID, school
 		}
 		if _, err = tx.Exec(ctx, `
 			INSERT INTO notifications (user_id, title, body, link)
-			SELECT previous.approver_user_id, $1, $2, '/sekolah/rapor/' || $3 || '?school_id=' || $4
+			SELECT previous.approver_user_id, $1, $2, '/sekolah/rapor/' || $3::text || '?school_id=' || $4::text
 			FROM report_card_approvals previous
-			WHERE previous.report_card_id = $3 AND previous.role = 'teacher' AND previous.approver_user_id <> $5
+			WHERE previous.report_card_id = $3::uuid AND previous.role = 'teacher' AND previous.approver_user_id <> $5::uuid
 		`, title, body, reportCardID, schoolID, actorID); err != nil {
 			return nil, err
 		}
+	}
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "report_card_approval_updated", "report_card_approval", approval.ID, map[string]string{
+		"report_card_id": reportCardID,
+		"role":           approval.Role,
+		"status":         approval.Status,
+	}); err != nil {
+		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err

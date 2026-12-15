@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api, ReportCardSummary, School, tokenStore } from "@/services/api";
 import { useRouter } from "next/navigation";
+import SchoolIdentity from "@/components/SchoolIdentity";
 
 const statusLabels: Record<string, string> = {
   draft: "Draft",
@@ -39,6 +40,8 @@ export default function ReportCardsPage() {
       .finally(() => setLoading(false));
   }, [schoolID]);
 
+  const selectedSchool = schools.find((school) => school.id === schoolID);
+
   return (
     <main>
       <div className="container">
@@ -57,6 +60,7 @@ export default function ReportCardsPage() {
             {schools.length === 0 ? <option value="">Belum ada sekolah</option> : schools.map((school) => <option value={school.id} key={school.id}>{school.name}{school.npsn ? ` · ${school.npsn}` : ""}</option>)}
           </select>
         </section>
+        <SchoolIdentity school={selectedSchool} />
         {loading ? <div className="card"><p>Memuat kartu raport...</p></div> : cards.length === 0 ? (
           <div className="card empty-state"><h2>Belum ada kartu raport</h2><p className="muted">Kartu raport akan muncul setelah periode dan data siswa dibuat.</p></div>
         ) : (

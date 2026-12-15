@@ -300,24 +300,38 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 	}
 	if opts.School != nil {
 		schoolHandler := handler.NewSchoolHandler(opts.School, logger)
+		academicYearHandler := handler.NewSchoolAcademicYearHandler(opts.School, logger)
+		schoolClassHandler := handler.NewSchoolClassHandler(opts.School, logger)
+		schoolSubjectHandler := handler.NewSchoolSubjectHandler(opts.School, logger)
 		schoolImportHandler := handler.NewSchoolImportHandler(opts.School, opts.SchoolImport, logger)
 		router.Route("/api/v1/schools", func(router chi.Router) {
 			router.Use(middleware.RequireAuth(auth))
 			router.Get("/", schoolHandler.List)
-			router.Get("/{schoolID}/members", schoolHandler.ListMembers)
-			router.Get("/{schoolID}/audit", schoolHandler.ListAuditLogs)
-			router.Post("/{schoolID}/members", schoolHandler.AddMember)
-			router.Post("/{schoolID}/imports/teachers/validate", schoolImportHandler.ValidateTeachers)
-			router.Post("/{schoolID}/imports/students/validate", schoolImportHandler.ValidateStudents)
-			router.Post("/{schoolID}/imports/teachers/validate-xlsx", schoolImportHandler.ValidateTeacherWorkbook)
-			router.Post("/{schoolID}/imports/students/validate-xlsx", schoolImportHandler.ValidateStudentWorkbook)
-			if opts.SchoolImport != nil {
-				router.Post("/{schoolID}/imports/teachers/commit", schoolImportHandler.CommitTeachers)
-				router.Post("/{schoolID}/imports/students/commit", schoolImportHandler.CommitStudents)
-			}
 			router.Group(func(router chi.Router) {
 				router.Use(middleware.RequireRoles(domain.RoleOwner, domain.RoleAdmin))
 				router.Post("/", schoolHandler.Create)
+			})
+			router.Route("/{schoolID}", func(router chi.Router) {
+				router.Use(middleware.RequireSchoolMembership(opts.School, logger))
+				router.Put("/branding", schoolHandler.UpdateBranding)
+				router.Get("/academic-years", academicYearHandler.List)
+				router.Post("/academic-years", academicYearHandler.Create)
+				router.Put("/academic-years/{yearID}/current", academicYearHandler.SetCurrent)
+				router.Get("/classes", schoolClassHandler.List)
+				router.Post("/classes", schoolClassHandler.Create)
+				router.Get("/subjects", schoolSubjectHandler.List)
+				router.Post("/subjects", schoolSubjectHandler.Create)
+				router.Get("/members", schoolHandler.ListMembers)
+				router.Get("/audit", schoolHandler.ListAuditLogs)
+				router.Post("/members", schoolHandler.AddMember)
+				router.Post("/imports/teachers/validate", schoolImportHandler.ValidateTeachers)
+				router.Post("/imports/students/validate", schoolImportHandler.ValidateStudents)
+				router.Post("/imports/teachers/validate-xlsx", schoolImportHandler.ValidateTeacherWorkbook)
+				router.Post("/imports/students/validate-xlsx", schoolImportHandler.ValidateStudentWorkbook)
+				if opts.SchoolImport != nil {
+					router.Post("/imports/teachers/commit", schoolImportHandler.CommitTeachers)
+					router.Post("/imports/students/commit", schoolImportHandler.CommitStudents)
+				}
 			})
 		})
 	}
@@ -325,6 +339,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 		eReportHandler := handler.NewEReportHandler(opts.EReport, logger)
 		router.Route("/api/v1/schools/{schoolID}/report-periods", func(router chi.Router) {
 			router.Use(middleware.RequireAuth(auth))
+			router.Use(middleware.RequireSchoolMembership(opts.School, logger))
 			router.Get("/", eReportHandler.ListPeriods)
 			router.Post("/", eReportHandler.CreatePeriod)
 		})
@@ -333,6 +348,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 		gradeHandler := handler.NewEReportGradeHandler(opts.EReportGrade, logger)
 		router.Route("/api/v1/schools/{schoolID}/report-cards/{reportCardID}/grades", func(router chi.Router) {
 			router.Use(middleware.RequireAuth(auth))
+			router.Use(middleware.RequireSchoolMembership(opts.School, logger))
 			router.Get("/", gradeHandler.List)
 			router.Post("/", gradeHandler.Upsert)
 		})
@@ -341,6 +357,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 		cardHandler := handler.NewEReportCardHandler(opts.EReportCard, logger)
 		router.Route("/api/v1/schools/{schoolID}/report-cards", func(router chi.Router) {
 			router.Use(middleware.RequireAuth(auth))
+			router.Use(middleware.RequireSchoolMembership(opts.School, logger))
 			router.Get("/", cardHandler.List)
 			router.Get("/{reportCardID}", cardHandler.Get)
 		})
@@ -349,6 +366,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 		approvalHandler := handler.NewEReportApprovalHandler(opts.EReportApproval, logger)
 		router.Route("/api/v1/schools/{schoolID}/report-cards/{reportCardID}/approvals", func(router chi.Router) {
 			router.Use(middleware.RequireAuth(auth))
+			router.Use(middleware.RequireSchoolMembership(opts.School, logger))
 			router.Get("/", approvalHandler.List)
 			router.Post("/", approvalHandler.Approve)
 		})
@@ -357,6 +375,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 		commonHandler := handler.NewEReportCommonHandler(opts.EReportCommon, logger)
 		router.Route("/api/v1/schools/{schoolID}/report-cards/{reportCardID}", func(router chi.Router) {
 			router.Use(middleware.RequireAuth(auth))
+			router.Use(middleware.RequireSchoolMembership(opts.School, logger))
 			router.Get("/attendance", commonHandler.AttendanceList)
 			router.Get("/extracurriculars", commonHandler.ExtracurricularList)
 			router.Get("/notes", commonHandler.NoteList)
@@ -371,6 +390,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 		router.Get("/api/v1/documents/{token}.pdf", documentHandler.PDF)
 		router.Route("/api/v1/schools/{schoolID}/report-cards/{reportCardID}/documents", func(router chi.Router) {
 			router.Use(middleware.RequireAuth(auth))
+			router.Use(middleware.RequireSchoolMembership(opts.School, logger))
 			router.Post("/", documentHandler.Issue)
 		})
 	}

@@ -24,6 +24,42 @@ func (s *schoolImportServiceStub) List(context.Context, string) ([]domain.School
 	return nil, nil
 }
 
+func (s *schoolImportServiceStub) GetMembership(context.Context, string, string) (*domain.SchoolMembership, error) {
+	return nil, nil
+}
+
+func (s *schoolImportServiceStub) ListAcademicYears(context.Context, string, string) ([]domain.AcademicYear, error) {
+	return nil, nil
+}
+
+func (s *schoolImportServiceStub) CreateAcademicYear(context.Context, string, string, domain.CreateAcademicYearRequest) (*domain.AcademicYear, error) {
+	return nil, nil
+}
+
+func (s *schoolImportServiceStub) SetCurrentAcademicYear(context.Context, string, string, string) error {
+	return nil
+}
+
+func (s *schoolImportServiceStub) ListSchoolClasses(context.Context, string, string, string) ([]domain.SchoolClass, error) {
+	return nil, nil
+}
+
+func (s *schoolImportServiceStub) CreateSchoolClass(context.Context, string, string, domain.CreateSchoolClassRequest) (*domain.SchoolClass, error) {
+	return nil, nil
+}
+
+func (s *schoolImportServiceStub) ListSchoolSubjects(context.Context, string, string) ([]domain.SchoolSubject, error) {
+	return nil, nil
+}
+
+func (s *schoolImportServiceStub) CreateSchoolSubject(context.Context, string, string, domain.CreateSchoolSubjectRequest) (*domain.SchoolSubject, error) {
+	return nil, nil
+}
+
+func (s *schoolImportServiceStub) UpdateBranding(context.Context, string, string, domain.UpdateSchoolBrandingRequest) (*domain.School, error) {
+	return nil, nil
+}
+
 func (s *schoolImportServiceStub) AddMember(context.Context, string, string, domain.AddSchoolMemberRequest) (*domain.SchoolMembership, error) {
 	return nil, nil
 }

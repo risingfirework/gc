@@ -234,6 +234,7 @@ export type Testimonial = { id: string; user_id: string; user_email: string; use
 export type MasterItem = { id: string; nama: string };
 export type MasterCategory = "mapel" | "jenjang" | "tahun-ajaran" | "kategori" | "kelas" | "bab-pelajaran";
 export type AuditLog = { id: string; actor_id: string; actor_email: string; action: string; entity_type: string; entity_id: string; detail: Record<string, unknown>; created_at: string };
+export type SchoolAuditLog = Omit<AuditLog, "detail"> & { school_id: string; detail: unknown };
 export type AdminPage<T> = { items: T[]; page: number; count: number; total: number };
 export type TeacherVerification = { id: string; email: string; name: string; teacher_ktp: string; school_level: User["school_level"]; status: "pending" | "rejected"; rejection_reason: string; appeal_image: string; simpkb_status: "pending" | "checking" | "found" | "not_found" | "error"; simpkb_image: string; created_at: string; updated_at: string };
 export type UserRoleSummary = { total: number; students: number; teachers: number; admins: number };
@@ -305,7 +306,14 @@ export type CBTAccessPackageInput = Omit<CBTAccessPackage, "id">;
 export type TeacherCBTAccessRow = { user_id: string; email: string; name: string; verification_status: string; entitlement: TeacherCBTEntitlement; can_create_cbt: boolean; reason: string; message: string; has_pending_payment: boolean };
 export type CBTPaymentInput = { proof_image: string; note: string };
 export type CBTPaymentReviewInput = { period_start?: string; period_end?: string; note?: string; reason?: string };
-export type School = { id: string; name: string; npsn: string; address: string; phone: string; email: string; created_at: string; updated_at: string };
+export type School = { id: string; name: string; npsn: string; address: string; phone: string; email: string; logo_url: string; primary_color: string; created_at: string; updated_at: string };
+export type SchoolBrandingInput = Pick<School, "name" | "logo_url" | "primary_color">;
+export type SchoolAcademicYear = { id: string; school_id: string; name: string; starts_on: string; ends_on: string; is_current: boolean; created_at: string };
+export type SchoolAcademicYearInput = Pick<SchoolAcademicYear, "name" | "starts_on" | "ends_on" | "is_current">;
+export type SchoolClass = { id: string; school_id: string; academic_year_id: string; name: string; grade_level: string; created_at: string };
+export type SchoolClassInput = Pick<SchoolClass, "academic_year_id" | "name" | "grade_level">;
+export type SchoolSubject = { id: string; school_id: string; code: string; name: string; is_active: boolean; created_at: string };
+export type SchoolSubjectInput = Pick<SchoolSubject, "code" | "name">;
 export type ReportCardSummary = { id: string; report_period_id: string; period_name: string; semester: string; student_id: string; student_name: string; nisn?: string; class_id: string; class_name: string; status: string; created_at: string; updated_at: string };
 export type ReportGrade = { id: string; report_card_id: string; subject_id: string; teacher_id: string; score?: number; predicate: string; description: string; updated_at: string };
 export type ReportAttendance = { report_card_id: string; sick_days: number; permission_days: number; absent_days: number; note: string; updated_at: string };
@@ -374,6 +382,33 @@ export const api = {
     return response;
   },
   async schools() { return (await http.get<{ schools: School[] }>("/schools/")).data.schools; },
+  async schoolAudit(schoolID: string) {
+    return (await http.get<{ audit_logs: SchoolAuditLog[] }>(`/schools/${schoolID}/audit`)).data.audit_logs;
+  },
+  async schoolAcademicYears(schoolID: string) {
+    return (await http.get<{ academic_years: SchoolAcademicYear[] }>(`/schools/${schoolID}/academic-years`)).data.academic_years;
+  },
+  async createSchoolAcademicYear(schoolID: string, input: SchoolAcademicYearInput) {
+    return (await http.post<{ academic_year: SchoolAcademicYear }>(`/schools/${schoolID}/academic-years`, input)).data.academic_year;
+  },
+  async setCurrentSchoolAcademicYear(schoolID: string, yearID: string) {
+    return (await http.put<{ status: string }>(`/schools/${schoolID}/academic-years/${yearID}/current`)).data;
+  },
+  async schoolClasses(schoolID: string, academicYearID: string) {
+    return (await http.get<{ classes: SchoolClass[] }>(`/schools/${schoolID}/classes`, { params: { academic_year_id: academicYearID } })).data.classes;
+  },
+  async createSchoolClass(schoolID: string, input: SchoolClassInput) {
+    return (await http.post<{ class: SchoolClass }>(`/schools/${schoolID}/classes`, input)).data.class;
+  },
+  async schoolSubjects(schoolID: string) {
+    return (await http.get<{ subjects: SchoolSubject[] }>(`/schools/${schoolID}/subjects`)).data.subjects;
+  },
+  async createSchoolSubject(schoolID: string, input: SchoolSubjectInput) {
+    return (await http.post<{ subject: SchoolSubject }>(`/schools/${schoolID}/subjects`, input)).data.subject;
+  },
+  async updateSchoolBranding(schoolID: string, input: SchoolBrandingInput) {
+    return (await http.put<{ school: School }>(`/schools/${schoolID}/branding`, input)).data.school;
+  },
   async reportCards(schoolID: string, periodID?: string) {
     return (await http.get<{ report_cards: ReportCardSummary[] }>(`/schools/${schoolID}/report-cards/`, { params: periodID ? { period_id: periodID } : undefined })).data.report_cards;
   },

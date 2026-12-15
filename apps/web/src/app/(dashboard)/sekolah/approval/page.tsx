@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ReportCardSummary, School, tokenStore } from "@/services/api";
 import { useRouter } from "next/navigation";
+import SchoolIdentity from "@/components/SchoolIdentity";
 
 export default function ApprovalQueuePage() {
   const router = useRouter();
@@ -32,6 +33,7 @@ export default function ApprovalQueuePage() {
   }, [schoolID]);
 
   const queue = useMemo(() => cards.filter((card) => card.status === "principal_review"), [cards]);
+  const selectedSchool = schools.find((school) => school.id === schoolID);
 
   return (
     <main>
@@ -45,6 +47,7 @@ export default function ApprovalQueuePage() {
           <label htmlFor="school">Sekolah</label>
           <select id="school" value={schoolID} onChange={(event) => setSchoolID(event.target.value)}>{schools.map((school) => <option value={school.id} key={school.id}>{school.name}</option>)}</select>
         </section>
+        <SchoolIdentity school={selectedSchool} />
         <section className="card">
           <div className="package-meta"><h2>Menunggu approval kepala sekolah</h2><strong>{queue.length} raport</strong></div>
           {loading ? <p>Memuat antrean...</p> : queue.length === 0 ? <p className="muted">Tidak ada raport yang menunggu approval.</p> : (

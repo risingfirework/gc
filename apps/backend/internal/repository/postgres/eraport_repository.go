@@ -20,8 +20,14 @@ func NewEReportRepository(db *pgxpool.Pool) *EReportRepository {
 }
 
 func (r *EReportRepository) CreatePeriod(ctx context.Context, actorID, schoolID string, input domain.CreateReportPeriodRequest) (*domain.ReportPeriod, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	var period domain.ReportPeriod
-	err := r.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		WITH authorized AS (
 			SELECT 1 FROM school_memberships
 			WHERE school_id = $1 AND user_id = $2 AND role = 'operator' AND status = 'active'
@@ -45,6 +51,14 @@ func (r *EReportRepository) CreatePeriod(ctx context.Context, actorID, schoolID 
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return nil, domain.ErrReportPeriodExists
 		}
+		return nil, err
+	}
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "report_period_created", "report_period", period.ID, map[string]string{
+		"academic_year_id": period.AcademicYearID,
+	}); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return &period, nil

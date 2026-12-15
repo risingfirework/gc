@@ -59,6 +59,34 @@ func (h *SchoolHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"schools": result})
 }
 
+func (h *SchoolHandler) UpdateBranding(w http.ResponseWriter, r *http.Request) {
+	var input domain.UpdateSchoolBrandingRequest
+	if decodeJSON(w, r, &input) != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	result, err := h.service.UpdateBranding(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), input)
+	if errors.Is(err, domain.ErrInvalidSchoolRequest) {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if errors.Is(err, domain.ErrSchoolAccessDenied) {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "update school branding", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"school": result})
+}
+
 func (h *SchoolHandler) AddMember(w http.ResponseWriter, r *http.Request) {
 	var input domain.AddSchoolMemberRequest
 	if decodeJSON(w, r, &input) != nil {

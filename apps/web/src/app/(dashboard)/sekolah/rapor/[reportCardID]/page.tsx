@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, ReportApproval, ReportAttendance, ReportCardSummary, ReportExtracurricular, ReportGrade, ReportNote, tokenStore, User } from "@/services/api";
+import { api, ReportApproval, ReportAttendance, ReportCardSummary, ReportExtracurricular, ReportGrade, ReportNote, School, tokenStore, User } from "@/services/api";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import SchoolIdentity from "@/components/SchoolIdentity";
 
 export default function ReportCardDetailPage() {
   const router = useRouter();
   const params = useParams<{ reportCardID: string }>();
   const searchParams = useSearchParams();
+  const [schools, setSchools] = useState<School[]>([]);
   const [card, setCard] = useState<ReportCardSummary | null>(null);
   const [grades, setGrades] = useState<ReportGrade[]>([]);
   const [attendance, setAttendance] = useState<ReportAttendance | null>(null);
@@ -34,13 +36,15 @@ export default function ReportCardDetailPage() {
     }
     api.currentUser().then((user) => setUserSchoolLevel(user.school_level)).catch(() => undefined);
     Promise.all([
+      api.schools(),
       api.reportCard(schoolID, params.reportCardID),
       api.reportGrades(schoolID, params.reportCardID),
       api.reportApprovals(schoolID, params.reportCardID),
       api.reportAttendance(schoolID, params.reportCardID),
       api.reportExtracurriculars(schoolID, params.reportCardID),
       api.reportNotes(schoolID, params.reportCardID),
-    ]).then(([summary, gradeItems, approvalItems, attendanceItem, extracurricularItems, noteItems]) => {
+    ]).then(([schoolItems, summary, gradeItems, approvalItems, attendanceItem, extracurricularItems, noteItems]) => {
+      setSchools(schoolItems);
       setCard(summary);
       setGrades(gradeItems);
       setGradeDrafts(Object.fromEntries(gradeItems.map((grade) => [grade.id, { score: grade.score === undefined ? "" : String(grade.score), predicate: grade.predicate, description: grade.description }])));
@@ -51,6 +55,8 @@ export default function ReportCardDetailPage() {
       setNotes(noteItems);
     }).catch((reason) => setError(reason instanceof Error ? reason.message : "Detail raport gagal dimuat."));
   }, [params.reportCardID, router, searchParams]);
+
+  const selectedSchool = schools.find((school) => school.id === searchParams.get("school_id"));
 
   async function saveAttendance() {
     const schoolID = searchParams.get("school_id");
@@ -159,6 +165,7 @@ export default function ReportCardDetailPage() {
     <main>
       <div className="container">
         <button className="button secondary" onClick={() => router.back()}>Kembali</button>
+        <SchoolIdentity school={selectedSchool} />
         {!searchParams.get("school_id") && <div className="card error-state" role="alert">Sekolah atau kartu raport tidak valid.</div>}
         {error && <div className="card error-state" role="alert">{error}</div>}
         {card && <section className="card">

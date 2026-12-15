@@ -3,6 +3,7 @@
 import { ChangeEvent, useEffect, useState } from "react";
 import { api, ImportValidation, School, StudentImportRecord, TeacherImportRecord, tokenStore, User } from "@/services/api";
 import { useRouter } from "next/navigation";
+import SchoolIdentity from "@/components/SchoolIdentity";
 
 type ImportKind = "teachers" | "students";
 
@@ -17,6 +18,7 @@ export default function ImportSchoolDataPage() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const selectedSchool = schools.find((school) => school.id === schoolID);
 
   useEffect(() => {
     if (!tokenStore.hasToken()) {
@@ -92,6 +94,7 @@ export default function ImportSchoolDataPage() {
           <label htmlFor="file">File Excel (.xlsx)</label>
           <input id="file" type="file" accept=".xlsx" onChange={validateFile} disabled={busy || !schoolID} />
         </section>
+        <SchoolIdentity school={selectedSchool} />
         {validation && <section className="card">
           <h2>Hasil validasi</h2>
           <p>{validation.total} baris · {validation.valid} valid · {validation.warnings} warning · {validation.rejected} ditolak</p>

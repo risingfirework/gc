@@ -54,7 +54,7 @@ func (r *SchoolRepository) ImportTeachers(ctx context.Context, actorID, schoolID
 		}
 	}
 	if result.Imported > 0 {
-		if err = insertSchoolAuditLog(ctx, tx, schoolID, actorID, "school_teachers_imported", "school_import", schoolID, map[string]int{
+		if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_teachers_imported", "school_import", schoolID, map[string]int{
 			"imported": result.Imported,
 			"skipped":  result.Skipped,
 		}); err != nil {
@@ -117,7 +117,7 @@ func (r *SchoolRepository) ImportStudents(ctx context.Context, actorID, schoolID
 		}
 	}
 	if result.Imported > 0 {
-		if err = insertSchoolAuditLog(ctx, tx, schoolID, actorID, "school_students_imported", "school_import", schoolID, map[string]int{
+		if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_students_imported", "school_import", schoolID, map[string]int{
 			"imported": result.Imported,
 			"skipped":  result.Skipped,
 		}); err != nil {

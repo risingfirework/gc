@@ -19,17 +19,26 @@ var (
 	ErrSchoolMemberExists   = errors.New("pengguna sudah menjadi anggota sekolah")
 	ErrSchoolExists         = errors.New("NPSN sekolah sudah digunakan")
 	ErrInvalidSchoolRequest = errors.New("data sekolah tidak valid")
+	ErrAcademicYearExists   = errors.New("tahun ajaran sudah ada")
+	ErrAcademicYearNotFound = errors.New("tahun ajaran tidak ditemukan")
+	ErrInvalidAcademicYear  = errors.New("data tahun ajaran tidak valid")
+	ErrSchoolClassExists    = errors.New("kelas/rombel sudah ada")
+	ErrInvalidSchoolClass   = errors.New("data kelas/rombel tidak valid")
+	ErrSchoolSubjectExists  = errors.New("kode mata pelajaran sudah digunakan")
+	ErrInvalidSchoolSubject = errors.New("data mata pelajaran tidak valid")
 )
 
 type School struct {
-	ID        string    `json:"id"`
-	Name      string    `json:"name"`
-	NPSN      string    `json:"npsn,omitempty"`
-	Address   string    `json:"address"`
-	Phone     string    `json:"phone"`
-	Email     string    `json:"email"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	NPSN         string    `json:"npsn,omitempty"`
+	Address      string    `json:"address"`
+	Phone        string    `json:"phone"`
+	Email        string    `json:"email"`
+	LogoURL      string    `json:"logo_url"`
+	PrimaryColor string    `json:"primary_color"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 type SchoolMembership struct {
@@ -49,6 +58,58 @@ type CreateSchoolRequest struct {
 	Email   string `json:"email"`
 }
 
+type UpdateSchoolBrandingRequest struct {
+	Name         string `json:"name"`
+	LogoURL      string `json:"logo_url"`
+	PrimaryColor string `json:"primary_color"`
+}
+
+type AcademicYear struct {
+	ID        string    `json:"id"`
+	SchoolID  string    `json:"school_id"`
+	Name      string    `json:"name"`
+	StartsOn  string    `json:"starts_on"`
+	EndsOn    string    `json:"ends_on"`
+	IsCurrent bool      `json:"is_current"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type CreateAcademicYearRequest struct {
+	Name      string `json:"name"`
+	StartsOn  string `json:"starts_on"`
+	EndsOn    string `json:"ends_on"`
+	IsCurrent bool   `json:"is_current"`
+}
+
+type SchoolClass struct {
+	ID             string    `json:"id"`
+	SchoolID       string    `json:"school_id"`
+	AcademicYearID string    `json:"academic_year_id"`
+	Name           string    `json:"name"`
+	GradeLevel     string    `json:"grade_level"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type CreateSchoolClassRequest struct {
+	AcademicYearID string `json:"academic_year_id"`
+	Name           string `json:"name"`
+	GradeLevel     string `json:"grade_level"`
+}
+
+type SchoolSubject struct {
+	ID        string    `json:"id"`
+	SchoolID  string    `json:"school_id"`
+	Code      string    `json:"code"`
+	Name      string    `json:"name"`
+	IsActive  bool      `json:"is_active"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type CreateSchoolSubjectRequest struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
 type AddSchoolMemberRequest struct {
 	UserID string `json:"user_id"`
 	Role   string `json:"role"`
@@ -57,6 +118,15 @@ type AddSchoolMemberRequest struct {
 type SchoolRepository interface {
 	Create(ctx context.Context, input CreateSchoolRequest, operatorID string) (*School, error)
 	ListForUser(ctx context.Context, userID string) ([]School, error)
+	GetMembership(ctx context.Context, userID, schoolID string) (*SchoolMembership, error)
+	ListAcademicYears(ctx context.Context, actorID, schoolID string) ([]AcademicYear, error)
+	CreateAcademicYear(ctx context.Context, actorID, schoolID string, input CreateAcademicYearRequest) (*AcademicYear, error)
+	SetCurrentAcademicYear(ctx context.Context, actorID, schoolID, yearID string) error
+	ListSchoolClasses(ctx context.Context, actorID, schoolID, academicYearID string) ([]SchoolClass, error)
+	CreateSchoolClass(ctx context.Context, actorID, schoolID string, input CreateSchoolClassRequest) (*SchoolClass, error)
+	ListSchoolSubjects(ctx context.Context, actorID, schoolID string) ([]SchoolSubject, error)
+	CreateSchoolSubject(ctx context.Context, actorID, schoolID string, input CreateSchoolSubjectRequest) (*SchoolSubject, error)
+	UpdateBranding(ctx context.Context, actorID, schoolID string, input UpdateSchoolBrandingRequest) (*School, error)
 	AddMember(ctx context.Context, actorID, schoolID string, input AddSchoolMemberRequest) (*SchoolMembership, error)
 	ListMembers(ctx context.Context, actorID, schoolID string) ([]SchoolMembership, error)
 	ListAuditLogs(ctx context.Context, actorID, schoolID string, limit int) ([]AuditLogEntry, error)
@@ -66,6 +136,15 @@ type SchoolRepository interface {
 type SchoolService interface {
 	Create(ctx context.Context, actorID string, input CreateSchoolRequest) (*School, error)
 	List(ctx context.Context, actorID string) ([]School, error)
+	GetMembership(ctx context.Context, actorID, schoolID string) (*SchoolMembership, error)
+	ListAcademicYears(ctx context.Context, actorID, schoolID string) ([]AcademicYear, error)
+	CreateAcademicYear(ctx context.Context, actorID, schoolID string, input CreateAcademicYearRequest) (*AcademicYear, error)
+	SetCurrentAcademicYear(ctx context.Context, actorID, schoolID, yearID string) error
+	ListSchoolClasses(ctx context.Context, actorID, schoolID, academicYearID string) ([]SchoolClass, error)
+	CreateSchoolClass(ctx context.Context, actorID, schoolID string, input CreateSchoolClassRequest) (*SchoolClass, error)
+	ListSchoolSubjects(ctx context.Context, actorID, schoolID string) ([]SchoolSubject, error)
+	CreateSchoolSubject(ctx context.Context, actorID, schoolID string, input CreateSchoolSubjectRequest) (*SchoolSubject, error)
+	UpdateBranding(ctx context.Context, actorID, schoolID string, input UpdateSchoolBrandingRequest) (*School, error)
 	AddMember(ctx context.Context, actorID, schoolID string, input AddSchoolMemberRequest) (*SchoolMembership, error)
 	ListMembers(ctx context.Context, actorID, schoolID string) ([]SchoolMembership, error)
 	ListAuditLogs(ctx context.Context, actorID, schoolID string, limit int) ([]AuditLogEntry, error)

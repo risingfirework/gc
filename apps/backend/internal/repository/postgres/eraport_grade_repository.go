@@ -19,8 +19,14 @@ func NewEReportGradeRepository(db *pgxpool.Pool) *EReportGradeRepository {
 }
 
 func (r *EReportGradeRepository) Upsert(ctx context.Context, actorID, schoolID, reportCardID string, input domain.UpsertReportCardGradeRequest) (*domain.ReportCardGrade, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	var grade domain.ReportCardGrade
-	err := r.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		INSERT INTO report_card_grades (report_card_id, subject_id, teacher_user_id, score, predicate, description)
 		SELECT $1, $2, $3, $4, $5, $6
 		WHERE EXISTS (
@@ -48,6 +54,15 @@ func (r *EReportGradeRepository) Upsert(ctx context.Context, actorID, schoolID, 
 		return nil, domain.ErrGradeAccessDenied
 	}
 	if err != nil {
+		return nil, err
+	}
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "report_card_grade_upserted", "report_card_grade", grade.ID, map[string]string{
+		"report_card_id": reportCardID,
+		"subject_id":     grade.SubjectID,
+	}); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
 	return &grade, nil
