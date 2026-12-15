@@ -17,18 +17,18 @@ func NewSchoolImportService(repository domain.SchoolImportRepository) *SchoolImp
 	return &SchoolImportService{repository: repository}
 }
 
-func (s *SchoolImportService) CommitTeachers(ctx context.Context, schoolID, schoolLevel string, records []domain.TeacherImportRecord, validation domain.ImportValidationResult) (domain.ImportCommitResult, error) {
+func (s *SchoolImportService) CommitTeachers(ctx context.Context, actorID, schoolID, schoolLevel string, records []domain.TeacherImportRecord, validation domain.ImportValidationResult) (domain.ImportCommitResult, error) {
 	if !validSchoolLevel(schoolLevel) || validation.Total != len(records) || validation.Rejected > 0 {
 		return domain.ImportCommitResult{}, ErrImportRejected
 	}
-	return s.repository.ImportTeachers(ctx, schoolID, schoolLevel, records)
+	return s.repository.ImportTeachers(ctx, actorID, schoolID, schoolLevel, records)
 }
 
-func (s *SchoolImportService) CommitStudents(ctx context.Context, schoolID, schoolLevel string, records []domain.StudentImportRecord, validation domain.ImportValidationResult) (domain.ImportCommitResult, error) {
+func (s *SchoolImportService) CommitStudents(ctx context.Context, actorID, schoolID, schoolLevel string, records []domain.StudentImportRecord, validation domain.ImportValidationResult) (domain.ImportCommitResult, error) {
 	if !validSchoolLevel(schoolLevel) || validation.Total != len(records) || validation.Rejected > 0 {
 		return domain.ImportCommitResult{}, ErrImportRejected
 	}
-	return s.repository.ImportStudents(ctx, schoolID, schoolLevel, records)
+	return s.repository.ImportStudents(ctx, actorID, schoolID, schoolLevel, records)
 }
 
 func validSchoolLevel(level string) bool {

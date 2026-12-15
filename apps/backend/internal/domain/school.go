@@ -59,7 +59,8 @@ type SchoolRepository interface {
 	ListForUser(ctx context.Context, userID string) ([]School, error)
 	AddMember(ctx context.Context, actorID, schoolID string, input AddSchoolMemberRequest) (*SchoolMembership, error)
 	ListMembers(ctx context.Context, actorID, schoolID string) ([]SchoolMembership, error)
-	CanManage(ctx context.Context, actorID, schoolID string) bool
+	ListAuditLogs(ctx context.Context, actorID, schoolID string, limit int) ([]AuditLogEntry, error)
+	CanManage(ctx context.Context, actorID, schoolID string) (bool, error)
 }
 
 type SchoolService interface {
@@ -67,5 +68,6 @@ type SchoolService interface {
 	List(ctx context.Context, actorID string) ([]School, error)
 	AddMember(ctx context.Context, actorID, schoolID string, input AddSchoolMemberRequest) (*SchoolMembership, error)
 	ListMembers(ctx context.Context, actorID, schoolID string) ([]SchoolMembership, error)
-	CanManage(ctx context.Context, actorID, schoolID string) bool
+	ListAuditLogs(ctx context.Context, actorID, schoolID string, limit int) ([]AuditLogEntry, error)
+	CanManage(ctx context.Context, actorID, schoolID string) (bool, error)
 }

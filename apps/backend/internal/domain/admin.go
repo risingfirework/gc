@@ -356,6 +356,7 @@ type UserFinanceUpdateRequest struct {
 
 type AuditLogEntry struct {
 	ID         string          `json:"id"`
+	SchoolID   string          `json:"school_id,omitempty"`
 	ActorID    string          `json:"actor_id"`
 	ActorEmail string          `json:"actor_email"`
 	Action     string          `json:"action"`

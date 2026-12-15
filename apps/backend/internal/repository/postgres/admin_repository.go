@@ -1068,7 +1068,10 @@ func (r *AdminRepository) InsertAuditLog(ctx context.Context, entry domain.Audit
 	if entry.ActorID != "" {
 		actorID = entry.ActorID
 	}
-	_, err := r.db.Exec(ctx, `INSERT INTO audit_logs(actor_id,actor_email,action,entity_type,entity_id,detail) VALUES($1,$2,$3,$4,$5,$6)`, actorID, entry.ActorEmail, entry.Action, entry.EntityType, entry.EntityID, string(entry.Detail))
+	_, err := r.db.Exec(ctx, `
+		INSERT INTO audit_logs (school_id, actor_id, actor_email, action, entity_type, entity_id, detail)
+		VALUES (NULLIF($1, '')::uuid, $2, $3, $4, $5, $6, $7)
+	`, entry.SchoolID, actorID, entry.ActorEmail, entry.Action, entry.EntityType, entry.EntityID, string(entry.Detail))
 	if err != nil {
 		return fmt.Errorf("insert audit log: %w", err)
 	}
@@ -1079,7 +1082,13 @@ func (r *AdminRepository) ListAuditLogs(ctx context.Context, limit int) ([]domai
 	if limit <= 0 || limit > 200 {
 		limit = 100
 	}
-	rows, err := r.db.Query(ctx, `SELECT id::text,COALESCE(actor_id::text,''),COALESCE(actor_email,''),action,entity_type,entity_id,detail,created_at FROM audit_logs ORDER BY created_at DESC LIMIT $1`, limit)
+	rows, err := r.db.Query(ctx, `
+		SELECT id::text, COALESCE(school_id::text, ''), COALESCE(actor_id::text, ''),
+		       COALESCE(actor_email, ''), action, entity_type, entity_id, detail, created_at
+		FROM audit_logs
+		ORDER BY created_at DESC, id DESC
+		LIMIT $1
+	`, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list audit logs: %w", err)
 	}
@@ -1087,7 +1096,7 @@ func (r *AdminRepository) ListAuditLogs(ctx context.Context, limit int) ([]domai
 	items := []domain.AuditLogEntry{}
 	for rows.Next() {
 		var item domain.AuditLogEntry
-		if err := rows.Scan(&item.ID, &item.ActorID, &item.ActorEmail, &item.Action, &item.EntityType, &item.EntityID, &item.Detail, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.SchoolID, &item.ActorID, &item.ActorEmail, &item.Action, &item.EntityType, &item.EntityID, &item.Detail, &item.CreatedAt); err != nil {
 			return nil, err
 		}
 		items = append(items, item)

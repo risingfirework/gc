@@ -117,3 +117,26 @@ func (h *SchoolHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"members": result})
 }
+
+func (h *SchoolHandler) ListAuditLogs(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	result, err := h.service.ListAuditLogs(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), 100)
+	if errors.Is(err, domain.ErrSchoolAccessDenied) {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
+	if errors.Is(err, domain.ErrInvalidSchoolRequest) {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "list school audit logs", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"audit_logs": result})
+}

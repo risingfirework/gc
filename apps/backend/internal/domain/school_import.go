@@ -5,7 +5,10 @@ import (
 	"errors"
 )
 
-var ErrImportFormat = errors.New("format file impor tidak dikenali")
+var (
+	ErrImportFormat           = errors.New("format file impor tidak dikenali")
+	ErrImportIdentityConflict = errors.New("identitas impor bertentangan dengan akun yang sudah terdaftar")
+)
 
 type TeacherImportRecord struct {
 	Row   int    `json:"row"`
@@ -48,11 +51,11 @@ type ImportCommitResult struct {
 }
 
 type SchoolImportRepository interface {
-	ImportTeachers(context.Context, string, string, []TeacherImportRecord) (ImportCommitResult, error)
-	ImportStudents(context.Context, string, string, []StudentImportRecord) (ImportCommitResult, error)
+	ImportTeachers(context.Context, string, string, string, []TeacherImportRecord) (ImportCommitResult, error)
+	ImportStudents(context.Context, string, string, string, []StudentImportRecord) (ImportCommitResult, error)
 }
 
 type SchoolImportService interface {
-	CommitTeachers(context.Context, string, string, []TeacherImportRecord, ImportValidationResult) (ImportCommitResult, error)
-	CommitStudents(context.Context, string, string, []StudentImportRecord, ImportValidationResult) (ImportCommitResult, error)
+	CommitTeachers(context.Context, string, string, string, []TeacherImportRecord, ImportValidationResult) (ImportCommitResult, error)
+	CommitStudents(context.Context, string, string, string, []StudentImportRecord, ImportValidationResult) (ImportCommitResult, error)
 }

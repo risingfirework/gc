@@ -2,7 +2,9 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -45,6 +47,11 @@ func (r *SchoolRepository) Create(ctx context.Context, input domain.CreateSchool
 	`, school.ID, operatorID); err != nil {
 		return nil, mapSchoolError(err)
 	}
+	if err = insertSchoolAuditLog(ctx, tx, school.ID, operatorID, "school_created", "school", school.ID, map[string]string{
+		"name": school.Name,
+	}); err != nil {
+		return nil, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
@@ -75,8 +82,14 @@ func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]do
 }
 
 func (r *SchoolRepository) AddMember(ctx context.Context, actorID, schoolID string, input domain.AddSchoolMemberRequest) (*domain.SchoolMembership, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
 	var membership domain.SchoolMembership
-	err := r.db.QueryRow(ctx, `
+	err = tx.QueryRow(ctx, `
 		WITH authorized AS (
 			SELECT 1 FROM school_memberships
 			WHERE school_id = $1 AND user_id = $2 AND role = 'operator' AND status = 'active'
@@ -90,7 +103,17 @@ func (r *SchoolRepository) AddMember(ctx context.Context, actorID, schoolID stri
 		&membership.Role, &membership.Status, &membership.CreatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
-		if !r.isOperator(ctx, actorID, schoolID) {
+		var isOperator bool
+		authErr := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM school_memberships
+				WHERE user_id = $1 AND school_id = $2 AND role = 'operator' AND status = 'active'
+			)
+		`, actorID, schoolID).Scan(&isOperator)
+		if authErr != nil {
+			return nil, authErr
+		}
+		if !isOperator {
 			return nil, domain.ErrSchoolAccessDenied
 		}
 		return nil, domain.ErrInvalidSchoolRequest
@@ -98,11 +121,24 @@ func (r *SchoolRepository) AddMember(ctx context.Context, actorID, schoolID stri
 	if err != nil {
 		return nil, mapSchoolError(err)
 	}
+	if err = insertSchoolAuditLog(ctx, tx, schoolID, actorID, "school_member_added", "school_membership", membership.ID, map[string]string{
+		"role":    membership.Role,
+		"user_id": membership.UserID,
+	}); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
 	return &membership, nil
 }
 
 func (r *SchoolRepository) ListMembers(ctx context.Context, actorID, schoolID string) ([]domain.SchoolMembership, error) {
-	if !r.isOperatorOrPrincipal(ctx, actorID, schoolID) {
+	canList, err := r.isOperatorOrPrincipal(ctx, actorID, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	if !canList {
 		return nil, domain.ErrSchoolAccessDenied
 	}
 	rows, err := r.db.Query(ctx, `
@@ -126,31 +162,88 @@ func (r *SchoolRepository) ListMembers(ctx context.Context, actorID, schoolID st
 	return result, rows.Err()
 }
 
-func (r *SchoolRepository) CanManage(ctx context.Context, actorID, schoolID string) bool {
+func (r *SchoolRepository) ListAuditLogs(ctx context.Context, actorID, schoolID string, limit int) ([]domain.AuditLogEntry, error) {
+	canList, err := r.isOperatorOrPrincipal(ctx, actorID, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	if !canList {
+		return nil, domain.ErrSchoolAccessDenied
+	}
+	if limit <= 0 || limit > 200 {
+		limit = 100
+	}
+
+	rows, err := r.db.Query(ctx, `
+		SELECT id::text, COALESCE(school_id::text, ''), COALESCE(actor_id::text, ''),
+		       COALESCE(actor_email, ''), action, entity_type, entity_id, detail, created_at
+		FROM audit_logs
+		WHERE school_id = $1
+		ORDER BY created_at DESC, id DESC
+		LIMIT $2
+	`, schoolID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list school audit logs: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]domain.AuditLogEntry, 0)
+	for rows.Next() {
+		var item domain.AuditLogEntry
+		if err := rows.Scan(
+			&item.ID, &item.SchoolID, &item.ActorID, &item.ActorEmail,
+			&item.Action, &item.EntityType, &item.EntityID, &item.Detail, &item.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (r *SchoolRepository) CanManage(ctx context.Context, actorID, schoolID string) (bool, error) {
 	return r.isOperator(ctx, actorID, schoolID)
 }
 
-func (r *SchoolRepository) isOperator(ctx context.Context, userID, schoolID string) bool {
+func insertSchoolAuditLog(ctx context.Context, tx pgx.Tx, schoolID, actorID, action, entityType, entityID string, detail any) error {
+	detailJSON, err := json.Marshal(detail)
+	if err != nil {
+		return fmt.Errorf("marshal school audit detail: %w", err)
+	}
+	var actorEmail string
+	if err := tx.QueryRow(ctx, `SELECT email FROM users WHERE id = $1`, actorID).Scan(&actorEmail); err != nil {
+		return fmt.Errorf("load school audit actor: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO audit_logs (school_id, actor_id, actor_email, action, entity_type, entity_id, detail)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
+	`, schoolID, actorID, actorEmail, action, entityType, entityID, string(detailJSON)); err != nil {
+		return fmt.Errorf("insert school audit log: %w", err)
+	}
+	return nil
+}
+
+func (r *SchoolRepository) isOperator(ctx context.Context, userID, schoolID string) (bool, error) {
 	var exists bool
-	_ = r.db.QueryRow(ctx, `
+	err := r.db.QueryRow(ctx, `
 		SELECT EXISTS (
 			SELECT 1 FROM school_memberships
 			WHERE user_id = $1 AND school_id = $2 AND role = 'operator' AND status = 'active'
 		)
 	`, userID, schoolID).Scan(&exists)
-	return exists
+	return exists, err
 }
 
-func (r *SchoolRepository) isOperatorOrPrincipal(ctx context.Context, userID, schoolID string) bool {
+func (r *SchoolRepository) isOperatorOrPrincipal(ctx context.Context, userID, schoolID string) (bool, error) {
 	var exists bool
-	_ = r.db.QueryRow(ctx, `
+	err := r.db.QueryRow(ctx, `
 		SELECT EXISTS (
 			SELECT 1 FROM school_memberships
 			WHERE user_id = $1 AND school_id = $2
 			  AND role IN ('operator', 'principal') AND status = 'active'
 		)
 	`, userID, schoolID).Scan(&exists)
-	return exists
+	return exists, err
 }
 
 func mapSchoolError(err error) error {

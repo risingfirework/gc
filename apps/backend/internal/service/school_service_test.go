@@ -2,13 +2,15 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"tka/apps/backend/internal/domain"
 )
 
 type schoolRepositoryStub struct {
-	createInput domain.CreateSchoolRequest
+	createInput  domain.CreateSchoolRequest
+	canManageErr error
 }
 
 func (s *schoolRepositoryStub) Create(_ context.Context, input domain.CreateSchoolRequest, _ string) (*domain.School, error) {
@@ -28,8 +30,12 @@ func (s *schoolRepositoryStub) ListMembers(context.Context, string, string) ([]d
 	return nil, nil
 }
 
-func (s *schoolRepositoryStub) CanManage(context.Context, string, string) bool {
-	return true
+func (s *schoolRepositoryStub) ListAuditLogs(context.Context, string, string, int) ([]domain.AuditLogEntry, error) {
+	return nil, nil
+}
+
+func (s *schoolRepositoryStub) CanManage(context.Context, string, string) (bool, error) {
+	return true, s.canManageErr
 }
 
 func TestSchoolServiceCreateNormalizesInput(t *testing.T) {
@@ -60,5 +66,15 @@ func TestSchoolServiceRejectsInvalidMemberRole(t *testing.T) {
 	})
 	if err != domain.ErrInvalidSchoolRequest {
 		t.Fatalf("AddMember() error = %v, want %v", err, domain.ErrInvalidSchoolRequest)
+	}
+}
+
+func TestSchoolServiceCanManageReturnsRepositoryError(t *testing.T) {
+	wantErr := errors.New("database unavailable")
+	service := NewSchoolService(&schoolRepositoryStub{canManageErr: wantErr})
+
+	_, err := service.CanManage(context.Background(), "operator-id", "school-id")
+	if !errors.Is(err, wantErr) {
+		t.Fatalf("CanManage() error = %v, want %v", err, wantErr)
 	}
 }

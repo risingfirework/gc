@@ -52,6 +52,13 @@ func (s *SchoolServiceImpl) ListMembers(ctx context.Context, actorID, schoolID s
 	return s.repository.ListMembers(ctx, actorID, schoolID)
 }
 
-func (s *SchoolServiceImpl) CanManage(ctx context.Context, actorID, schoolID string) bool {
+func (s *SchoolServiceImpl) ListAuditLogs(ctx context.Context, actorID, schoolID string, limit int) ([]domain.AuditLogEntry, error) {
+	if strings.TrimSpace(schoolID) == "" {
+		return nil, domain.ErrInvalidSchoolRequest
+	}
+	return s.repository.ListAuditLogs(ctx, actorID, schoolID, limit)
+}
+
+func (s *SchoolServiceImpl) CanManage(ctx context.Context, actorID, schoolID string) (bool, error) {
 	return s.repository.CanManage(ctx, actorID, schoolID)
 }

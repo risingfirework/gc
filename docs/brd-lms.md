@@ -3,7 +3,7 @@
 
 | Informasi | Nilai |
 |---|---|
-| Nama produk | TKA LMS |
+| Nama produk | SIAP SIAP LMS |
 | Versi dokumen | 1.0 |
 | Tanggal | 6 Desember 2026 |
 | Status | Draft untuk validasi bisnis |
@@ -12,7 +12,7 @@
 
 ## 1. Ringkasan Eksekutif
 
-TKA LMS adalah platform pembelajaran digital yang menyediakan katalog paket soal,
+SIAP SIAP LMS adalah platform pembelajaran digital yang menyediakan katalog paket soal,
 bank soal, ujian Computer Based Test (CBT), pembayaran, penilaian, laporan, dan
 manajemen pengguna.
 
@@ -205,6 +205,10 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 ### FR-04. Manajemen pengguna dan kelas
 
 - Admin instansi dapat membuat atau mengimpor siswa dan guru.
+- Impor yang cocok dengan akun global hanya boleh menambahkan membership; profil global
+  dan status membership yang sudah ada tidak boleh diubah otomatis.
+- Jika email dan NISN pada satu baris impor cocok dengan akun yang berbeda, seluruh transaksi
+  impor harus dibatalkan dan konflik identitas dilaporkan.
 - Admin dapat membuat kelas/rombel dan tahun ajaran.
 - Guru dapat ditugaskan ke kelas dan mata pelajaran.
 - Siswa dapat ditempatkan pada satu atau beberapa kelas sesuai kebijakan.

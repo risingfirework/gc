@@ -49,8 +49,7 @@ func (h *SchoolImportHandler) CommitTeachers(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	if !h.schools.CanManage(r.Context(), claims.UserID, chi.URLParam(r, "schoolID")) {
-		writeError(w, http.StatusForbidden, domain.ErrSchoolAccessDenied.Error())
+	if !h.requireSchoolManager(w, r, claims.UserID, chi.URLParam(r, "schoolID")) {
 		return
 	}
 	var input teacherImportCommitRequest
@@ -58,9 +57,17 @@ func (h *SchoolImportHandler) CommitTeachers(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
-	result, err := h.imports.CommitTeachers(r.Context(), chi.URLParam(r, "schoolID"), input.SchoolLevel, input.Records, input.Validation)
+	result, err := h.imports.CommitTeachers(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), input.SchoolLevel, input.Records, input.Validation)
 	if errors.Is(err, service.ErrImportRejected) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if errors.Is(err, domain.ErrSchoolAccessDenied) {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
+	if errors.Is(err, domain.ErrImportIdentityConflict) {
+		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
 	if err != nil {
@@ -77,8 +84,7 @@ func (h *SchoolImportHandler) CommitStudents(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	if !h.schools.CanManage(r.Context(), claims.UserID, chi.URLParam(r, "schoolID")) {
-		writeError(w, http.StatusForbidden, domain.ErrSchoolAccessDenied.Error())
+	if !h.requireSchoolManager(w, r, claims.UserID, chi.URLParam(r, "schoolID")) {
 		return
 	}
 	var input studentImportCommitRequest
@@ -86,9 +92,17 @@ func (h *SchoolImportHandler) CommitStudents(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusBadRequest, "invalid JSON request")
 		return
 	}
-	result, err := h.imports.CommitStudents(r.Context(), chi.URLParam(r, "schoolID"), input.SchoolLevel, input.Records, input.Validation)
+	result, err := h.imports.CommitStudents(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), input.SchoolLevel, input.Records, input.Validation)
 	if errors.Is(err, service.ErrImportRejected) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if errors.Is(err, domain.ErrSchoolAccessDenied) {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
+	if errors.Is(err, domain.ErrImportIdentityConflict) {
+		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
 	if err != nil {
@@ -105,8 +119,7 @@ func (h *SchoolImportHandler) ValidateTeachers(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	if !h.schools.CanManage(r.Context(), claims.UserID, chi.URLParam(r, "schoolID")) {
-		writeError(w, http.StatusForbidden, domain.ErrSchoolAccessDenied.Error())
+	if !h.requireSchoolManager(w, r, claims.UserID, chi.URLParam(r, "schoolID")) {
 		return
 	}
 	var input teacherImportRequest
@@ -123,8 +136,7 @@ func (h *SchoolImportHandler) ValidateStudents(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	if !h.schools.CanManage(r.Context(), claims.UserID, chi.URLParam(r, "schoolID")) {
-		writeError(w, http.StatusForbidden, domain.ErrSchoolAccessDenied.Error())
+	if !h.requireSchoolManager(w, r, claims.UserID, chi.URLParam(r, "schoolID")) {
 		return
 	}
 	var input studentImportRequest
@@ -141,8 +153,7 @@ func (h *SchoolImportHandler) ValidateTeacherWorkbook(w http.ResponseWriter, r *
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	if !h.schools.CanManage(r.Context(), claims.UserID, chi.URLParam(r, "schoolID")) {
-		writeError(w, http.StatusForbidden, domain.ErrSchoolAccessDenied.Error())
+	if !h.requireSchoolManager(w, r, claims.UserID, chi.URLParam(r, "schoolID")) {
 		return
 	}
 	file, err := importFile(w, r)
@@ -170,8 +181,7 @@ func (h *SchoolImportHandler) ValidateStudentWorkbook(w http.ResponseWriter, r *
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	if !h.schools.CanManage(r.Context(), claims.UserID, chi.URLParam(r, "schoolID")) {
-		writeError(w, http.StatusForbidden, domain.ErrSchoolAccessDenied.Error())
+	if !h.requireSchoolManager(w, r, claims.UserID, chi.URLParam(r, "schoolID")) {
 		return
 	}
 	file, err := importFile(w, r)
@@ -191,6 +201,20 @@ func (h *SchoolImportHandler) ValidateStudentWorkbook(w http.ResponseWriter, r *
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"records": records, "validation": service.ValidateStudentImport(records)})
+}
+
+func (h *SchoolImportHandler) requireSchoolManager(w http.ResponseWriter, r *http.Request, actorID, schoolID string) bool {
+	canManage, err := h.schools.CanManage(r.Context(), actorID, schoolID)
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "authorize school import", "school_id", schoolID, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return false
+	}
+	if !canManage {
+		writeError(w, http.StatusForbidden, domain.ErrSchoolAccessDenied.Error())
+		return false
+	}
+	return true
 }
 
 func importFile(w http.ResponseWriter, r *http.Request) (io.ReadCloser, error) {

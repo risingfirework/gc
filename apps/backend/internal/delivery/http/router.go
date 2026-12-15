@@ -305,6 +305,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 			router.Use(middleware.RequireAuth(auth))
 			router.Get("/", schoolHandler.List)
 			router.Get("/{schoolID}/members", schoolHandler.ListMembers)
+			router.Get("/{schoolID}/audit", schoolHandler.ListAuditLogs)
 			router.Post("/{schoolID}/members", schoolHandler.AddMember)
 			router.Post("/{schoolID}/imports/teachers/validate", schoolImportHandler.ValidateTeachers)
 			router.Post("/{schoolID}/imports/students/validate", schoolImportHandler.ValidateStudents)

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"tka/apps/backend/internal/domain"
@@ -519,6 +520,383 @@ func TestIntegrationExamScoreReleaseSettings(t *testing.T) {
 	}
 	if len(scoreOnly.Subjects) != 1 {
 		t.Fatalf("subjects = %d, want 1", len(scoreOnly.Subjects))
+	}
+}
+
+func TestIntegrationSchoolRelationsAreTenantScoped(t *testing.T) {
+	_, testURL := waitForTestDatabase(t)
+	pool := applyMigrations(t, testURL)
+	ctx := context.Background()
+
+	var schoolIDs [2]string
+	for i := range schoolIDs {
+		err := pool.QueryRow(ctx, `INSERT INTO schools (name) VALUES ($1) RETURNING id`, fmt.Sprintf("Tenant %d", i+1)).Scan(&schoolIDs[i])
+		if err != nil {
+			t.Fatalf("create school %d: %v", i+1, err)
+		}
+	}
+
+	var yearIDs [2]string
+	var classIDs [2]string
+	var subjectIDs [2]string
+	for i := range schoolIDs {
+		err := pool.QueryRow(ctx, `
+			INSERT INTO academic_years (school_id, name, starts_on, ends_on)
+			VALUES ($1, '2026/2027', '2026-07-01', '2027-06-30')
+			RETURNING id
+		`, schoolIDs[i]).Scan(&yearIDs[i])
+		if err != nil {
+			t.Fatalf("create academic year %d: %v", i+1, err)
+		}
+		err = pool.QueryRow(ctx, `
+			INSERT INTO school_classes (school_id, academic_year_id, name, grade_level)
+			VALUES ($1, $2, 'Class A', 'SMA')
+			RETURNING id
+		`, schoolIDs[i], yearIDs[i]).Scan(&classIDs[i])
+		if err != nil {
+			t.Fatalf("create class %d: %v", i+1, err)
+		}
+		err = pool.QueryRow(ctx, `
+			INSERT INTO school_subjects (school_id, code, name)
+			VALUES ($1, 'MATH', 'Matematika')
+			RETURNING id
+		`, schoolIDs[i]).Scan(&subjectIDs[i])
+		if err != nil {
+			t.Fatalf("create subject %d: %v", i+1, err)
+		}
+	}
+
+	var periodID string
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO report_periods (school_id, academic_year_id, name, semester)
+		VALUES ($1, $2, 'Semester Ganjil', 'ganjil')
+		RETURNING id
+	`, schoolIDs[0], yearIDs[0]).Scan(&periodID); err != nil {
+		t.Fatalf("create report period: %v", err)
+	}
+
+	var userID string
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO users (email, password_hash, role, school_level)
+		VALUES ('tenant-isolation@example.com', 'hash', 'student', 'SMA')
+		RETURNING id
+	`).Scan(&userID); err != nil {
+		t.Fatalf("create user: %v", err)
+	}
+
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO class_subject_teachers (school_id, class_id, subject_id, teacher_user_id)
+		VALUES ($1, $2, $3, $4)
+	`, schoolIDs[0], classIDs[0], subjectIDs[0], userID); err != nil {
+		t.Fatalf("create same-school subject assignment: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO class_students (school_id, class_id, student_user_id)
+		VALUES ($1, $2, $3)
+	`, schoolIDs[0], classIDs[0], userID); err != nil {
+		t.Fatalf("create same-school student assignment: %v", err)
+	}
+
+	expectForeignKeyViolation := func(label, query string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, query, args...); err == nil {
+			t.Fatalf("%s unexpectedly accepted a cross-school relationship", label)
+		} else {
+			var pgErr *pgconn.PgError
+			if !errors.As(err, &pgErr) || pgErr.Code != "23503" {
+				t.Fatalf("%s error = %v, want foreign key violation", label, err)
+			}
+		}
+	}
+
+	expectForeignKeyViolation("class and academic year", `
+		INSERT INTO school_classes (school_id, academic_year_id, name, grade_level)
+		VALUES ($1, $2, 'Foreign year', 'SMA')
+	`, schoolIDs[0], yearIDs[1])
+	expectForeignKeyViolation("report period and academic year", `
+		INSERT INTO report_periods (school_id, academic_year_id, name, semester)
+		VALUES ($1, $2, 'Foreign year', 'ganjil')
+	`, schoolIDs[0], yearIDs[1])
+	expectForeignKeyViolation("class and subject assignment", `
+		INSERT INTO class_subject_teachers (school_id, class_id, subject_id, teacher_user_id)
+		VALUES ($1, $2, $3, $4)
+	`, schoolIDs[0], classIDs[0], subjectIDs[1], userID)
+	expectForeignKeyViolation("student and class assignment", `
+		INSERT INTO class_students (school_id, class_id, student_user_id)
+		VALUES ($1, $2, $3)
+	`, schoolIDs[0], classIDs[1], userID)
+
+	for _, migration := range []struct {
+		name string
+		file string
+	}{
+		{name: "down", file: "000079_school_tenant_integrity.down.sql"},
+		{name: "up", file: "000079_school_tenant_integrity.up.sql"},
+	} {
+		raw, err := os.ReadFile(filepath.Join("../../../db/migrations", migration.file))
+		if err != nil {
+			t.Fatalf("read migration %s: %v", migration.name, err)
+		}
+		if _, err := pool.Exec(ctx, string(raw)); err != nil {
+			t.Fatalf("apply migration %s: %v", migration.name, err)
+		}
+	}
+}
+
+func TestIntegrationSchoolAuditLogsAreTenantScoped(t *testing.T) {
+	_, testURL := waitForTestDatabase(t)
+	pool := applyMigrations(t, testURL)
+	ctx := context.Background()
+
+	users := &UserRepository{db: pool}
+	createUser := func(email string) *domain.User {
+		t.Helper()
+		user := &domain.User{Email: email, PasswordHash: "hash", Role: "student", SchoolLevel: "SMA"}
+		if err := users.Create(ctx, user); err != nil {
+			t.Fatalf("create user %s: %v", email, err)
+		}
+		return user
+	}
+	operatorA := createUser("audit-operator-a@example.com")
+	operatorB := createUser("audit-operator-b@example.com")
+	member := createUser("audit-member@example.com")
+
+	schools := NewSchoolRepository(pool)
+	schoolA, err := schools.Create(ctx, domain.CreateSchoolRequest{Name: "Audit School A"}, operatorA.ID)
+	if err != nil {
+		t.Fatalf("create school A: %v", err)
+	}
+	schoolB, err := schools.Create(ctx, domain.CreateSchoolRequest{Name: "Audit School B"}, operatorB.ID)
+	if err != nil {
+		t.Fatalf("create school B: %v", err)
+	}
+	if _, err := schools.AddMember(ctx, operatorA.ID, schoolA.ID, domain.AddSchoolMemberRequest{
+		UserID: member.ID,
+		Role:   domain.SchoolRoleTeacher,
+	}); err != nil {
+		t.Fatalf("add school member: %v", err)
+	}
+
+	entries, err := schools.ListAuditLogs(ctx, operatorA.ID, schoolA.ID, 10)
+	if err != nil {
+		t.Fatalf("list school audit logs: %v", err)
+	}
+	if len(entries) != 2 {
+		t.Fatalf("school A audit log count = %d, want 2", len(entries))
+	}
+	actions := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		if entry.SchoolID != schoolA.ID {
+			t.Fatalf("audit log school_id = %q, want %q", entry.SchoolID, schoolA.ID)
+		}
+		actions[entry.Action] = true
+	}
+	if !actions["school_created"] || !actions["school_member_added"] {
+		t.Fatalf("school A audit actions = %v, want school_created and school_member_added", actions)
+	}
+
+	if _, err := schools.ListAuditLogs(ctx, operatorB.ID, schoolA.ID, 10); !errors.Is(err, domain.ErrSchoolAccessDenied) {
+		t.Fatalf("cross-school audit access error = %v, want ErrSchoolAccessDenied", err)
+	}
+
+	globalEntries, err := (&AdminRepository{db: pool}).ListAuditLogs(ctx, 10)
+	if err != nil {
+		t.Fatalf("list global audit logs: %v", err)
+	}
+	globalSchoolEntries := 0
+	for _, entry := range globalEntries {
+		if entry.SchoolID == schoolA.ID || entry.SchoolID == schoolB.ID {
+			globalSchoolEntries++
+		}
+	}
+	if globalSchoolEntries != 3 {
+		t.Fatalf("global school audit log count = %d, want 3", globalSchoolEntries)
+	}
+
+	for _, migration := range []struct {
+		name string
+		file string
+	}{
+		{name: "down", file: "000080_school_audit_scope.down.sql"},
+		{name: "up", file: "000080_school_audit_scope.up.sql"},
+	} {
+		raw, err := os.ReadFile(filepath.Join("../../../db/migrations", migration.file))
+		if err != nil {
+			t.Fatalf("read migration %s: %v", migration.name, err)
+		}
+		if _, err := pool.Exec(ctx, string(raw)); err != nil {
+			t.Fatalf("apply migration %s: %v", migration.name, err)
+		}
+	}
+}
+
+func TestIntegrationSchoolImportsPreserveSharedProfiles(t *testing.T) {
+	_, testURL := waitForTestDatabase(t)
+	pool := applyMigrations(t, testURL)
+	ctx := context.Background()
+
+	users := &UserRepository{db: pool}
+	createUser := func(email, name, role, schoolLevel, phone string) *domain.User {
+		t.Helper()
+		user := &domain.User{
+			Email: email, Name: name, Role: role, SchoolLevel: schoolLevel,
+			Phone: phone, PasswordHash: "hash",
+		}
+		if err := users.Create(ctx, user); err != nil {
+			t.Fatalf("create user %s: %v", email, err)
+		}
+		return user
+	}
+	operatorA := createUser("import-operator-a@example.com", "Operator A", "student", "SMA", "")
+	operatorB := createUser("import-operator-b@example.com", "Operator B", "student", "SMA", "")
+	existingTeacher := createUser("existing-teacher@example.com", "", "student", "SMP", "")
+	existingStudent := createUser("existing-student@example.com", "", "teacher", "SMP", "")
+	emailConflict := createUser("1234567891@student.siap.local", "Email Conflict", "student", "SMP", "")
+	nisnConflict := createUser("different-student@example.com", "NISN Conflict", "student", "SMP", "")
+	if _, err := pool.Exec(ctx, `
+		UPDATE users SET name = 'Original Teacher', phone = '0811111111', school_level = 'SMP'
+		WHERE id = $1
+	`, existingTeacher.ID); err != nil {
+		t.Fatalf("set existing teacher profile: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE users SET name = 'Original Student', phone = '0822222222', school_level = 'SMP', nisn = '1234567890'
+		WHERE id = $1
+	`, existingStudent.ID); err != nil {
+		t.Fatalf("set existing student profile: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE users SET nisn = '1234567891' WHERE id = $1`, nisnConflict.ID); err != nil {
+		t.Fatalf("set conflicting NISN: %v", err)
+	}
+
+	schools := NewSchoolRepository(pool)
+	schoolA, err := schools.Create(ctx, domain.CreateSchoolRequest{Name: "Import School A"}, operatorA.ID)
+	if err != nil {
+		t.Fatalf("create school A: %v", err)
+	}
+	schoolB, err := schools.Create(ctx, domain.CreateSchoolRequest{Name: "Import School B"}, operatorB.ID)
+	if err != nil {
+		t.Fatalf("create school B: %v", err)
+	}
+
+	teacherRecord := domain.TeacherImportRecord{
+		Row: 2, Name: "Imported Teacher", Email: existingTeacher.Email, Phone: "0899999999",
+	}
+	result, err := schools.ImportTeachers(ctx, operatorA.ID, schoolA.ID, "SMA", []domain.TeacherImportRecord{teacherRecord})
+	if err != nil {
+		t.Fatalf("import teacher into school A: %v", err)
+	}
+	if result.Imported != 1 || result.Skipped != 0 {
+		t.Fatalf("school A teacher import result = %+v, want imported=1 skipped=0", result)
+	}
+	result, err = schools.ImportTeachers(ctx, operatorA.ID, schoolA.ID, "SMA", []domain.TeacherImportRecord{teacherRecord})
+	if err != nil {
+		t.Fatalf("repeat teacher import into school A: %v", err)
+	}
+	if result.Imported != 0 || result.Skipped != 1 {
+		t.Fatalf("repeat teacher import result = %+v, want imported=0 skipped=1", result)
+	}
+	if _, err := pool.Exec(ctx, `
+		UPDATE school_memberships SET status = 'suspended'
+		WHERE school_id = $1 AND user_id = $2 AND role = 'teacher'
+	`, schoolA.ID, existingTeacher.ID); err != nil {
+		t.Fatalf("suspend teacher membership: %v", err)
+	}
+	result, err = schools.ImportTeachers(ctx, operatorA.ID, schoolA.ID, "SMA", []domain.TeacherImportRecord{teacherRecord})
+	if err != nil {
+		t.Fatalf("import suspended teacher membership: %v", err)
+	}
+	if result.Imported != 0 || result.Skipped != 1 {
+		t.Fatalf("suspended teacher import result = %+v, want imported=0 skipped=1", result)
+	}
+	result, err = schools.ImportTeachers(ctx, operatorB.ID, schoolB.ID, "SMA", []domain.TeacherImportRecord{teacherRecord})
+	if err != nil {
+		t.Fatalf("link teacher to school B: %v", err)
+	}
+	if result.Imported != 1 || result.Skipped != 0 {
+		t.Fatalf("school B teacher import result = %+v, want imported=1 skipped=0", result)
+	}
+	if _, err := schools.ImportTeachers(ctx, operatorB.ID, schoolA.ID, "SMA", []domain.TeacherImportRecord{teacherRecord}); !errors.Is(err, domain.ErrSchoolAccessDenied) {
+		t.Fatalf("unauthorized teacher import error = %v, want ErrSchoolAccessDenied", err)
+	}
+
+	result, err = schools.ImportStudents(ctx, operatorA.ID, schoolA.ID, "SMA", []domain.StudentImportRecord{{
+		Row: 2, Name: "Imported Student", NISN: "1234567890",
+	}})
+	if err != nil {
+		t.Fatalf("link student by NISN: %v", err)
+	}
+	if result.Imported != 1 || result.Skipped != 0 {
+		t.Fatalf("student import result = %+v, want imported=1 skipped=0", result)
+	}
+	if _, err := schools.ImportStudents(ctx, operatorA.ID, schoolA.ID, "SMA", []domain.StudentImportRecord{{
+		Row: 3, Name: "Conflicting Student", NISN: "1234567891",
+	}}); !errors.Is(err, domain.ErrImportIdentityConflict) {
+		t.Fatalf("conflicting student import error = %v, want ErrImportIdentityConflict", err)
+	}
+	var conflictMemberships int
+	if err := pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM school_memberships
+		WHERE school_id = $1 AND user_id IN ($2, $3)
+	`, schoolA.ID, emailConflict.ID, nisnConflict.ID).Scan(&conflictMemberships); err != nil {
+		t.Fatalf("count conflicting memberships: %v", err)
+	}
+	if conflictMemberships != 0 {
+		t.Fatalf("conflicting import created %d memberships, want 0", conflictMemberships)
+	}
+
+	var teacherName, teacherPhone, teacherRole, teacherLevel string
+	if err := pool.QueryRow(ctx, `
+		SELECT name, phone, role, school_level FROM users WHERE id = $1
+	`, existingTeacher.ID).Scan(&teacherName, &teacherPhone, &teacherRole, &teacherLevel); err != nil {
+		t.Fatalf("read existing teacher profile: %v", err)
+	}
+	if teacherName != "Original Teacher" || teacherPhone != "0811111111" || teacherRole != "student" || teacherLevel != "SMP" {
+		t.Fatalf("existing teacher profile changed: name=%q phone=%q role=%q level=%q", teacherName, teacherPhone, teacherRole, teacherLevel)
+	}
+	var studentName, studentEmail, studentRole, studentLevel, studentNISN string
+	if err := pool.QueryRow(ctx, `
+		SELECT name, email, role, school_level, nisn FROM users WHERE id = $1
+	`, existingStudent.ID).Scan(&studentName, &studentEmail, &studentRole, &studentLevel, &studentNISN); err != nil {
+		t.Fatalf("read existing student profile: %v", err)
+	}
+	if studentName != "Original Student" || studentEmail != existingStudent.Email || studentRole != "teacher" || studentLevel != "SMP" || studentNISN != "1234567890" {
+		t.Fatalf("existing student profile changed: name=%q email=%q role=%q level=%q NISN=%q", studentName, studentEmail, studentRole, studentLevel, studentNISN)
+	}
+
+	var teacherStatus, studentStatus string
+	if err := pool.QueryRow(ctx, `
+		SELECT status FROM school_memberships WHERE school_id = $1 AND user_id = $2 AND role = 'teacher'
+	`, schoolA.ID, existingTeacher.ID).Scan(&teacherStatus); err != nil {
+		t.Fatalf("read suspended teacher membership: %v", err)
+	}
+	if teacherStatus != "suspended" {
+		t.Fatalf("reimport changed suspended membership status to %q", teacherStatus)
+	}
+	if err := pool.QueryRow(ctx, `
+		SELECT status FROM school_memberships WHERE school_id = $1 AND user_id = $2 AND role = 'student'
+	`, schoolA.ID, existingStudent.ID).Scan(&studentStatus); err != nil {
+		t.Fatalf("read student membership: %v", err)
+	}
+	if studentStatus != "active" {
+		t.Fatalf("student membership status = %q, want active", studentStatus)
+	}
+
+	auditEntries, err := schools.ListAuditLogs(ctx, operatorA.ID, schoolA.ID, 10)
+	if err != nil {
+		t.Fatalf("list school audit logs: %v", err)
+	}
+	teacherImportAudits, studentImportAudits := 0, 0
+	for _, entry := range auditEntries {
+		switch entry.Action {
+		case "school_teachers_imported":
+			teacherImportAudits++
+		case "school_students_imported":
+			studentImportAudits++
+		}
+	}
+	if teacherImportAudits != 1 || studentImportAudits != 1 {
+		t.Fatalf("school import audit counts = teachers:%d students:%d, want 1 each", teacherImportAudits, studentImportAudits)
 	}
 }
 
