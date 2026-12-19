@@ -510,10 +510,10 @@ func (r *SchoolRepository) ListMembers(ctx context.Context, actorID, schoolID st
 		return nil, domain.ErrSchoolAccessDenied
 	}
 	rows, err := r.db.Query(ctx, `
-		SELECT id, school_id, user_id, role, status, created_at
-		FROM school_memberships
-		WHERE school_id = $1 AND status = 'active'
-		ORDER BY role, created_at, id
+		SELECT sm.id, sm.school_id, sm.user_id, sm.role, sm.status, sm.created_at, u.name, u.email
+		FROM school_memberships sm JOIN users u ON u.id = sm.user_id
+		WHERE sm.school_id = $1 AND sm.status = 'active'
+		ORDER BY sm.role, u.name, u.email, sm.id
 	`, schoolID)
 	if err != nil {
 		return nil, err
@@ -522,7 +522,7 @@ func (r *SchoolRepository) ListMembers(ctx context.Context, actorID, schoolID st
 	result := make([]domain.SchoolMembership, 0)
 	for rows.Next() {
 		var item domain.SchoolMembership
-		if err := rows.Scan(&item.ID, &item.SchoolID, &item.UserID, &item.Role, &item.Status, &item.CreatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.SchoolID, &item.UserID, &item.Role, &item.Status, &item.CreatedAt, &item.Name, &item.Email); err != nil {
 			return nil, err
 		}
 		result = append(result, item)

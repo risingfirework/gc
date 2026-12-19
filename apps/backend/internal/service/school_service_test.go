@@ -54,6 +54,16 @@ func (s *schoolRepositoryStub) ListSchoolSubjects(context.Context, string, strin
 	return nil, nil
 }
 
+func (s *schoolRepositoryStub) ListClassAssignments(context.Context, string, string, string) (*domain.ClassAssignments, error) {
+	return nil, nil
+}
+func (s *schoolRepositoryStub) AssignClassStudent(context.Context, string, string, string, string) error {
+	return nil
+}
+func (s *schoolRepositoryStub) AssignClassTeacher(context.Context, string, string, string, string, string) error {
+	return nil
+}
+
 func (s *schoolRepositoryStub) CreateSchoolSubject(_ context.Context, _, _ string, input domain.CreateSchoolSubjectRequest) (*domain.SchoolSubject, error) {
 	return &domain.SchoolSubject{Code: input.Code, Name: input.Name}, nil
 }
@@ -204,6 +214,20 @@ func TestSchoolServiceCreateSchoolSubjectNormalizesAndValidatesInput(t *testing.
 		if _, err := service.CreateSchoolSubject(context.Background(), "operator-id", "school-id", invalid); err != domain.ErrInvalidSchoolSubject {
 			t.Errorf("CreateSchoolSubject(%+v) error = %v, want %v", invalid, err, domain.ErrInvalidSchoolSubject)
 		}
+	}
+}
+
+func TestClassAssignmentRejectsInvalidIDs(t *testing.T) {
+	s := NewSchoolService(&schoolRepositoryStub{})
+	const id = "75000000-0000-0000-0000-000000000001"
+	if err := s.AssignClassStudent(context.Background(), id, id, id, "bad"); !errors.Is(err, domain.ErrInvalidAssignment) {
+		t.Fatalf("invalid student ID: %v", err)
+	}
+	if err := s.AssignClassTeacher(context.Background(), id, id, id, id, "bad"); !errors.Is(err, domain.ErrInvalidAssignment) {
+		t.Fatalf("invalid subject ID: %v", err)
+	}
+	if _, err := s.ListClassAssignments(context.Background(), id, id, "bad"); !errors.Is(err, domain.ErrInvalidAssignment) {
+		t.Fatalf("invalid class ID: %v", err)
 	}
 }
 

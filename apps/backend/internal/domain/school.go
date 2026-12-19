@@ -26,6 +26,8 @@ var (
 	ErrInvalidSchoolClass   = errors.New("data kelas/rombel tidak valid")
 	ErrSchoolSubjectExists  = errors.New("kode mata pelajaran sudah digunakan")
 	ErrInvalidSchoolSubject = errors.New("data mata pelajaran tidak valid")
+	ErrInvalidAssignment    = errors.New("data penugasan tidak valid atau tidak tersedia di sekolah")
+	ErrAssignmentExists     = errors.New("penugasan sudah ada")
 )
 
 type School struct {
@@ -48,6 +50,39 @@ type SchoolMembership struct {
 	Role      string    `json:"role"`
 	Status    string    `json:"status"`
 	CreatedAt time.Time `json:"created_at"`
+	Name      string    `json:"name,omitempty"`
+	Email     string    `json:"email,omitempty"`
+}
+
+type ClassStudent struct {
+	ID     string `json:"id"`
+	UserID string `json:"user_id"`
+	Name   string `json:"name"`
+	Email  string `json:"email"`
+	Status string `json:"status"`
+}
+
+type ClassTeacher struct {
+	ID          string `json:"id"`
+	UserID      string `json:"user_id"`
+	Name        string `json:"name"`
+	Email       string `json:"email"`
+	SubjectID   string `json:"subject_id"`
+	SubjectName string `json:"subject_name"`
+}
+
+type ClassAssignments struct {
+	Students []ClassStudent `json:"students"`
+	Teachers []ClassTeacher `json:"teachers"`
+}
+
+type ClassStudentRequest struct {
+	UserID string `json:"user_id"`
+}
+
+type ClassTeacherRequest struct {
+	UserID    string `json:"user_id"`
+	SubjectID string `json:"subject_id"`
 }
 
 type CreateSchoolRequest struct {
@@ -126,6 +161,9 @@ type SchoolRepository interface {
 	CreateSchoolClass(ctx context.Context, actorID, schoolID string, input CreateSchoolClassRequest) (*SchoolClass, error)
 	ListSchoolSubjects(ctx context.Context, actorID, schoolID string) ([]SchoolSubject, error)
 	CreateSchoolSubject(ctx context.Context, actorID, schoolID string, input CreateSchoolSubjectRequest) (*SchoolSubject, error)
+	ListClassAssignments(ctx context.Context, actorID, schoolID, classID string) (*ClassAssignments, error)
+	AssignClassStudent(ctx context.Context, actorID, schoolID, classID, userID string) error
+	AssignClassTeacher(ctx context.Context, actorID, schoolID, classID, userID, subjectID string) error
 	UpdateBranding(ctx context.Context, actorID, schoolID string, input UpdateSchoolBrandingRequest) (*School, error)
 	AddMember(ctx context.Context, actorID, schoolID string, input AddSchoolMemberRequest) (*SchoolMembership, error)
 	ListMembers(ctx context.Context, actorID, schoolID string) ([]SchoolMembership, error)
@@ -144,6 +182,9 @@ type SchoolService interface {
 	CreateSchoolClass(ctx context.Context, actorID, schoolID string, input CreateSchoolClassRequest) (*SchoolClass, error)
 	ListSchoolSubjects(ctx context.Context, actorID, schoolID string) ([]SchoolSubject, error)
 	CreateSchoolSubject(ctx context.Context, actorID, schoolID string, input CreateSchoolSubjectRequest) (*SchoolSubject, error)
+	ListClassAssignments(ctx context.Context, actorID, schoolID, classID string) (*ClassAssignments, error)
+	AssignClassStudent(ctx context.Context, actorID, schoolID, classID, userID string) error
+	AssignClassTeacher(ctx context.Context, actorID, schoolID, classID, userID, subjectID string) error
 	UpdateBranding(ctx context.Context, actorID, schoolID string, input UpdateSchoolBrandingRequest) (*School, error)
 	AddMember(ctx context.Context, actorID, schoolID string, input AddSchoolMemberRequest) (*SchoolMembership, error)
 	ListMembers(ctx context.Context, actorID, schoolID string) ([]SchoolMembership, error)

@@ -314,6 +314,11 @@ export type SchoolClass = { id: string; school_id: string; academic_year_id: str
 export type SchoolClassInput = Pick<SchoolClass, "academic_year_id" | "name" | "grade_level">;
 export type SchoolSubject = { id: string; school_id: string; code: string; name: string; is_active: boolean; created_at: string };
 export type SchoolSubjectInput = Pick<SchoolSubject, "code" | "name">;
+export type SchoolMember = { id: string; user_id: string; role: "operator" | "principal" | "teacher" | "student"; status: string; name?: string; email?: string };
+export type ClassAssignments = {
+  students: { id: string; user_id: string; name: string; email: string; status: string }[];
+  teachers: { id: string; user_id: string; name: string; email: string; subject_id: string; subject_name: string }[];
+};
 export type ReportCardSummary = { id: string; report_period_id: string; period_name: string; semester: string; student_id: string; student_name: string; nisn?: string; class_id: string; class_name: string; status: string; created_at: string; updated_at: string };
 export type ReportGrade = { id: string; report_card_id: string; subject_id: string; teacher_id: string; score?: number; predicate: string; description: string; updated_at: string };
 export type ReportAttendance = { report_card_id: string; sick_days: number; permission_days: number; absent_days: number; note: string; updated_at: string };
@@ -402,6 +407,18 @@ export const api = {
   },
   async schoolSubjects(schoolID: string) {
     return (await http.get<{ subjects: SchoolSubject[] }>(`/schools/${schoolID}/subjects`)).data.subjects;
+  },
+  async schoolMembers(schoolID: string) {
+    return (await http.get<{ members: SchoolMember[] }>(`/schools/${schoolID}/members`)).data.members;
+  },
+  async classAssignments(schoolID: string, classID: string) {
+    return (await http.get<ClassAssignments>(`/schools/${schoolID}/classes/${classID}/assignments`)).data;
+  },
+  async assignClassStudent(schoolID: string, classID: string, userID: string) {
+    await http.post(`/schools/${schoolID}/classes/${classID}/students`, { user_id: userID });
+  },
+  async assignClassTeacher(schoolID: string, classID: string, userID: string, subjectID: string) {
+    await http.post(`/schools/${schoolID}/classes/${classID}/teachers`, { user_id: userID, subject_id: subjectID });
   },
   async createSchoolSubject(schoolID: string, input: SchoolSubjectInput) {
     return (await http.post<{ subject: SchoolSubject }>(`/schools/${schoolID}/subjects`, input)).data.subject;

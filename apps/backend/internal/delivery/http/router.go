@@ -303,6 +303,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 		academicYearHandler := handler.NewSchoolAcademicYearHandler(opts.School, logger)
 		schoolClassHandler := handler.NewSchoolClassHandler(opts.School, logger)
 		schoolSubjectHandler := handler.NewSchoolSubjectHandler(opts.School, logger)
+		schoolAssignmentHandler := handler.NewSchoolAssignmentHandler(opts.School, logger)
 		schoolImportHandler := handler.NewSchoolImportHandler(opts.School, opts.SchoolImport, logger)
 		router.Route("/api/v1/schools", func(router chi.Router) {
 			router.Use(middleware.RequireAuth(auth))
@@ -319,6 +320,9 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 				router.Put("/academic-years/{yearID}/current", academicYearHandler.SetCurrent)
 				router.Get("/classes", schoolClassHandler.List)
 				router.Post("/classes", schoolClassHandler.Create)
+				router.Get("/classes/{classID}/assignments", schoolAssignmentHandler.List)
+				router.Post("/classes/{classID}/students", schoolAssignmentHandler.Student)
+				router.Post("/classes/{classID}/teachers", schoolAssignmentHandler.Teacher)
 				router.Get("/subjects", schoolSubjectHandler.List)
 				router.Post("/subjects", schoolSubjectHandler.Create)
 				router.Get("/members", schoolHandler.ListMembers)

@@ -12,6 +12,8 @@ const auditActionLabels: Record<string, string> = {
   school_academic_year_set_current: "Tahun ajaran aktif diubah",
   school_class_created: "Kelas/rombel dibuat",
   school_subject_created: "Mata pelajaran dibuat",
+  class_student_assigned: "Siswa ditempatkan ke kelas",
+  class_teacher_assigned: "Guru ditugaskan ke kelas",
   school_teachers_imported: "Impor guru",
   school_students_imported: "Impor siswa",
   report_period_created: "Periode e-Rapor dibuat",

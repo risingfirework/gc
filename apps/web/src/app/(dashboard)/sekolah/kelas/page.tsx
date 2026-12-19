@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, School, SchoolAcademicYear, SchoolClass, SchoolClassInput, tokenStore } from "@/services/api";
+import ClassAssignmentsPanel from "@/components/ClassAssignmentsPanel";
 
 const emptyDraft = { name: "", grade_level: "" };
 
@@ -13,6 +14,7 @@ export default function SchoolClassesPage() {
   const [years, setYears] = useState<SchoolAcademicYear[]>([]);
   const [yearID, setYearID] = useState("");
   const [classes, setClasses] = useState<SchoolClass[]>([]);
+  const [classID, setClassID] = useState("");
   const [draft, setDraft] = useState(emptyDraft);
   const [loadingSchools, setLoadingSchools] = useState(true);
   const [loadingYears, setLoadingYears] = useState(false);
@@ -121,12 +123,12 @@ export default function SchoolClassesPage() {
           <>
             <section className="card">
               <label htmlFor="school">Sekolah</label>
-              <select id="school" value={schoolID} disabled={saving} onChange={(event) => { setSchoolID(event.target.value); setMessage(""); }}>
+              <select id="school" value={schoolID} disabled={saving} onChange={(event) => { setClassID(""); setSchoolID(event.target.value); setMessage(""); }}>
                 {schools.map((school) => <option value={school.id} key={school.id}>{school.name}</option>)}
               </select>
               {selectedSchool && <p className="muted">{selectedSchool.name}</p>}
               <label htmlFor="academic-year">Tahun ajaran</label>
-              <select id="academic-year" value={yearID} disabled={loadingYears || years.length === 0 || saving} onChange={(event) => { setYearID(event.target.value); setMessage(""); }}>
+              <select id="academic-year" value={yearID} disabled={loadingYears || years.length === 0 || saving} onChange={(event) => { setClassID(""); setYearID(event.target.value); setMessage(""); }}>
                 {years.map((year) => <option value={year.id} key={year.id}>{year.name}{year.is_current ? " (Aktif)" : ""}</option>)}
               </select>
               {loadingYears ? <p className="muted">Memuat tahun ajaran...</p> : years.length === 0 ? (
@@ -149,13 +151,14 @@ export default function SchoolClassesPage() {
               ) : (
                 <div className="ranking-table-wrap">
                   <table className="ranking-table">
-                    <thead><tr><th>Nama</th><th>Jenjang / tingkat</th><th>Tahun ajaran</th></tr></thead>
+                    <thead><tr><th>Nama</th><th>Jenjang / tingkat</th><th>Tahun ajaran</th><th>Penugasan</th></tr></thead>
                     <tbody>
                       {classes.map((item) => (
                         <tr key={item.id}>
                           <td>{item.name}</td>
                           <td>{item.grade_level}</td>
                           <td>{selectedYear?.name ?? item.academic_year_id}</td>
+                          <td><button className="button secondary" type="button" onClick={() => setClassID(item.id)}>Kelola anggota</button></td>
                         </tr>
                       ))}
                     </tbody>
@@ -163,6 +166,7 @@ export default function SchoolClassesPage() {
                 </div>
               )}
             </section>
+            {classID && <ClassAssignmentsPanel key={`${schoolID}-${classID}`} schoolID={schoolID} classID={classID} className={classes.find((item) => item.id === classID)?.name ?? ""} />}
           </>
         )}
       </div>

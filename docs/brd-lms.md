@@ -213,7 +213,17 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
   impor harus dibatalkan dan konflik identitas dilaporkan.
 - Admin dapat membuat kelas/rombel dan tahun ajaran.
 - Guru dapat ditugaskan ke kelas dan mata pelajaran.
-- Siswa dapat ditempatkan pada satu atau beberapa kelas sesuai kebijakan.
+- Siswa hanya dapat aktif pada satu kelas per tahun ajaran; penempatan ke kelas lain memindahkan status kelas sebelumnya dan mempertahankan riwayat.
+- Penugasan guru dicatat untuk pasangan kelas dan mata pelajaran; akses nilai e-Rapor masih mengikuti kebijakan yang ada dan belum dibatasi berdasarkan penugasan tersebut.
+- Sebelum migrasi `000082`, periksa data penempatan aktif ganda menggunakan query berikut dan selesaikan setiap konflik berdasarkan keputusan sekolah; migrasi menolak konflik, bukan mengubah riwayat secara otomatis:
+
+  ```sql
+  SELECT sc.school_id, sc.academic_year_id, cs.student_user_id, COUNT(*) AS active_classes
+  FROM class_students cs JOIN school_classes sc ON sc.id = cs.class_id
+  WHERE cs.status = 'active'
+  GROUP BY sc.school_id, sc.academic_year_id, cs.student_user_id
+  HAVING COUNT(*) > 1;
+  ```
 - Sistem harus menyediakan pencarian, filter, aktivasi, penangguhan, dan export.
 
 ### FR-05. Materi dan bank soal
@@ -425,7 +435,7 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 
 ### Fase 2 - Fitur LMS institusi
 
-- Pengelolaan tahun ajaran, kelas/rombel, dan mata pelajaran per sekolah tersedia; kelas terikat ke tahun ajaran dan data dikelola operator. Penugasan siswa/guru ke kelas menyusul.
+- Pengelolaan tahun ajaran, kelas/rombel, mata pelajaran dan penugasan siswa/guru per sekolah tersedia; kelas terikat ke tahun ajaran dan penugasan dikelola operator. Migrasi 000082 harus diterapkan setelah konflik penempatan aktif lama diselesaikan.
 - Import/export siswa dan guru.
 - Penugasan guru.
 - Laporan institusi.

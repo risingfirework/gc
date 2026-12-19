@@ -52,6 +52,16 @@ func (s *schoolImportServiceStub) ListSchoolSubjects(context.Context, string, st
 	return nil, nil
 }
 
+func (s *schoolImportServiceStub) ListClassAssignments(context.Context, string, string, string) (*domain.ClassAssignments, error) {
+	return nil, nil
+}
+func (s *schoolImportServiceStub) AssignClassStudent(context.Context, string, string, string, string) error {
+	return nil
+}
+func (s *schoolImportServiceStub) AssignClassTeacher(context.Context, string, string, string, string, string) error {
+	return nil
+}
+
 func (s *schoolImportServiceStub) CreateSchoolSubject(context.Context, string, string, domain.CreateSchoolSubjectRequest) (*domain.SchoolSubject, error) {
 	return nil, nil
 }

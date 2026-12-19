@@ -111,6 +111,27 @@ func (s *SchoolServiceImpl) CreateSchoolSubject(ctx context.Context, actorID, sc
 	return s.repository.CreateSchoolSubject(ctx, actorID, schoolID, input)
 }
 
+func (s *SchoolServiceImpl) ListClassAssignments(ctx context.Context, actorID, schoolID, classID string) (*domain.ClassAssignments, error) {
+	if !validUUID(schoolID) || !validUUID(classID) {
+		return nil, domain.ErrInvalidAssignment
+	}
+	return s.repository.ListClassAssignments(ctx, actorID, schoolID, classID)
+}
+
+func (s *SchoolServiceImpl) AssignClassStudent(ctx context.Context, actorID, schoolID, classID, userID string) error {
+	if !validUUID(schoolID) || !validUUID(classID) || !validUUID(userID) {
+		return domain.ErrInvalidAssignment
+	}
+	return s.repository.AssignClassStudent(ctx, actorID, schoolID, classID, userID)
+}
+
+func (s *SchoolServiceImpl) AssignClassTeacher(ctx context.Context, actorID, schoolID, classID, userID, subjectID string) error {
+	if !validUUID(schoolID) || !validUUID(classID) || !validUUID(userID) || !validUUID(subjectID) {
+		return domain.ErrInvalidAssignment
+	}
+	return s.repository.AssignClassTeacher(ctx, actorID, schoolID, classID, userID, subjectID)
+}
+
 func (s *SchoolServiceImpl) UpdateBranding(ctx context.Context, actorID, schoolID string, input domain.UpdateSchoolBrandingRequest) (*domain.School, error) {
 	input.Name = strings.TrimSpace(input.Name)
 	input.LogoURL = strings.TrimSpace(input.LogoURL)
