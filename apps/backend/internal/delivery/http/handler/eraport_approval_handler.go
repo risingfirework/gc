@@ -56,6 +56,10 @@ func (h *EReportApprovalHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
+	if errors.Is(err, domain.ErrApprovalAccessDenied) {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "list report approvals", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal server error")

@@ -319,8 +319,8 @@ export type ClassAssignments = {
   students: { id: string; user_id: string; name: string; email: string; status: string }[];
   teachers: { id: string; user_id: string; name: string; email: string; subject_id: string; subject_name: string }[];
 };
-export type ReportCardSummary = { id: string; report_period_id: string; period_name: string; semester: string; student_id: string; student_name: string; nisn?: string; class_id: string; class_name: string; status: string; created_at: string; updated_at: string };
-export type ReportGrade = { id: string; report_card_id: string; subject_id: string; teacher_id: string; score?: number; predicate: string; description: string; updated_at: string };
+export type ReportCardSummary = { id: string; report_period_id: string; period_name: string; semester: string; student_id: string; student_name: string; nisn?: string; class_id: string; class_name: string; status: string; created_at: string; updated_at: string; editable_subjects: { id: string; name: string }[]; can_edit_components: boolean; can_approve_teacher: boolean; can_approve_principal: boolean; can_issue_document: boolean };
+export type ReportGrade = { id: string; report_card_id: string; subject_id: string; subject_name: string; teacher_id: string; score?: number; predicate: string; description: string; updated_at: string };
 export type ReportAttendance = { report_card_id: string; sick_days: number; permission_days: number; absent_days: number; note: string; updated_at: string };
 export type ReportExtracurricular = { id: string; report_card_id: string; name: string; predicate: string; description: string; updated_at: string };
 export type ReportNote = { id: string; report_card_id: string; note_type: string; content: string; author_id: string; updated_at: string };
@@ -439,7 +439,7 @@ export const api = {
     return (await http.get<{ approvals: ReportApproval[] }>(`/schools/${schoolID}/report-cards/${cardID}/approvals`)).data.approvals;
   },
   async reportAttendance(schoolID: string, cardID: string) {
-    return (await http.get<{ attendance: ReportAttendance }>(`/schools/${schoolID}/report-cards/${cardID}/attendance`)).data.attendance;
+    return (await http.get<{ attendance: ReportAttendance | null }>(`/schools/${schoolID}/report-cards/${cardID}/attendance`)).data.attendance;
   },
   async reportExtracurriculars(schoolID: string, cardID: string) {
     return (await http.get<{ extracurriculars: ReportExtracurricular[] }>(`/schools/${schoolID}/report-cards/${cardID}/extracurriculars`)).data.extracurriculars;

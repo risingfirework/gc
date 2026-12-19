@@ -62,8 +62,10 @@ func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]do
 	rows, err := r.db.Query(ctx, `
 		SELECT s.id, s.name, COALESCE(s.npsn, ''), s.address, s.phone, s.email, s.logo_url, s.primary_color, s.created_at, s.updated_at
 		FROM schools s
-		JOIN school_memberships sm ON sm.school_id = s.id
-		WHERE sm.user_id = $1 AND sm.status = 'active'
+		WHERE EXISTS (
+			SELECT 1 FROM school_memberships sm
+			WHERE sm.school_id = s.id AND sm.user_id = $1 AND sm.status = 'active'
+		)
 		ORDER BY s.name, s.id
 	`, userID)
 	if err != nil {

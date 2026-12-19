@@ -29,6 +29,10 @@ type cbtStub struct {
 }
 
 type reportCardRouterStub struct{}
+type reportGradeRouterStub struct{}
+type reportApprovalRouterStub struct{}
+type reportCommonRouterStub struct{}
+type reportDocumentRouterStub struct{ domain.DocumentService }
 
 type schoolRouterStub struct{}
 
@@ -120,6 +124,40 @@ func (reportCardRouterStub) GetCard(_ context.Context, _, _, cardID string) (*do
 	return &domain.ReportCardSummary{ID: cardID}, nil
 }
 
+func (reportGradeRouterStub) List(context.Context, string, string, string) ([]domain.ReportCardGrade, error) {
+	return []domain.ReportCardGrade{}, nil
+}
+func (reportGradeRouterStub) Upsert(context.Context, string, string, string, domain.UpsertReportCardGradeRequest) (*domain.ReportCardGrade, error) {
+	return &domain.ReportCardGrade{}, nil
+}
+func (reportApprovalRouterStub) List(context.Context, string, string, string) ([]domain.ReportCardApproval, error) {
+	return []domain.ReportCardApproval{}, nil
+}
+func (reportApprovalRouterStub) Approve(context.Context, string, string, string, domain.ApproveReportCardRequest) (*domain.ReportCardApproval, error) {
+	return &domain.ReportCardApproval{}, nil
+}
+func (reportCommonRouterStub) GetAttendance(context.Context, string, string, string) (*domain.ReportAttendance, error) {
+	return nil, nil
+}
+func (reportCommonRouterStub) ListExtracurriculars(context.Context, string, string, string) ([]domain.ReportExtracurricular, error) {
+	return []domain.ReportExtracurricular{}, nil
+}
+func (reportCommonRouterStub) ListNotes(context.Context, string, string, string) ([]domain.ReportNote, error) {
+	return []domain.ReportNote{}, nil
+}
+func (reportCommonRouterStub) UpsertAttendance(context.Context, string, string, string, domain.UpsertAttendanceRequest) (*domain.ReportAttendance, error) {
+	return &domain.ReportAttendance{}, nil
+}
+func (reportCommonRouterStub) UpsertExtracurricular(context.Context, string, string, string, domain.UpsertExtracurricularRequest) (*domain.ReportExtracurricular, error) {
+	return &domain.ReportExtracurricular{}, nil
+}
+func (reportCommonRouterStub) UpsertNote(context.Context, string, string, string, domain.UpsertReportNoteRequest) (*domain.ReportNote, error) {
+	return &domain.ReportNote{}, nil
+}
+func (reportDocumentRouterStub) IssueReportCard(context.Context, string, string, string, domain.IssueReportDocumentRequest) (*domain.IssuedDocument, error) {
+	return &domain.IssuedDocument{}, nil
+}
+
 func (s cbtStub) LookupCBT(context.Context, string, string) ([]domain.CBTLookupPackage, error) {
 	return nil, nil
 }
@@ -177,6 +215,41 @@ func TestRouterReportCardDetailRoute(t *testing.T) {
 	}
 	if !strings.Contains(response.Body.String(), `"id":"75000000-0000-0000-0000-000000000001"`) {
 		t.Fatalf("report card detail body = %s", response.Body.String())
+	}
+}
+
+func TestRouterReportCardRoutesWithAllServices(t *testing.T) {
+	auth := authStub{validate: func(context.Context, string) (*domain.AuthClaims, error) {
+		return &domain.AuthClaims{UserID: "actor-id"}, nil
+	}}
+	router := NewRouter(auth, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), "", RouterOptions{
+		School: schoolRouterStub{}, EReportCard: reportCardRouterStub{}, EReportGrade: reportGradeRouterStub{},
+		EReportApproval: reportApprovalRouterStub{}, EReportCommon: reportCommonRouterStub{}, Document: reportDocumentRouterStub{},
+	})
+	base := "/api/v1/schools/school/report-cards/card"
+	for _, tc := range []struct {
+		method, suffix string
+		status         int
+	}{
+		{http.MethodGet, "", http.StatusOK},
+		{http.MethodGet, "/grades", http.StatusOK}, {http.MethodGet, "/grades/", http.StatusOK},
+		{http.MethodPost, "/grades", http.StatusOK}, {http.MethodPost, "/grades/", http.StatusOK},
+		{http.MethodGet, "/approvals", http.StatusOK}, {http.MethodGet, "/approvals/", http.StatusOK},
+		{http.MethodPost, "/approvals", http.StatusOK}, {http.MethodPost, "/approvals/", http.StatusOK},
+		{http.MethodGet, "/attendance", http.StatusOK}, {http.MethodPut, "/attendance", http.StatusOK},
+		{http.MethodGet, "/extracurriculars", http.StatusOK}, {http.MethodPut, "/extracurriculars", http.StatusOK},
+		{http.MethodGet, "/notes", http.StatusOK}, {http.MethodPut, "/notes", http.StatusOK},
+		{http.MethodPost, "/documents", http.StatusCreated}, {http.MethodPost, "/documents/", http.StatusCreated},
+	} {
+		t.Run(tc.method+tc.suffix, func(t *testing.T) {
+			request := httptest.NewRequest(tc.method, base+tc.suffix, strings.NewReader("{}"))
+			request.Header.Set("Authorization", "Bearer test-token")
+			response := httptest.NewRecorder()
+			router.ServeHTTP(response, request)
+			if response.Code != tc.status {
+				t.Fatalf("status = %d, want %d; body=%s", response.Code, tc.status, response.Body.String())
+			}
+		})
 	}
 }
 

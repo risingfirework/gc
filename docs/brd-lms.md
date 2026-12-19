@@ -214,7 +214,8 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 - Admin dapat membuat kelas/rombel dan tahun ajaran.
 - Guru dapat ditugaskan ke kelas dan mata pelajaran.
 - Siswa hanya dapat aktif pada satu kelas per tahun ajaran; penempatan ke kelas lain memindahkan status kelas sebelumnya dan mempertahankan riwayat.
-- Penugasan guru dicatat untuk pasangan kelas dan mata pelajaran; akses nilai e-Rapor masih mengikuti kebijakan yang ada dan belum dibatasi berdasarkan penugasan tersebut.
+- Guru dapat membaca e-Rapor kelas yang ditugaskan, termasuk nilai seluruh mata pelajaran, tetapi hanya dapat mengisi nilai untuk pasangan kelas dan mata pelajaran yang diampunya. Akses rapor lama mengikuti kelas yang tercatat pada rapor, termasuk setelah siswa berpindah.
+- Operator dan kepala sekolah mempertahankan akses sesuai perannya; siswa hanya dapat membaca rapornya sendiri. Keanggotaan sekolah harus aktif dan setiap peran aktif pengguna berlaku sesuai haknya.
 - Sebelum migrasi `000082`, periksa data penempatan aktif ganda menggunakan query berikut dan selesaikan setiap konflik berdasarkan keputusan sekolah; migrasi menolak konflik, bukan mengubah riwayat secara otomatis:
 
   ```sql

@@ -15,6 +15,7 @@ type ReportCardGrade struct {
 	ID           string    `json:"id"`
 	ReportCardID string    `json:"report_card_id"`
 	SubjectID    string    `json:"subject_id"`
+	SubjectName  string    `json:"subject_name"`
 	TeacherID    string    `json:"teacher_id"`
 	Score        *float64  `json:"score,omitempty"`
 	Predicate    string    `json:"predicate"`

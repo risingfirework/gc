@@ -50,6 +50,10 @@ func (h *EReportCommonHandler) ExtracurricularList(w http.ResponseWriter, r *htt
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
+	if errors.Is(err, domain.ErrCommonReportAccessDenied) {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "list report extracurriculars", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal server error")
@@ -67,6 +71,10 @@ func (h *EReportCommonHandler) NoteList(w http.ResponseWriter, r *http.Request) 
 	items, err := h.service.ListNotes(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), chi.URLParam(r, "reportCardID"))
 	if errors.Is(err, domain.ErrInvalidReportNote) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if errors.Is(err, domain.ErrCommonReportAccessDenied) {
+		writeError(w, http.StatusForbidden, err.Error())
 		return
 	}
 	if err != nil {

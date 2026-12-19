@@ -644,8 +644,7 @@ func TestIntegrationSchoolRelationsAreTenantScoped(t *testing.T) {
 }
 
 func TestIntegrationEReportMutationsWriteTenantAuditLogs(t *testing.T) {
-	_, testURL := waitForTestDatabase(t)
-	pool := applyMigrations(t, testURL)
+	pool := applyMigrations(t, assignmentTestDatabase(t))
 	ctx := context.Background()
 
 	var schoolID, academicYearID, classID, subjectID string
@@ -702,6 +701,12 @@ func TestIntegrationEReportMutationsWriteTenantAuditLogs(t *testing.T) {
 		`, schoolID, membership.userID, membership.role); err != nil {
 			t.Fatalf("create %s membership: %v", membership.role, err)
 		}
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO class_subject_teachers (school_id, class_id, subject_id, teacher_user_id)
+		VALUES ($1, $2, $3, $4)
+	`, schoolID, classID, subjectID, teacher.ID); err != nil {
+		t.Fatalf("assign teacher: %v", err)
 	}
 
 	var classStudentID string

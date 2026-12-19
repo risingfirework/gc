@@ -56,6 +56,10 @@ func (h *EReportGradeHandler) List(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
 	}
+	if errors.Is(err, domain.ErrGradeAccessDenied) {
+		writeError(w, http.StatusForbidden, err.Error())
+		return
+	}
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "list report grades", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal server error")

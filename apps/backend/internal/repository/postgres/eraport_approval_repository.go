@@ -34,7 +34,13 @@ func (r *EReportApprovalRepository) Approve(ctx context.Context, actorID, school
 		) AND EXISTS (
 			SELECT 1 FROM report_cards rc
 			JOIN report_periods rp ON rp.id = rc.report_period_id
+			JOIN class_students cs ON cs.id = rc.class_student_id AND cs.school_id = rp.school_id
+			JOIN school_classes sc ON sc.id = cs.class_id AND sc.school_id = rp.school_id AND sc.academic_year_id = rp.academic_year_id
 			WHERE rc.id = $1 AND rp.school_id = $6
+			  AND ($3::text <> 'teacher' OR EXISTS (
+			    SELECT 1 FROM class_subject_teachers cst
+			    WHERE cst.school_id = rp.school_id AND cst.class_id = cs.class_id AND cst.teacher_user_id = $2
+			  ))
 		) AND (
 			$3::text <> 'principal' OR EXISTS (
 				SELECT 1 FROM report_card_approvals previous
@@ -119,13 +125,14 @@ func (r *EReportApprovalRepository) Approve(ctx context.Context, actorID, school
 }
 
 func (r *EReportApprovalRepository) List(ctx context.Context, actorID, schoolID, reportCardID string) ([]domain.ReportCardApproval, error) {
+	if err := requireReportRead(ctx, r.db, actorID, schoolID, reportCardID, domain.ErrApprovalAccessDenied); err != nil {
+		return nil, err
+	}
 	rows, err := r.db.Query(ctx, `
 		SELECT a.id, a.report_card_id, a.approver_user_id, a.role, a.status, a.comment, a.approved_at
-		FROM report_card_approvals a
-		JOIN report_cards rc ON rc.id = a.report_card_id
-		JOIN report_periods rp ON rp.id = rc.report_period_id
-		JOIN school_memberships sm ON sm.school_id = rp.school_id
-		WHERE rp.school_id = $1 AND rc.id = $2 AND sm.user_id = $3 AND sm.status = 'active'
+		`+reportCardJoins+`
+		JOIN report_card_approvals a ON a.report_card_id = rc.id
+		WHERE rp.school_id = $1 AND rc.id = $2 AND `+reportAccess("$3", true)+`
 		ORDER BY a.role
 	`, schoolID, reportCardID, actorID)
 	if err != nil {

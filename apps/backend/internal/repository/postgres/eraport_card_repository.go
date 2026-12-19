@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,19 +17,24 @@ func NewEReportCardRepository(db *pgxpool.Pool) *EReportCardRepository {
 	return &EReportCardRepository{db: db}
 }
 
-const reportCardSummaryQuery = `
+var reportCardSummaryQuery = `
 	SELECT rc.id, rc.report_period_id, rp.name, rp.semester,
 	       u.id, u.name, COALESCE(u.nisn, ''), sc.id, sc.name,
-	       rc.status, rc.created_at, rc.updated_at
-	FROM report_cards rc
-	JOIN report_periods rp ON rp.id = rc.report_period_id
-	JOIN class_students cs ON cs.id = rc.class_student_id
+	       rc.status, rc.created_at, rc.updated_at,
+	       COALESCE((SELECT jsonb_agg(jsonb_build_object('id', ss.id, 'name', ss.name) ORDER BY ss.name, ss.id)
+	         FROM class_subject_teachers cst
+	         JOIN school_subjects ss ON ss.id = cst.subject_id AND ss.school_id = rp.school_id
+	         WHERE cst.school_id = rp.school_id AND cst.class_id = cs.class_id AND cst.teacher_user_id = $2
+	           AND EXISTS (SELECT 1 FROM school_memberships m WHERE m.school_id = rp.school_id AND m.user_id = $2 AND m.role = 'teacher' AND m.status = 'active')
+	       ), '[]'::jsonb),
+	       ` + reportAccess("$2", false) + `,
+	       EXISTS (SELECT 1 FROM school_memberships m WHERE m.school_id = rp.school_id AND m.user_id = $2 AND m.role = 'teacher' AND m.status = 'active')
+	         AND ` + strings.ReplaceAll(reportTeacherAssignment, ":actor", "$2") + `,
+	       EXISTS (SELECT 1 FROM school_memberships m WHERE m.school_id = rp.school_id AND m.user_id = $2 AND m.role = 'principal' AND m.status = 'active'),
+	       EXISTS (SELECT 1 FROM school_memberships m WHERE m.school_id = rp.school_id AND m.user_id = $2 AND m.role IN ('operator', 'principal') AND m.status = 'active')
+	` + reportCardJoins + `
 	JOIN users u ON u.id = cs.student_user_id
-	JOIN school_classes sc ON sc.id = cs.class_id
-	JOIN school_memberships sm ON sm.school_id = rp.school_id
-	WHERE rp.school_id = $1 AND sm.user_id = $2 AND sm.status = 'active'
-	  AND (sm.role IN ('operator', 'teacher', 'principal') OR cs.student_user_id = $2)
-`
+	WHERE rp.school_id = $1 AND ` + reportAccess("$2", true)
 
 func scanReportCard(row pgx.Row) (*domain.ReportCardSummary, error) {
 	var item domain.ReportCardSummary
@@ -36,6 +42,8 @@ func scanReportCard(row pgx.Row) (*domain.ReportCardSummary, error) {
 		&item.ID, &item.ReportPeriodID, &item.PeriodName, &item.Semester,
 		&item.StudentID, &item.StudentName, &item.NISN, &item.ClassID, &item.ClassName,
 		&item.Status, &item.CreatedAt, &item.UpdatedAt,
+		&item.EditableSubjects, &item.CanEditComponents, &item.CanApproveTeacher,
+		&item.CanApprovePrincipal, &item.CanIssueDocument,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrReportCardAccessDenied
