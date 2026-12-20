@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { APIError, api, ExamStartResponse, ScreenLockResponse, SiteSettings, SubmitExamResponse, SESSION_INVALID_EVENT, tokenStore, scoreCategory } from "@/services/api";
-import { consumeLegacyCBTToken, forgetCBTToken, readCBTToken, readLegacyCBTToken, rememberCBTToken } from "@/services/cbtToken";
+import { APIError, api, ExamStartResponse, School, ScreenLockResponse, SiteSettings, SubmitExamResponse, SESSION_INVALID_EVENT, tokenStore, scoreCategory } from "@/services/api";
+import { consumeLegacyCBTToken, forgetCBTSchool, forgetCBTToken, readCBTSchool, readCBTToken, readLegacyCBTToken, rememberCBTSchool, rememberCBTToken } from "@/services/cbtToken";
 import { AntiCheatEvent, useAntiCheat } from "@/hooks/useAntiCheat";
 import { useCBTAutoSave } from "@/hooks/useCBTAutoSave";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -27,8 +27,14 @@ export default function ExamClient({ examID }: { examID: string }) {
   const [starting, setStarting] = useState(true);
   const [tokenGate, setTokenGate] = useState(false);
   const [tokenInvalid, setTokenInvalid] = useState("");
-  const [cbtToken, setCbtToken] = useState("");
   const [attemptedToken, setAttemptedToken] = useState(() => readLegacyCBTToken() || readCBTToken(examID));
+  const [cbtToken, setCbtToken] = useState(attemptedToken);
+  const [schoolContext, setSchoolContext] = useState<string | null>(() => readCBTSchool(examID));
+  const [schoolChoice, setSchoolChoice] = useState(() => readCBTSchool(examID) ?? "personal");
+  const [studentSchools, setStudentSchools] = useState<School[]>([]);
+  const [schoolsLoaded, setSchoolsLoaded] = useState(false);
+  const [schoolsError, setSchoolsError] = useState("");
+  const [schoolMismatch, setSchoolMismatch] = useState(false);
   const [startAttempt, setStartAttempt] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [confirmSubmit, setConfirmSubmit] = useState(false);
@@ -46,6 +52,7 @@ export default function ExamClient({ examID }: { examID: string }) {
   // di-refresh) perlu dikirim ulang setelah sesi dimuat kembali.
   const localOnlyAnswersRef = useRef<Map<string, string>>(new Map());
   const { queueAnswer, flushAll, state: autoSaveState } = useCBTAutoSave(exam?.user_exam_id ?? null);
+  const needsSchoolOptions = tokenGate || Boolean(attemptedToken && schoolContext === null);
 
   useEffect(() => { api.siteSettings().then(setSettings).catch(() => undefined); }, []);
   useEffect(() => {
@@ -56,16 +63,36 @@ export default function ExamClient({ examID }: { examID: string }) {
     if (legacy) rememberCBTToken(examID, legacy);
   }, [examID]);
   useEffect(() => {
-    if (result) forgetCBTToken(examID);
+    if (result) {
+      forgetCBTToken(examID);
+      forgetCBTSchool(examID);
+    }
   }, [examID, result]);
   useEffect(() => {
+    if (!needsSchoolOptions) return;
     let active = true;
-    const start = api.startExam(examID, attemptedToken);
+    api.schools().then((items) => {
+      if (active) setStudentSchools(items.filter((school) => school.is_student));
+    }).catch((reason) => {
+      if (active) setSchoolsError(reason instanceof Error ? reason.message : "Daftar sekolah gagal dimuat.");
+    }).finally(() => {
+      if (!active) return;
+      setSchoolsLoaded(true);
+      setTokenGate(true);
+      setStarting(false);
+    });
+    return () => { active = false; };
+  }, [needsSchoolOptions]);
+  useEffect(() => {
+    if (attemptedToken && schoolContext === null) return;
+    let active = true;
+    const start = api.startExam(examID, attemptedToken, attemptedToken ? schoolContext ?? undefined : undefined);
     start.then((payload) => {
       if (!active) return;
       const offset = Date.parse(payload.server_time) - Date.now();
       clockOffsetRef.current = offset;
       setClockOffset(offset);
+      setTokenGate(false);
       setExam(payload);
       setRemainingSeconds(payload.remaining_seconds);
       setPaused(Boolean(payload.paused));
@@ -100,13 +127,26 @@ export default function ExamClient({ examID }: { examID: string }) {
       } else if (message.includes("salah")) {
         setTokenGate(true);
         setTokenInvalid(message);
+      } else if (message.includes("pilihan sekolah lain")) {
+        setTokenGate(true);
+        setSchoolMismatch(true);
+        setTokenInvalid(message);
+      } else if (message.includes("sekolah tidak tersedia")) {
+        setTokenGate(true);
+        setTokenInvalid(message);
+      } else if (schoolContext === "resume" && message.includes("user exam not found")) {
+        forgetCBTSchool(examID);
+        setSchoolContext(null);
+        setSchoolChoice("personal");
+        setTokenGate(true);
+        setTokenInvalid("Ujian sebelumnya sudah selesai atau tidak tersedia. Pilih kembali tujuan hasil.");
       } else {
         setTokenGate(false);
         setError(message || "Ujian tidak dapat dimuat.");
       }
     }).finally(() => { if (active) setStarting(false); });
     return () => { active = false; };
-  }, [examID, attemptedToken, startAttempt]);
+  }, [examID, attemptedToken, schoolContext, startAttempt]);
 
   useEffect(() => {
     if (!exam) return;
@@ -374,7 +414,37 @@ export default function ExamClient({ examID }: { examID: string }) {
   }
 
   if (result) return <main className="auth"><section className="card result-card"><p className="eyebrow">Hasil ujian</p><div className="result-score">{result.total_score.toFixed(2)}</div><h2 className={result.passed ? "passed" : "failed"}>{scoreCategory(result.total_score, settings?.score_categories).label}</h2><p>Passing score: {result.passing_score}</p><div className="actions"><Link className="button" href={`/dashboard/results/${result.user_exam_id}`}>Lihat analitik</Link><Link className="button secondary" href="/dashboard">Dashboard</Link></div></section></main>;
-  if (tokenGate && !exam) return <main className="auth"><section className="card exam-token-card"><p className="eyebrow">Ujian CBT</p><h2>Masukkan kode rahasia (token)</h2><p className="auth-intro">Masukkan token CBT yang diberikan oleh pengawas atau guru Anda untuk memulai ujian.</p>{tokenInvalid && <p className="error">{tokenInvalid}</p>}<form onSubmit={(event) => { event.preventDefault(); const token = cbtToken.trim().toUpperCase(); rememberCBTToken(examID, token); setTokenInvalid(""); setError(""); setStarting(true); setAttemptedToken(token); setStartAttempt((attempt) => attempt + 1); }}><input className="exam-token-input" autoFocus value={cbtToken} onChange={(event) => setCbtToken(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={8} placeholder="cth: 9K4PT2" required /><button className="button full" type="submit" disabled={starting}>{starting ? "Memeriksa..." : "Mulai ujian"}</button></form><Link className="button secondary exam-token-back" href="/dashboard">Kembali ke dashboard</Link></section></main>;
+  const schoolChoiceAvailable = schoolChoice === "personal" || studentSchools.some((school) => school.id === schoolChoice);
+  if (tokenGate && !exam) return <main className="auth"><section className="card exam-token-card">
+    <p className="eyebrow">Ujian CBT</p><h2>Mulai ujian</h2>
+    <p className="auth-intro">Masukkan token dari pengawas dan pilih apakah hasil dibagikan ke sekolah.</p>
+    {tokenInvalid && <p className="error" role="alert">{tokenInvalid}</p>}
+    {schoolsError && <p className="error" role="alert">Daftar sekolah gagal dimuat: {schoolsError}. Anda tetap dapat memilih ujian mandiri.</p>}
+    <form onSubmit={(event) => {
+      event.preventDefault();
+      const token = cbtToken.trim().toUpperCase();
+      rememberCBTToken(examID, token);
+      rememberCBTSchool(examID, schoolChoice);
+      setTokenInvalid(""); setError(""); setSchoolMismatch(false); setStarting(true);
+      setSchoolContext(schoolChoice); setAttemptedToken(token); setStartAttempt((attempt) => attempt + 1);
+    }}>
+      <label htmlFor="cbt-token">Token CBT</label>
+      <input id="cbt-token" className="exam-token-input" autoFocus value={cbtToken} onChange={(event) => setCbtToken(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} maxLength={8} placeholder="cth: 9K4PT2" required />
+      <label htmlFor="cbt-school">Bagikan hasil ke</label>
+      <select id="cbt-school" value={schoolChoice} onChange={(event) => setSchoolChoice(event.target.value)} disabled={!schoolsLoaded || starting}>
+        <option value="personal">Tidak dibagikan (mandiri)</option>
+        {!schoolChoiceAvailable && <option value={schoolChoice} disabled>Sekolah sebelumnya tidak tersedia; pilih ulang</option>}
+        {studentSchools.map((school) => <option key={school.id} value={school.id}>{school.name}</option>)}
+      </select>
+      <p className="muted">Pilihan berlaku untuk ujian ini dan tidak dapat diubah setelah mulai. Kelas aktif saat mulai dicatat sebagai riwayat.</p>
+      <button className="button full" type="submit" disabled={starting || !schoolsLoaded || !schoolChoiceAvailable}>{starting ? "Memeriksa..." : "Mulai ujian"}</button>
+    </form>
+    {schoolMismatch && <button className="button secondary full" type="button" disabled={starting} onClick={() => {
+      rememberCBTSchool(examID, "resume");
+      setTokenInvalid(""); setStarting(true); setSchoolContext("resume"); setStartAttempt((attempt) => attempt + 1);
+    }}>Lanjutkan dengan pilihan awal</button>}
+    <Link className="button secondary exam-token-back" href="/dashboard">Kembali ke dashboard</Link>
+  </section></main>;
   if (!exam && error) return <main className="auth"><section className="card"><p className="error">{error}</p><Link className="button secondary" href="/dashboard">Kembali</Link></section></main>;
   if (!exam) return <main className="auth"><div className="exam-loader"/><p>Menyiapkan ujian dan menyinkronkan waktu...</p></main>;
   if (!question) return <main className="auth"><p className="error">Soal tidak tersedia.</p></main>;

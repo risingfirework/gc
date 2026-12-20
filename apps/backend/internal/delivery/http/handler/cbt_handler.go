@@ -53,7 +53,11 @@ func (h *CBTHandler) StartExam(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "session invalid")
 		return
 	}
-	response, err := h.cbt.StartExam(r.Context(), claims.UserID, chi.URLParam(r, "id"), cbtTokenFromRequest(r, "cbt_token"), r.Header.Get("X-Device-ID"))
+	var schoolContext []string
+	if r.URL.Query().Has("school_id") {
+		schoolContext = []string{r.URL.Query().Get("school_id")}
+	}
+	response, err := h.cbt.StartExam(r.Context(), claims.UserID, chi.URLParam(r, "id"), cbtTokenFromRequest(r, "cbt_token"), r.Header.Get("X-Device-ID"), schoolContext...)
 	if err != nil {
 		h.handleError(w, r, err)
 		return
@@ -168,9 +172,9 @@ func (h *CBTHandler) handleError(w http.ResponseWriter, r *http.Request, err err
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, domain.ErrExamForbidden), errors.Is(err, domain.ErrExamNotOpen), errors.Is(err, domain.ErrExamClosed), errors.Is(err, domain.ErrCBTTokenRequired), errors.Is(err, domain.ErrCBTTokenInvalid):
 		writeError(w, http.StatusForbidden, err.Error())
-	case errors.Is(err, domain.ErrInvalidAnswer):
+	case errors.Is(err, domain.ErrInvalidAnswer), errors.Is(err, domain.ErrCBTSchoolInvalid):
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
-	case errors.Is(err, domain.ErrExamExpired), errors.Is(err, domain.ErrExamAlreadySubmitted), errors.Is(err, domain.ErrExamSubmissionInProgress), errors.Is(err, domain.ErrExamStillRunning), errors.Is(err, domain.ErrExamPaused), errors.Is(err, domain.ErrExamDeviceMismatch):
+	case errors.Is(err, domain.ErrExamExpired), errors.Is(err, domain.ErrExamAlreadySubmitted), errors.Is(err, domain.ErrExamSubmissionInProgress), errors.Is(err, domain.ErrExamStillRunning), errors.Is(err, domain.ErrExamPaused), errors.Is(err, domain.ErrExamDeviceMismatch), errors.Is(err, domain.ErrCBTSchoolMismatch):
 		writeError(w, http.StatusConflict, err.Error())
 	default:
 		h.logger.ErrorContext(r.Context(), "CBT request failed", "error", err)

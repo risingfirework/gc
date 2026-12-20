@@ -30,6 +30,9 @@ type fakeExamRepository struct {
 	submittedScore float64
 	expired        []domain.ExpiredUserExam
 	shuffle        domain.UserExamShuffle
+	schoolContext  []string
+	schoolError    error
+	startError     error
 }
 
 func (f *fakeExamRepository) EnsureUserExamShuffle(context.Context, string) (*domain.UserExamShuffle, error) {
@@ -47,7 +50,14 @@ func (f *fakeExamRepository) LookupCBTByToken(context.Context, string, string) (
 func (f *fakeExamRepository) ListExamsByPackage(context.Context, string, string) ([]domain.ExamSummary, error) {
 	return nil, nil
 }
-func (f *fakeExamRepository) StartOrGetUserExam(context.Context, string, string, time.Time) (*domain.UserExam, error) {
+func (f *fakeExamRepository) ValidateCBTSchoolContext(context.Context, string, string, string, time.Time) error {
+	return f.schoolError
+}
+func (f *fakeExamRepository) StartOrGetUserExam(_ context.Context, _, _ string, _ time.Time, schoolContext ...string) (*domain.UserExam, error) {
+	f.schoolContext = schoolContext
+	if f.startError != nil {
+		return nil, f.startError
+	}
 	attempt := f.attempt
 	return &attempt, nil
 }
@@ -93,6 +103,21 @@ func (f *fakeExamRepository) HasOngoingExam(context.Context, string) (bool, erro
 type fakeExamAccessRepository struct {
 	active  map[string]bool
 	granted []string
+}
+
+type fakeCBTCapacity struct {
+	calls    int
+	releases int
+}
+
+func (f *fakeCBTCapacity) ReserveCBTStudentUsage(context.Context, string, string, time.Time) (bool, error) {
+	f.calls++
+	return true, nil
+}
+
+func (f *fakeCBTCapacity) ReleaseCBTStudentUsage(context.Context, string, string, time.Time) error {
+	f.releases++
+	return nil
 }
 
 func (f *fakeExamAccessRepository) HasActivePackage(_ context.Context, userID, packageID string, _ time.Time) (bool, error) {
@@ -178,6 +203,44 @@ func TestStartExamDoesNotExposeCorrectAnswers(t *testing.T) {
 	}
 	if cache.timer.UserID != testUserID || response.RemainingSeconds != 1500 {
 		t.Fatalf("unexpected response: %+v", response)
+	}
+}
+
+func TestStartExamSchoolSelection(t *testing.T) {
+	service, exams, _ := newCBTFixture()
+	capacity := &fakeCBTCapacity{}
+	service.WithCapacityRepository(capacity)
+	exams.exam.PackageExamType = "cbt"
+	exams.exam.PackageCBTToken = "ABC123"
+	const schoolID = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"
+	if _, err := service.StartExam(context.Background(), testUserID, testExamID, "ABC123", "", schoolID); err != nil {
+		t.Fatal(err)
+	}
+	if len(exams.schoolContext) != 1 || exams.schoolContext[0] != "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" {
+		t.Fatalf("school selection = %v", exams.schoolContext)
+	}
+	if _, err := service.StartExam(context.Background(), testUserID, testExamID, "ABC123", "", "invalid"); !errors.Is(err, domain.ErrCBTSchoolInvalid) {
+		t.Fatalf("invalid school selection: %v", err)
+	}
+	exams.schoolError = domain.ErrCBTSchoolInvalid
+	if _, err := service.StartExam(context.Background(), testUserID, testExamID, "ABC123", "", schoolID); !errors.Is(err, domain.ErrCBTSchoolInvalid) {
+		t.Fatalf("ineligible school selection: %v", err)
+	}
+	if capacity.calls != 1 {
+		t.Fatalf("invalid selection must not reserve capacity: %d calls", capacity.calls)
+	}
+	exams.schoolError = nil
+	exams.startError = domain.ErrCBTSchoolMismatch
+	if _, err := service.StartExam(context.Background(), testUserID, testExamID, "ABC123", "", schoolID); !errors.Is(err, domain.ErrCBTSchoolMismatch) {
+		t.Fatalf("start mismatch: %v", err)
+	}
+	if capacity.releases != 1 {
+		t.Fatalf("failed start must release new capacity: %d releases", capacity.releases)
+	}
+	exams.startError = nil
+	exams.exam.PackageExamType = "sell"
+	if _, err := service.StartExam(context.Background(), testUserID, testExamID, "", "", "personal"); !errors.Is(err, domain.ErrCBTSchoolInvalid) {
+		t.Fatalf("school selection on non-CBT: %v", err)
 	}
 }
 

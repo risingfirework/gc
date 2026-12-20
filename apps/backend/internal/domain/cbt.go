@@ -19,6 +19,8 @@ var (
 	ErrExamClosed               = errors.New("ujian sudah ditutup sesuai jadwal")
 	ErrCBTTokenRequired         = errors.New("ujian CBT memerlukan kode rahasia (token)")
 	ErrCBTTokenInvalid          = errors.New("kode rahasia (token) CBT salah")
+	ErrCBTSchoolInvalid         = errors.New("sekolah tidak tersedia untuk siswa ini")
+	ErrCBTSchoolMismatch        = errors.New("ujian yang sedang berlangsung sudah memiliki pilihan sekolah lain")
 	ErrInvalidAnswer            = errors.New("invalid selected option")
 	ErrTimerNotFound            = errors.New("exam timer not found")
 	ErrPembahasanNotPublished   = errors.New("pembahasan belum dipublikasikan oleh penyelenggara")
@@ -233,7 +235,8 @@ type ExamRepository interface {
 	GetExamWithQuestions(ctx context.Context, examID string) (*Exam, []Question, error)
 	LookupCBTByToken(ctx context.Context, token, userID string) ([]CBTLookupPackage, error)
 	ListExamsByPackage(ctx context.Context, userID, packageID string) ([]ExamSummary, error)
-	StartOrGetUserExam(ctx context.Context, userID, examID string, startedAt time.Time) (*UserExam, error)
+	ValidateCBTSchoolContext(ctx context.Context, userID, examID, schoolContext string, now time.Time) error
+	StartOrGetUserExam(ctx context.Context, userID, examID string, startedAt time.Time, schoolContext ...string) (*UserExam, error)
 	GetUserExam(ctx context.Context, userExamID, userID string) (*UserExam, *Exam, error)
 	UpsertAnswerFallback(ctx context.Context, userExamID, userID, questionID, selectedOption string) error
 	GetPersistedAnswers(ctx context.Context, userExamID, userID string) (map[string]string, error)
@@ -286,7 +289,7 @@ type CBTRepository interface {
 
 type CBTService interface {
 	LookupCBT(ctx context.Context, userID, token string) ([]CBTLookupPackage, error)
-	StartExam(ctx context.Context, userID, examID, token, deviceID string) (*ExamStartResponse, error)
+	StartExam(ctx context.Context, userID, examID, token, deviceID string, schoolContext ...string) (*ExamStartResponse, error)
 	ListPackageExams(ctx context.Context, userID, packageID string) ([]ExamSummary, error)
 	SyncAnswer(ctx context.Context, userID string, input SyncAnswerRequest) (*SyncAnswerResponse, error)
 	SubmitExam(ctx context.Context, userID, userExamID string) (*SubmitExamResponse, error)

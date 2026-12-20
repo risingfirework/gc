@@ -137,6 +137,14 @@ func TestIntegrationEReportAssignmentAccess(t *testing.T) {
 		return rec
 	}
 	base := "/api/v1/schools/" + school.ID + "/report-cards/"
+	generateBody := fmt.Sprintf(`{"period_id":%q,"class_id":%q}`, periodID, first.ID)
+	request(teacher.ID, http.MethodPost, base+"generate", generateBody, http.StatusForbidden)
+	request(operator.ID, http.MethodPost, base+"generate", `{"period_id":"bad","class_id":"bad"}`, http.StatusUnprocessableEntity)
+	generated := request(operator.ID, http.MethodPost, base+"generate", generateBody, http.StatusOK)
+	var generation domain.GenerateReportCardsResult
+	if err := json.Unmarshal(generated.Body.Bytes(), &generation); err != nil || generation.Created != 0 || generation.Skipped != 1 {
+		t.Fatalf("HTTP generation result: %+v, %v", generation, err)
+	}
 	request(teacher.ID, http.MethodGet, "/api/v1/schools/", "", http.StatusOK)
 	request(teacher.ID, http.MethodGet, "/api/v1/schools/"+school.ID+"/classes?academic_year_id="+year.ID, "", http.StatusOK)
 	request(teacher.ID, http.MethodGet, "/api/v1/schools/"+school.ID+"/report-periods/", "", http.StatusOK)
@@ -176,6 +184,17 @@ func TestIntegrationEReportAssignmentAccess(t *testing.T) {
 	request(teacher.ID, http.MethodPost, base+cardA+"/grades", fmt.Sprintf(`{"subject_id":%q,"score":85}`, science.ID), http.StatusForbidden)
 	request(teacher.ID, http.MethodPost, base+cardA+"/grades", fmt.Sprintf(`{"subject_id":%q,"score":85}`, math.ID), http.StatusOK)
 	request(teacher.ID, http.MethodPost, base+cardA+"/grades/", fmt.Sprintf(`{"subject_id":%q,"score":85}`, math.ID), http.StatusOK)
+	request(teacher.ID, http.MethodGet, base+"summary", "", http.StatusForbidden)
+	request(student.ID, http.MethodGet, base+"summary", "", http.StatusForbidden)
+	request(operator.ID, http.MethodGet, base+"summary?period_id=invalid", "", http.StatusUnprocessableEntity)
+	var summary struct {
+		Items []domain.ReportGradeSummary `json:"summary"`
+	}
+	if err := json.Unmarshal(request(principal.ID, http.MethodGet, base+"summary?period_id="+periodID, "", http.StatusOK).Body.Bytes(), &summary); err != nil ||
+		len(summary.Items) != 1 || summary.Items[0].AverageScore != 85 || summary.Items[0].Count != 1 ||
+		summary.Items[0].ClassID != first.ID || summary.Items[0].TeacherID != teacher.ID || summary.Items[0].SubjectID != math.ID {
+		t.Fatalf("HTTP grade summary: %+v, %v", summary.Items, err)
+	}
 	request(teacher.ID, http.MethodPut, base+cardB+"/attendance", `{"sick_days":1,"permission_days":0,"absent_days":0}`, http.StatusForbidden)
 	request(teacher.ID, http.MethodPut, base+cardA+"/attendance", `{"sick_days":1,"permission_days":0,"absent_days":0}`, http.StatusOK)
 	request(teacher.ID, http.MethodPut, base+cardA+"/notes", `{"note_type":"homeroom","content":"Baik"}`, http.StatusOK)
@@ -335,5 +354,36 @@ func TestIntegrationEReportAssignmentAccess(t *testing.T) {
 	}
 	if card, err := cards.GetCard(ctx, teacher.ID, school.ID, cardA); err != nil || card.ClassID != first.ID {
 		t.Fatalf("historical card after transfer: %+v, %v", card, err)
+	}
+	studentC := user("student-c")
+	if _, err := schools.AddMember(ctx, operator.ID, school.ID, domain.AddSchoolMemberRequest{UserID: studentC.ID, Role: domain.SchoolRoleStudent}); err != nil {
+		t.Fatal(err)
+	}
+	if err := schools.AssignClassStudent(ctx, operator.ID, school.ID, first.ID, studentC.ID); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := cards.GenerateCards(ctx, operator.ID, school.ID, domain.GenerateReportCardsRequest{PeriodID: periodID, ClassID: first.ID}); err != nil || result.Created != 1 {
+		t.Fatalf("generate third student card: %+v, %v", result, err)
+	}
+	var cardC string
+	if err := pool.QueryRow(ctx, `SELECT rc.id FROM report_cards rc JOIN class_students cs ON cs.id=rc.class_student_id
+		WHERE rc.report_period_id=$1 AND cs.student_user_id=$2`, periodID, studentC.ID).Scan(&cardC); err != nil {
+		t.Fatal(err)
+	}
+	score95 := 95.0
+	if _, err := grades.Upsert(ctx, teacher.ID, school.ID, cardC, domain.UpsertReportCardGradeRequest{SubjectID: math.ID, Score: &score95}); err != nil {
+		t.Fatal(err)
+	}
+	summaryRows, err := cards.GradeSummary(ctx, operator.ID, school.ID, periodID)
+	if err != nil || len(summaryRows) != 2 {
+		t.Fatalf("grouped summary: %+v, %v", summaryRows, err)
+	}
+	for _, row := range summaryRows {
+		if row.SubjectID == math.ID && (row.Count != 2 || row.AverageScore != 90 || row.TeacherID != teacher.ID) {
+			t.Fatalf("mathematics average: %+v", row)
+		}
+		if row.SubjectID == science.ID && (row.Count != 1 || row.AverageScore != 85 || row.TeacherID != teacherB.ID) {
+			t.Fatalf("science average: %+v", row)
+		}
 	}
 }

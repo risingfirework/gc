@@ -130,18 +130,53 @@ func TestIntegrationClassAssignments(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT id FROM class_students WHERE class_id=$1 AND student_user_id=$2`, first.ID, student.ID).Scan(&oldID); err != nil {
 		t.Fatal(err)
 	}
-	var periodID, cardID string
-	if err := pool.QueryRow(ctx, `
-		INSERT INTO report_periods (school_id, academic_year_id, name, semester)
-		VALUES ($1,$2,'Ganjil','ganjil') RETURNING id
-	`, school.ID, year.ID).Scan(&periodID); err != nil {
+	period, err := NewEReportRepository(pool).CreatePeriod(ctx, operator.ID, school.ID, domain.CreateReportPeriodRequest{
+		AcademicYearID: year.ID, Name: "Ganjil", Semester: "ganjil",
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := pool.QueryRow(ctx, `INSERT INTO report_cards (report_period_id, class_student_id) VALUES ($1,$2) RETURNING id`, periodID, oldID).Scan(&cardID); err != nil {
+	cards := NewEReportCardRepository(pool)
+	generation := domain.GenerateReportCardsRequest{PeriodID: period.ID, ClassID: first.ID}
+	if _, err := cards.GenerateCards(ctx, teacher.ID, school.ID, generation); !errors.Is(err, domain.ErrReportCardAccessDenied) {
+		t.Fatalf("teacher generating cards: %v", err)
+	}
+	if _, err := cards.GenerateCards(ctx, otherOperator.ID, other.ID, generation); !errors.Is(err, domain.ErrReportCardAccessDenied) {
+		t.Fatalf("cross-school generation: %v", err)
+	}
+	otherYear, err := schools.CreateAcademicYear(ctx, operator.ID, school.ID, domain.CreateAcademicYearRequest{
+		Name: "2027/2028", StartsOn: "2027-07-01", EndsOn: "2028-06-30",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherYearClass, err := schools.CreateSchoolClass(ctx, operator.ID, school.ID, domain.CreateSchoolClassRequest{
+		AcademicYearID: otherYear.ID, Name: "Other year", GradeLevel: "SMA",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cards.GenerateCards(ctx, operator.ID, school.ID, domain.GenerateReportCardsRequest{PeriodID: period.ID, ClassID: otherYearClass.ID}); !errors.Is(err, domain.ErrReportCardAccessDenied) {
+		t.Fatalf("cross-year generation: %v", err)
+	}
+	result, err := cards.GenerateCards(ctx, operator.ID, school.ID, generation)
+	if err != nil || result.Created != 1 || result.Skipped != 0 {
+		t.Fatalf("generate cards: %+v, %v", result, err)
+	}
+	result, err = cards.GenerateCards(ctx, operator.ID, school.ID, generation)
+	if err != nil || result.Created != 0 || result.Skipped != 1 {
+		t.Fatalf("repeat generation: %+v, %v", result, err)
+	}
+	var cardID string
+	if err := pool.QueryRow(ctx, `SELECT id FROM report_cards WHERE report_period_id=$1 AND class_student_id=$2`, period.ID, oldID).Scan(&cardID); err != nil {
 		t.Fatal(err)
 	}
 	if err := schools.AssignClassStudent(ctx, operator.ID, school.ID, second.ID, student.ID); err != nil {
 		t.Fatal(err)
+	}
+	result, err = cards.GenerateCards(ctx, operator.ID, school.ID, domain.GenerateReportCardsRequest{PeriodID: period.ID, ClassID: second.ID})
+	if err != nil || result.Created != 0 || result.Skipped != 1 {
+		t.Fatalf("generation after transfer: %+v, %v", result, err)
 	}
 	var oldStatus string
 	if err := pool.QueryRow(ctx, `SELECT status FROM class_students WHERE id=$1`, oldID).Scan(&oldStatus); err != nil || oldStatus != "transferred" {

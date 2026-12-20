@@ -200,21 +200,124 @@ func (r *ExamRepository) ListExamsByPackage(ctx context.Context, userID, package
 	return exams, nil
 }
 
-func (r *ExamRepository) StartOrGetUserExam(ctx context.Context, userID, examID string, startedAt time.Time) (*domain.UserExam, error) {
-	const query = `
-		INSERT INTO user_exams (user_id, exam_id, status, started_at, shuffle_questions, shuffle_options)
-		SELECT $1, e.id, 'ongoing', $3, e.shuffle_questions, e.shuffle_options
+func (r *ExamRepository) ValidateCBTSchoolContext(ctx context.Context, userID, examID, schoolContext string, now time.Time) error {
+	var ongoing bool
+	var currentSchool string
+	if err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM user_exams WHERE user_id=$1 AND exam_id=$2 AND status='ongoing'),
+		       COALESCE((SELECT school_id::text FROM user_exams WHERE user_id=$1 AND exam_id=$2 AND status='ongoing'), '')
+	`, userID, examID).Scan(&ongoing, &currentSchool); err != nil {
+		return err
+	}
+	if ongoing {
+		if schoolContext != "resume" && schoolContext != currentSchool && !(schoolContext == "personal" && currentSchool == "") {
+			return domain.ErrCBTSchoolMismatch
+		}
+		return nil
+	}
+	if schoolContext == "resume" {
+		return domain.ErrUserExamNotFound
+	}
+	if schoolContext == "personal" {
+		return nil
+	}
+	var eligible bool
+	if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM school_memberships
+		WHERE school_id=$1 AND user_id=$2 AND role='student' AND status='active' AND created_at <= $3)`,
+		schoolContext, userID, now).Scan(&eligible); err != nil {
+		return err
+	}
+	if !eligible {
+		return domain.ErrCBTSchoolInvalid
+	}
+	return nil
+}
+
+func (r *ExamRepository) StartOrGetUserExam(ctx context.Context, userID, examID string, startedAt time.Time, schoolContext ...string) (*domain.UserExam, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	explicit := len(schoolContext) > 0
+	resumeOnly := explicit && schoolContext[0] == "resume"
+	schoolID := ""
+	if explicit && schoolContext[0] != "personal" && !resumeOnly {
+		schoolID = schoolContext[0]
+	}
+
+	var attempt domain.UserExam
+	var existingSchool string
+	err = tx.QueryRow(ctx, `
+		SELECT id, user_id, exam_id, status, started_at, finished_at, total_score, COALESCE(school_id::text, '')
+		FROM user_exams WHERE user_id=$1 AND exam_id=$2 AND status='ongoing' FOR UPDATE
+	`, userID, examID).Scan(&attempt.ID, &attempt.UserID, &attempt.ExamID, &attempt.Status,
+		&attempt.StartedAt, &attempt.FinishedAt, &attempt.TotalScore, &existingSchool)
+	if err == nil {
+		if explicit && !resumeOnly && schoolID != existingSchool {
+			return nil, domain.ErrCBTSchoolMismatch
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return nil, err
+		}
+		return &attempt, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, err
+	}
+	if resumeOnly {
+		return nil, domain.ErrUserExamNotFound
+	}
+
+	var classStudentID *string
+	if schoolID != "" {
+		// Class transfers use the same lock, preserving the placement at the start.
+		var lockedID string
+		err = tx.QueryRow(ctx, `
+			SELECT s.id FROM schools s WHERE s.id=$1 AND EXISTS (
+				SELECT 1 FROM school_memberships sm WHERE sm.school_id=s.id AND sm.user_id=$2
+				  AND sm.role='student' AND sm.status='active' AND sm.created_at <= $3
+			) FOR UPDATE OF s
+		`, schoolID, userID, startedAt).Scan(&lockedID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrCBTSchoolInvalid
+		}
+		if err != nil {
+			return nil, err
+		}
+		var id string
+		err = tx.QueryRow(ctx, `
+			SELECT cs.id FROM class_students cs
+			JOIN academic_years ay ON ay.id=cs.academic_year_id AND ay.school_id=cs.school_id AND ay.is_current
+			WHERE cs.school_id=$1 AND cs.student_user_id=$2 AND cs.status='active'
+		`, schoolID, userID).Scan(&id)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+		if err == nil {
+			classStudentID = &id
+		}
+	}
+	err = tx.QueryRow(ctx, `
+		INSERT INTO user_exams (user_id, exam_id, status, started_at, shuffle_questions, shuffle_options, school_id, class_student_id)
+		SELECT $1, e.id, 'ongoing', $3, e.shuffle_questions, e.shuffle_options, NULLIF($4, '')::uuid, $5
 		FROM exams e WHERE e.id = $2
 		ON CONFLICT (user_id, exam_id) WHERE status = 'ongoing'
 		DO UPDATE SET user_id = EXCLUDED.user_id
-		RETURNING id, user_id, exam_id, status, started_at, finished_at, total_score`
-	var attempt domain.UserExam
-	err := r.db.QueryRow(ctx, query, userID, examID, startedAt).Scan(
+		WHERE NOT $6 OR user_exams.school_id IS NOT DISTINCT FROM EXCLUDED.school_id
+		RETURNING id, user_id, exam_id, status, started_at, finished_at, total_score
+	`, userID, examID, startedAt, schoolID, classStudentID, explicit).Scan(
 		&attempt.ID, &attempt.UserID, &attempt.ExamID, &attempt.Status,
 		&attempt.StartedAt, &attempt.FinishedAt, &attempt.TotalScore,
 	)
+	if errors.Is(err, pgx.ErrNoRows) && explicit {
+		return nil, domain.ErrCBTSchoolMismatch
+	}
 	if err != nil {
 		return nil, fmt.Errorf("start or get user exam: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
 	}
 	return &attempt, nil
 }

@@ -7,6 +7,44 @@ import (
 )
 
 var ErrReportCardAccessDenied = errors.New("akses kartu raport ditolak")
+var ErrInvalidReportCardGeneration = errors.New("periode atau kelas tidak valid")
+
+type GenerateReportCardsRequest struct {
+	PeriodID string `json:"period_id"`
+	ClassID  string `json:"class_id"`
+}
+
+type GenerateReportCardsResult struct {
+	Created int64 `json:"created"`
+	Skipped int64 `json:"skipped"`
+}
+
+type ReportGradeSummary struct {
+	PeriodID     string  `json:"period_id"`
+	PeriodName   string  `json:"period_name"`
+	ClassID      string  `json:"class_id"`
+	ClassName    string  `json:"class_name"`
+	SubjectID    string  `json:"subject_id"`
+	SubjectName  string  `json:"subject_name"`
+	TeacherID    string  `json:"teacher_id"`
+	TeacherName  string  `json:"teacher_name"`
+	Count        int64   `json:"count"`
+	AverageScore float64 `json:"average_score"`
+}
+
+type SchoolCBTSummary struct {
+	Period       string  `json:"period"`
+	ExamID       string  `json:"exam_id"`
+	ExamName     string  `json:"exam_name"`
+	ClassID      string  `json:"class_id"`
+	ClassName    string  `json:"class_name"`
+	SubjectID    string  `json:"subject_id"`
+	SubjectName  string  `json:"subject_name"`
+	TeacherID    string  `json:"teacher_id"`
+	TeacherName  string  `json:"teacher_name"`
+	Count        int64   `json:"count"`
+	AverageScore float64 `json:"average_score"`
+}
 
 type ReportCardSummary struct {
 	ID                  string                  `json:"id"`
@@ -36,9 +74,15 @@ type ReportEditableSubject struct {
 type ReportCardService interface {
 	ListCards(context.Context, string, string, string) ([]ReportCardSummary, error)
 	GetCard(context.Context, string, string, string) (*ReportCardSummary, error)
+	GenerateCards(context.Context, string, string, GenerateReportCardsRequest) (*GenerateReportCardsResult, error)
+	GradeSummary(context.Context, string, string, string) ([]ReportGradeSummary, error)
+	CBTSummary(context.Context, string, string) ([]SchoolCBTSummary, error)
 }
 
 type ReportCardRepository interface {
 	ListCards(context.Context, string, string, string) ([]ReportCardSummary, error)
 	GetCard(context.Context, string, string, string) (*ReportCardSummary, error)
+	GenerateCards(context.Context, string, string, GenerateReportCardsRequest) (*GenerateReportCardsResult, error)
+	GradeSummary(context.Context, string, string, string) ([]ReportGradeSummary, error)
+	CBTSummary(context.Context, string, string) ([]SchoolCBTSummary, error)
 }

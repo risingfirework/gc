@@ -25,7 +25,8 @@ type authStub struct {
 }
 
 type cbtStub struct {
-	start func(context.Context, string, string, string, string) (*domain.ExamStartResponse, error)
+	start       func(context.Context, string, string, string, string) (*domain.ExamStartResponse, error)
+	checkSchool func([]string)
 }
 
 type reportCardRouterStub struct{}
@@ -120,6 +121,18 @@ func (reportCardRouterStub) ListCards(context.Context, string, string, string) (
 	return nil, nil
 }
 
+func (reportCardRouterStub) GenerateCards(context.Context, string, string, domain.GenerateReportCardsRequest) (*domain.GenerateReportCardsResult, error) {
+	return &domain.GenerateReportCardsResult{}, nil
+}
+
+func (reportCardRouterStub) GradeSummary(context.Context, string, string, string) ([]domain.ReportGradeSummary, error) {
+	return []domain.ReportGradeSummary{}, nil
+}
+
+func (reportCardRouterStub) CBTSummary(context.Context, string, string) ([]domain.SchoolCBTSummary, error) {
+	return []domain.SchoolCBTSummary{}, nil
+}
+
 func (reportCardRouterStub) GetCard(_ context.Context, _, _, cardID string) (*domain.ReportCardSummary, error) {
 	return &domain.ReportCardSummary{ID: cardID}, nil
 }
@@ -161,7 +174,10 @@ func (reportDocumentRouterStub) IssueReportCard(context.Context, string, string,
 func (s cbtStub) LookupCBT(context.Context, string, string) ([]domain.CBTLookupPackage, error) {
 	return nil, nil
 }
-func (s cbtStub) StartExam(ctx context.Context, userID, examID, token, deviceID string) (*domain.ExamStartResponse, error) {
+func (s cbtStub) StartExam(ctx context.Context, userID, examID, token, deviceID string, schoolContext ...string) (*domain.ExamStartResponse, error) {
+	if s.checkSchool != nil {
+		s.checkSchool(schoolContext)
+	}
 	return s.start(ctx, userID, examID, token, deviceID)
 }
 func (s cbtStub) ListPackageExams(context.Context, string, string) ([]domain.ExamSummary, error) {
@@ -678,6 +694,10 @@ func TestCBTRouteRequiresJWTAndPassesAuthenticatedUser(t *testing.T) {
 			t.Fatalf("token = %q, want header value ABC123", gotToken)
 		}
 		return &domain.ExamStartResponse{ExamID: examID, UserExamID: "attempt"}, nil
+	}, checkSchool: func(schoolContext []string) {
+		if len(schoolContext) != 1 || schoolContext[0] != "personal" {
+			t.Fatalf("school context = %v", schoolContext)
+		}
 	}}
 	router := NewRouter(auth, cbt, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), "http://localhost:3000")
 
@@ -688,7 +708,7 @@ func TestCBTRouteRequiresJWTAndPassesAuthenticatedUser(t *testing.T) {
 		t.Fatalf("unauthenticated status = %d", response.Code)
 	}
 
-	request = httptest.NewRequest(http.MethodGet, "/api/v1/exams/"+examID+"/start", nil)
+	request = httptest.NewRequest(http.MethodGet, "/api/v1/exams/"+examID+"/start?school_id=personal", nil)
 	request.Header.Set("Authorization", "Bearer valid-token")
 	request.Header.Set("X-CBT-Token", "ABC123")
 	response = httptest.NewRecorder()

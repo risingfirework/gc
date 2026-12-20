@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api, ReportCardSummary, School, tokenStore } from "@/services/api";
 import { useRouter } from "next/navigation";
 import SchoolIdentity from "@/components/SchoolIdentity";
+import ReportManagementPanel from "@/components/ReportManagementPanel";
 
 const statusLabels: Record<string, string> = {
   draft: "Draft",
@@ -20,6 +21,7 @@ export default function ReportCardsPage() {
   const [cards, setCards] = useState<ReportCardSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
     if (!tokenStore.hasToken()) {
@@ -29,16 +31,21 @@ export default function ReportCardsPage() {
     api.schools().then((items) => {
       setSchools(items);
       if (items[0]) setSchoolID(items[0].id);
-    }).catch((reason) => setError(reason instanceof Error ? reason.message : "Sekolah gagal dimuat."))
-      .finally(() => setLoading(false));
+      else setLoading(false);
+    }).catch((reason) => {
+      setError(reason instanceof Error ? reason.message : "Sekolah gagal dimuat.");
+      setLoading(false);
+    });
   }, [router]);
 
   useEffect(() => {
     if (!schoolID) return;
-    api.reportCards(schoolID).then(setCards)
-      .catch((reason) => setError(reason instanceof Error ? reason.message : "Kartu raport gagal dimuat."))
-      .finally(() => setLoading(false));
-  }, [schoolID]);
+    let active = true;
+    api.reportCards(schoolID).then((items) => { if (active) setCards(items); })
+      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "Kartu raport gagal dimuat."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [schoolID, refresh]);
 
   const selectedSchool = schools.find((school) => school.id === schoolID);
 
@@ -56,13 +63,14 @@ export default function ReportCardsPage() {
         {error && <div className="card error-state" role="alert">{error}</div>}
         <section className="card">
           <label htmlFor="school">Sekolah</label>
-          <select id="school" value={schoolID} onChange={(event) => setSchoolID(event.target.value)} disabled={schools.length === 0}>
+          <select id="school" value={schoolID} onChange={(event) => { setLoading(true); setCards([]); setError(""); setSchoolID(event.target.value); }} disabled={schools.length === 0}>
             {schools.length === 0 ? <option value="">Belum ada sekolah</option> : schools.map((school) => <option value={school.id} key={school.id}>{school.name}{school.npsn ? ` · ${school.npsn}` : ""}</option>)}
           </select>
         </section>
         <SchoolIdentity school={selectedSchool} />
+        {schoolID && <ReportManagementPanel key={schoolID} schoolID={schoolID} onGenerated={() => { setLoading(true); setRefresh((current) => current + 1); }} />}
         {loading ? <div className="card"><p>Memuat kartu raport...</p></div> : cards.length === 0 ? (
-          <div className="card empty-state"><h2>Belum ada kartu raport</h2><p className="muted">Kartu raport akan muncul setelah periode dan data siswa dibuat.</p></div>
+          <div className="card empty-state"><h2>Belum ada kartu raport</h2><p className="muted">Operator dapat membuat rapor setelah periode dan penempatan siswa tersedia.</p></div>
         ) : (
           <section className="grid">
             {cards.map((card) => (

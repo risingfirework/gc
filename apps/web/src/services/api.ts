@@ -306,7 +306,7 @@ export type CBTAccessPackageInput = Omit<CBTAccessPackage, "id">;
 export type TeacherCBTAccessRow = { user_id: string; email: string; name: string; verification_status: string; entitlement: TeacherCBTEntitlement; can_create_cbt: boolean; reason: string; message: string; has_pending_payment: boolean };
 export type CBTPaymentInput = { proof_image: string; note: string };
 export type CBTPaymentReviewInput = { period_start?: string; period_end?: string; note?: string; reason?: string };
-export type School = { id: string; name: string; npsn: string; address: string; phone: string; email: string; logo_url: string; primary_color: string; created_at: string; updated_at: string };
+export type School = { id: string; name: string; npsn: string; address: string; phone: string; email: string; logo_url: string; primary_color: string; is_student?: boolean; created_at: string; updated_at: string };
 export type SchoolBrandingInput = Pick<School, "name" | "logo_url" | "primary_color">;
 export type SchoolAcademicYear = { id: string; school_id: string; name: string; starts_on: string; ends_on: string; is_current: boolean; created_at: string };
 export type SchoolAcademicYearInput = Pick<SchoolAcademicYear, "name" | "starts_on" | "ends_on" | "is_current">;
@@ -319,6 +319,9 @@ export type ClassAssignments = {
   students: { id: string; user_id: string; name: string; email: string; status: string }[];
   teachers: { id: string; user_id: string; name: string; email: string; subject_id: string; subject_name: string }[];
 };
+export type ReportPeriod = { id: string; school_id: string; academic_year_id: string; name: string; semester: "ganjil" | "genap"; status: string };
+export type ReportGradeSummary = { period_id: string; period_name: string; class_id: string; class_name: string; subject_id: string; subject_name: string; teacher_id: string; teacher_name: string; count: number; average_score: number };
+export type SchoolCBTSummary = { period: string; exam_id: string; exam_name: string; class_id: string; class_name: string; subject_id: string; subject_name: string; teacher_id: string; teacher_name: string; count: number; average_score: number };
 export type ReportCardSummary = { id: string; report_period_id: string; period_name: string; semester: string; student_id: string; student_name: string; nisn?: string; class_id: string; class_name: string; status: string; created_at: string; updated_at: string; editable_subjects: { id: string; name: string }[]; can_edit_components: boolean; can_approve_teacher: boolean; can_approve_principal: boolean; can_issue_document: boolean };
 export type ReportGrade = { id: string; report_card_id: string; subject_id: string; subject_name: string; teacher_id: string; score?: number; predicate: string; description: string; updated_at: string };
 export type ReportAttendance = { report_card_id: string; sick_days: number; permission_days: number; absent_days: number; note: string; updated_at: string };
@@ -426,6 +429,21 @@ export const api = {
   async updateSchoolBranding(schoolID: string, input: SchoolBrandingInput) {
     return (await http.put<{ school: School }>(`/schools/${schoolID}/branding`, input)).data.school;
   },
+  async reportPeriods(schoolID: string) {
+    return (await http.get<{ periods: ReportPeriod[] }>(`/schools/${schoolID}/report-periods/`)).data.periods;
+  },
+  async createReportPeriod(schoolID: string, input: { academic_year_id: string; name: string; semester: "ganjil" | "genap" }) {
+    return (await http.post<{ period: ReportPeriod }>(`/schools/${schoolID}/report-periods/`, input)).data.period;
+  },
+  async generateReportCards(schoolID: string, periodID: string, classID: string) {
+    return (await http.post<{ created: number; skipped: number }>(`/schools/${schoolID}/report-cards/generate`, { period_id: periodID, class_id: classID })).data;
+  },
+  async reportGradeSummary(schoolID: string) {
+    return (await http.get<{ summary: ReportGradeSummary[] }>(`/schools/${schoolID}/report-cards/summary`)).data.summary;
+  },
+  async schoolCBTSummary(schoolID: string) {
+    return (await http.get<{ summary: SchoolCBTSummary[] }>(`/schools/${schoolID}/report-cards/cbt-summary`)).data.summary;
+  },
   async reportCards(schoolID: string, periodID?: string) {
     return (await http.get<{ report_cards: ReportCardSummary[] }>(`/schools/${schoolID}/report-cards/`, { params: periodID ? { period_id: periodID } : undefined })).data.report_cards;
   },
@@ -516,7 +534,12 @@ export const api = {
   async checkout(packageID: string, paymentMethod: "qris" | "virtual_account" | "e_wallet", idempotencyKey: string, referralCode?: string) {
     return (await http.post<CheckoutResponse>("/transactions/checkout", { package_id: packageID, payment_method: paymentMethod, ...(referralCode ? { referral_code: referralCode } : {}) }, { headers: { "Idempotency-Key": idempotencyKey } })).data;
   },
-  async startExam(examID: string, cbtToken = "") { return (await http.get<ExamStartResponse>(`/exams/${examID}/start`, cbtToken ? { headers: { "X-CBT-Token": cbtToken } } : undefined)).data; },
+  async startExam(examID: string, cbtToken = "", schoolContext?: string) {
+    return (await http.get<ExamStartResponse>(`/exams/${examID}/start`, {
+      ...(cbtToken ? { headers: { "X-CBT-Token": cbtToken } } : {}),
+      ...(schoolContext ? { params: { school_id: schoolContext } } : {}),
+    })).data;
+  },
   async cbtLookup(token: string) { return (await http.get<{ data: CBTLookupPackage[] }>("/cbt/lookup", { headers: { "X-CBT-Token": token } })).data.data; },
   async adminCBTSettings() { return (await http.get<{ items: CBTPublishSetting[] }>("/admin/cbt-settings")).data.items; },
   async adminSetCBTPublish(examID: string, publishPembahasan: boolean) { return (await http.patch<{ item: CBTPublishSetting }>(`/admin/cbt-settings/${examID}`, { publish_pembahasan: publishPembahasan })).data.item; },

@@ -26,6 +26,7 @@ export default function SchoolIdentity({ school }: { school?: School }) {
         <Link className="button secondary" href={`/sekolah/mata-pelajaran?school_id=${encodeURIComponent(school.id)}`}>Mata pelajaran</Link>
         <Link className="button secondary" href={`/sekolah/branding?school_id=${encodeURIComponent(school.id)}`}>Kelola identitas</Link>
         <Link className="button secondary" href={`/sekolah/audit?school_id=${encodeURIComponent(school.id)}`}>Audit log</Link>
+        <Link className="button secondary" href={`/sekolah/laporan?school_id=${encodeURIComponent(school.id)}`}>Laporan</Link>
       </div>
     </section>
   );

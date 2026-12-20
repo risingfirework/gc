@@ -17,6 +17,8 @@ class ExamScreen extends ConsumerStatefulWidget {
 
 class _ExamScreenState extends ConsumerState<ExamScreen> {
   late final ExamLifecycleGuard lifecycleGuard;
+  final TextEditingController _tokenController = TextEditingController();
+  String _schoolChoice = 'personal';
   bool _immersiveApplied = false;
 
   @override
@@ -34,6 +36,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
 
   @override
   void dispose() {
+    _tokenController.dispose();
     lifecycleGuard.detach();
     unawaited(SecurityUtils.disableSecureScreen());
     unawaited(SecurityUtils.disableImmersiveMode());
@@ -53,6 +56,78 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
               CircularProgressIndicator(),
               SizedBox(height: 16),
               Text('Menyiapkan ujian dan menyinkronkan waktu...'),
+            ],
+          ),
+        ),
+      );
+    }
+    if (state.needsStartChoice) {
+      final choices = <String, String>{
+        'personal': 'Tidak dibagikan (mandiri)',
+        'resume': 'Lanjutkan attempt sebelumnya',
+      };
+      for (final school in state.schools) {
+        choices[school.id] = school.name;
+      }
+      if (!choices.containsKey(_schoolChoice)) _schoolChoice = 'personal';
+      return Scaffold(
+        appBar: AppBar(title: const Text('Mulai ujian CBT')),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(20),
+            children: [
+              Text(
+                'Bagikan hasil ke',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                initialValue: _schoolChoice,
+                items: choices.entries
+                    .map(
+                      (entry) => DropdownMenuItem(
+                        value: entry.key,
+                        child: Text(entry.value),
+                      ),
+                    )
+                    .toList(growable: false),
+                onChanged: (value) {
+                  if (value != null) setState(() => _schoolChoice = value);
+                },
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _tokenController,
+                textCapitalization: TextCapitalization.characters,
+                decoration: const InputDecoration(
+                  labelText: 'Token CBT',
+                  hintText: 'Isi hanya untuk ujian CBT',
+                ),
+              ),
+              if (state.error != null) ...[
+                const SizedBox(height: 12),
+                _ErrorBanner(message: state.error!),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () {
+                  final token = _tokenController.text.trim().toUpperCase();
+                  final contextChoice =
+                      token.isEmpty ? null : _schoolChoice;
+                  unawaited(
+                    controller.startExam(
+                      token: token,
+                      schoolContext: contextChoice,
+                    ),
+                  );
+                },
+                child: const Text('Mulai ujian'),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Pilihan sekolah hanya berlaku untuk CBT dan tidak dapat diubah setelah attempt dimulai.',
+                textAlign: TextAlign.center,
+              ),
             ],
           ),
         ),

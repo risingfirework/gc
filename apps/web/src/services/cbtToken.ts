@@ -1,6 +1,7 @@
 // Token CBT adalah kode rahasia bersama. Simpan hanya untuk tab yang sedang
 // dipakai agar tidak ikut tercatat di URL, riwayat browser, atau Referer.
 const TOKEN_KEY_PREFIX = "tka:cbt:token:";
+const SCHOOL_KEY_PREFIX = "tka:cbt:school:";
 
 function normalizeToken(token: string) {
   return token.trim().toUpperCase();
@@ -33,6 +34,21 @@ export function forgetCBTToken(examID: string) {
   } catch {
     // abaikan
   }
+}
+
+export function readCBTSchool(examID: string): string | null {
+  if (typeof window === "undefined") return null;
+  try { return window.sessionStorage.getItem(SCHOOL_KEY_PREFIX + examID); } catch { return null; }
+}
+
+export function rememberCBTSchool(examID: string, choice: string) {
+  if (typeof window === "undefined") return;
+  try { window.sessionStorage.setItem(SCHOOL_KEY_PREFIX + examID, choice); } catch { /* selection is retained in component state */ }
+}
+
+export function forgetCBTSchool(examID: string) {
+  if (typeof window === "undefined") return;
+  try { window.sessionStorage.removeItem(SCHOOL_KEY_PREFIX + examID); } catch { /* nothing to clear */ }
 }
 
 // Tautan lama sempat memakai /cbt/{id}?token=... . Baca tanpa mengubah URL

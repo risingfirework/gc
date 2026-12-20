@@ -39,6 +39,7 @@ type School struct {
 	Email        string    `json:"email"`
 	LogoURL      string    `json:"logo_url"`
 	PrimaryColor string    `json:"primary_color"`
+	IsStudent    bool      `json:"is_student,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 }

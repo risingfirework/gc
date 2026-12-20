@@ -110,8 +110,17 @@ class ApiClient {
       StreamController<String>.broadcast();
   Stream<String> get sessionExpired => _sessionExpired.stream;
 
-  Future<Map<String, dynamic>> get(String path) async =>
-      _request(() => _dio.get<Map<String, dynamic>>(path));
+  Future<Map<String, dynamic>> get(
+    String path, {
+    Map<String, dynamic>? query,
+    Map<String, dynamic>? headers,
+  }) async => _request(
+    () => _dio.get<Map<String, dynamic>>(
+      path,
+      queryParameters: query,
+      options: headers == null ? null : Options(headers: headers),
+    ),
+  );
   Future<Map<String, dynamic>> post(
     String path, [
     Map<String, dynamic>? body,

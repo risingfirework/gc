@@ -5,8 +5,26 @@ class CBTRepository {
   const CBTRepository(this._api);
   final ApiClient _api;
 
-  Future<ExamSession> startExam(String examId) async =>
-      ExamSession.fromJson(await _api.get('/exams/$examId/start'));
+  Future<List<CBTSchoolChoice>> listSchools() async {
+    final response = await _api.get('/schools/');
+    final schools = response['schools'] as List<dynamic>? ?? const [];
+    return schools
+        .map((item) => CBTSchoolChoice.fromJson(item as Map<String, dynamic>))
+        .where((school) => school.isStudent)
+        .toList(growable: false);
+  }
+
+  Future<ExamSession> startExam(
+    String examId, {
+    String token = '',
+    String? schoolContext,
+  }) async => ExamSession.fromJson(
+    await _api.get(
+      '/exams/$examId/start',
+      query: schoolContext == null ? null : {'school_id': schoolContext},
+      headers: token.isEmpty ? null : {'X-CBT-Token': token},
+    ),
+  );
   Future<AnswerSyncResult> syncAnswer(
     String userExamId,
     String questionId,

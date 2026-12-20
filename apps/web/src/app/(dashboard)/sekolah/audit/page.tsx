@@ -17,6 +17,7 @@ const auditActionLabels: Record<string, string> = {
   school_teachers_imported: "Impor guru",
   school_students_imported: "Impor siswa",
   report_period_created: "Periode e-Rapor dibuat",
+  report_cards_generated: "Rapor siswa dibuat",
   report_card_grade_upserted: "Nilai e-Rapor diperbarui",
   report_card_attendance_updated: "Kehadiran e-Rapor diperbarui",
   report_card_extracurricular_upserted: "Ekstrakurikuler e-Rapor diperbarui",
@@ -49,20 +50,19 @@ export default function SchoolAuditPage() {
     api.schools().then((items) => {
       setSchools(items);
       const selected = items.find((item) => item.id === requestedSchoolID) ?? items[0];
-      if (selected) setSchoolID(selected.id);
+      if (selected) {
+        setLoadingAudit(true);
+        setSchoolID(selected.id);
+      }
     }).catch((reason) => setError(reason instanceof Error ? reason.message : "Daftar sekolah gagal dimuat."))
       .finally(() => setLoadingSchools(false));
   }, [router]);
 
   useEffect(() => {
     if (!schoolID) {
-      setEntries([]);
       return;
     }
     let active = true;
-    setLoadingAudit(true);
-    setError("");
-    setEntries([]);
     api.schoolAudit(schoolID).then((items) => {
       if (active) setEntries(items);
     }).catch((reason) => {
@@ -93,7 +93,12 @@ export default function SchoolAuditPage() {
           <>
             <section className="card">
               <label htmlFor="school">Sekolah</label>
-              <select id="school" value={schoolID} onChange={(event) => setSchoolID(event.target.value)}>
+              <select id="school" value={schoolID} onChange={(event) => {
+                setError("");
+                setEntries([]);
+                setLoadingAudit(true);
+                setSchoolID(event.target.value);
+              }}>
                 {schools.map((school) => <option value={school.id} key={school.id}>{school.name}</option>)}
               </select>
               <p className="muted">Audit log hanya dapat dibuka oleh operator atau kepala sekolah yang aktif.</p>

@@ -215,6 +215,7 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 - Guru dapat ditugaskan ke kelas dan mata pelajaran.
 - Siswa hanya dapat aktif pada satu kelas per tahun ajaran; penempatan ke kelas lain memindahkan status kelas sebelumnya dan mempertahankan riwayat.
 - Guru dapat membaca e-Rapor kelas yang ditugaskan, termasuk nilai seluruh mata pelajaran, tetapi hanya dapat mengisi nilai untuk pasangan kelas dan mata pelajaran yang diampunya. Akses rapor lama mengikuti kelas yang tercatat pada rapor, termasuk setelah siswa berpindah.
+- Operator membuat periode dan menjalankan pembuatan rapor per kelas secara manual untuk siswa dengan penempatan dan membership aktif. Rapor yang sudah ada pada periode yang sama tidak dibuat ulang, termasuk bila siswa berpindah kelas.
 - Operator dan kepala sekolah mempertahankan akses sesuai perannya; siswa hanya dapat membaca rapornya sendiri. Keanggotaan sekolah harus aktif dan setiap peran aktif pengguna berlaku sesuai haknya.
 - Sebelum migrasi `000082`, periksa data penempatan aktif ganda menggunakan query berikut dan selesaikan setiap konflik berdasarkan keputusan sekolah; migrasi menolak konflik, bukan mengubah riwayat secara otomatis:
 
@@ -262,6 +263,8 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 - Sistem harus menghitung nilai otomatis sesuai metode penilaian.
 - Guru dapat melihat hasil peserta yang menjadi tanggung jawabnya.
 - Admin instansi dapat melihat laporan per kelas, guru, mata pelajaran, dan periode.
+- Rekap e-Rapor untuk operator dan kepala sekolah menampilkan jumlah serta rata-rata nilai yang sudah diisi, dikelompokkan berdasarkan periode, kelas, mata pelajaran, dan guru yang terakhir mengisi nilai. Rekap dapat difilter dan diekspor sebagai Excel.
+- Laporan CBT institusi terpisah dari e-Rapor dan dapat difilter serta diekspor sebagai Excel. CBT mandiri tetap tersedia. Hasil hanya dibagikan ke sekolah yang dipilih siswa saat memulai ujian, setelah siswa bergabung; kelas dicatat saat mulai dan tidak berubah ketika siswa pindah. Hasil lama tanpa asal dan riwayat kelas yang pasti tidak dikelompokkan secara otomatis. Rekap menghitung attempt yang disubmit per bulan mulai UTC dan per ujian, kelas, mata pelajaran, serta pembuat paket. Pemilihan sekolah tersedia di web dan aplikasi mobile.
 - Siswa dapat melihat hasil sesuai kebijakan publikasi.
 - Laporan dapat diekspor dalam format yang disepakati.
 

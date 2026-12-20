@@ -69,7 +69,48 @@ Jalankan workflow **Mobile signed release**, masukkan URL API produksi, version 
 code. Workflow menolak secret kosong, menjalankan analyze/test, membuat AAB bertanda tangan, dan
 menyimpan artefak selama 14 hari. Upload ke Play Console internal testing sebelum production.
 
-## 6. Keputusan GO
+## 6. UAT e-Rapor bersama sekolah
+
+Gunakan staging terpisah, data uji yang disetujui sekolah, dan akun operator, guru,
+kepala sekolah, serta siswa yang benar-benar masuk melalui aplikasi. Catat versi
+aplikasi, tanggal, peran penguji, hasil setiap skenario, dan persetujuan sekolah.
+Jangan menyimpan nilai atau identitas siswa asli pada bukti publik.
+
+1. Operator membuat periode, memilih kelas, dan membuat rapor siswa aktif; ulangi
+   pembuatan dan pastikan tidak ada rapor ganda.
+2. Pindahkan siswa ke kelas lain, ulangi pembuatan, dan pastikan rapor periode yang
+   sama tetap pada kelas lama.
+3. Guru mengisi nilai mata pelajaran yang ditugaskan; pastikan akses lintas kelas
+   atau mata pelajaran ditolak. Siswa hanya dapat membaca rapornya sendiri.
+4. Kepala sekolah menyetujui rapor, operator atau kepala sekolah menerbitkan PDF,
+   lalu periksa hasilnya.
+5. Operator dan kepala sekolah memfilter rekap e-Rapor berdasarkan periode, kelas,
+   mata pelajaran, dan guru; unduh Excel dan cocokkan jumlah serta rata-ratanya.
+6. Catat kendala dan mintakan persetujuan peserta sekolah. Simulasi teknis dengan
+   akun palsu atau autentikasi tiruan bukan pengganti UAT ini.
+
+## 7. UAT CBT bersama sekolah
+
+Gunakan staging dan peserta sekolah yang sama, serta sekolah kedua untuk memeriksa
+isolasi data. Catat hasil tanpa menyertakan identitas atau nilai asli pada bukti publik.
+
+1. Siswa mengikuti CBT melalui web sebagai mandiri dan memastikan hasilnya tidak
+   masuk laporan sekolah. Ulangi dengan memilih sekolah yang memiliki keanggotaan
+   siswa aktif dan pastikan hasil hanya muncul di sekolah yang dipilih.
+2. Mulai CBT, pindahkan siswa ke kelas lain, lalu selesaikan ujian. Pastikan laporan
+   tetap menampilkan kelas saat ujian dimulai; siswa tanpa kelas ditampilkan sebagai
+   belum ditempatkan.
+3. Uji melanjutkan ujian dan penolakan perubahan pilihan sekolah saat ujian masih
+   berlangsung. Pastikan sekolah yang tidak memiliki keanggotaan siswa aktif tidak
+   dapat dipilih.
+4. Operator dan kepala sekolah memfilter laporan CBT dan mengunduh Excel. Cocokkan
+   jumlah attempt yang disubmit dan rata-rata per ujian, kelas, mata pelajaran,
+   pembuat paket, dan bulan mulai UTC. Pastikan laporan e-Rapor tetap terpisah.
+5. Ulangi skenario pada aplikasi mobile dan pastikan token, pilihan mandiri/sekolah,
+   serta resume attempt dikirim sesuai konteks yang dipilih.
+6. Catat kendala dan persetujuan peserta sekolah. Simulasi teknis bukan UAT nyata.
+
+## 8. Keputusan GO
 
 GO hanya dapat diberikan bila preflight dan seluruh skenario di atas lulus, backup dapat dipulihkan,
 alert test diterima petugas on-call, pemilik bisnis menyetujui dokumen legal, dan rollback image

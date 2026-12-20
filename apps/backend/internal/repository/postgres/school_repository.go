@@ -60,7 +60,8 @@ func (r *SchoolRepository) Create(ctx context.Context, input domain.CreateSchool
 
 func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]domain.School, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT s.id, s.name, COALESCE(s.npsn, ''), s.address, s.phone, s.email, s.logo_url, s.primary_color, s.created_at, s.updated_at
+		SELECT s.id, s.name, COALESCE(s.npsn, ''), s.address, s.phone, s.email, s.logo_url, s.primary_color, s.created_at, s.updated_at,
+		       EXISTS (SELECT 1 FROM school_memberships sm WHERE sm.school_id=s.id AND sm.user_id=$1 AND sm.role='student' AND sm.status='active')
 		FROM schools s
 		WHERE EXISTS (
 			SELECT 1 FROM school_memberships sm
@@ -75,7 +76,7 @@ func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]do
 	schools := make([]domain.School, 0)
 	for rows.Next() {
 		var item domain.School
-		if err := rows.Scan(&item.ID, &item.Name, &item.NPSN, &item.Address, &item.Phone, &item.Email, &item.LogoURL, &item.PrimaryColor, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.NPSN, &item.Address, &item.Phone, &item.Email, &item.LogoURL, &item.PrimaryColor, &item.CreatedAt, &item.UpdatedAt, &item.IsStudent); err != nil {
 			return nil, err
 		}
 		schools = append(schools, item)

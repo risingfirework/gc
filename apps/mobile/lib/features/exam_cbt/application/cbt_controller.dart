@@ -15,6 +15,8 @@ const int defaultScreenLockSeconds = 5;
 class CBTState {
   const CBTState({
     this.session,
+    this.schools = const [],
+    this.needsStartChoice = false,
     this.currentIndex = 0,
     this.answers = const {},
     this.doubtful = const {},
@@ -31,6 +33,8 @@ class CBTState {
     this.screenLockViolationCount = 0,
   });
   final ExamSession? session;
+  final List<CBTSchoolChoice> schools;
+  final bool needsStartChoice;
   final int currentIndex;
   final Map<String, String> answers;
   final Set<String> doubtful;
@@ -52,6 +56,8 @@ class CBTState {
 
   CBTState copyWith({
     ExamSession? session,
+    List<CBTSchoolChoice>? schools,
+    bool? needsStartChoice,
     int? currentIndex,
     Map<String, String>? answers,
     Set<String>? doubtful,
@@ -69,6 +75,8 @@ class CBTState {
     int? screenLockViolationCount,
   }) => CBTState(
     session: session ?? this.session,
+    schools: schools ?? this.schools,
+    needsStartChoice: needsStartChoice ?? this.needsStartChoice,
     currentIndex: currentIndex ?? this.currentIndex,
     answers: answers ?? this.answers,
     doubtful: doubtful ?? this.doubtful,
@@ -121,7 +129,40 @@ class CBTController extends StateNotifier<CBTState> {
   Future<void> initialize() async {
     try {
       final connectivity = await _connectivity.checkConnectivity();
-      final session = await _repository.startExam(_examId);
+      final schools = await _repository.listSchools();
+      state = state.copyWith(
+        online: !connectivity.contains(ConnectivityResult.none),
+        loading: false,
+        needsStartChoice: true,
+        schools: schools,
+        clearError: true,
+      );
+    } on ApiFailure catch (error) {
+      state = state.copyWith(
+        loading: false,
+        needsStartChoice: true,
+        error: error.message,
+      );
+    } catch (_) {
+      state = state.copyWith(
+        loading: false,
+        needsStartChoice: true,
+        error: 'Pilihan sekolah gagal dimuat. Ujian mandiri tetap tersedia.',
+      );
+    }
+  }
+
+  Future<void> startExam({
+    String token = '',
+    String? schoolContext,
+  }) async {
+    state = state.copyWith(loading: true, clearError: true);
+    try {
+      final session = await _repository.startExam(
+        _examId,
+        token: token,
+        schoolContext: schoolContext,
+      );
       _serverOffset = session.serverTime.difference(DateTime.now().toUtc());
       final stored = await SharedPreferences.getInstance();
       final answers = <String, String>{};
@@ -131,8 +172,7 @@ class CBTController extends StateNotifier<CBTState> {
           _answerKey(session.userExamId, question.id),
         );
         if (answer != null) answers[question.id] = answer;
-        if (stored.getBool(_doubtKey(session.userExamId, question.id)) ??
-            false) {
+        if (stored.getBool(_doubtKey(session.userExamId, question.id)) ?? false) {
           doubtful.add(question.id);
         }
       }
@@ -140,8 +180,8 @@ class CBTController extends StateNotifier<CBTState> {
         session: session,
         answers: answers,
         doubtful: doubtful,
-        online: !connectivity.contains(ConnectivityResult.none),
         loading: false,
+        needsStartChoice: false,
         clearError: true,
       );
       _updateClock();

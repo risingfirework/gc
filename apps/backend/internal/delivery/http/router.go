@@ -360,6 +360,9 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 			if opts.EReportCard != nil {
 				cardHandler := handler.NewEReportCardHandler(opts.EReportCard, logger)
 				router.Get("/", cardHandler.List)
+				router.Post("/generate", cardHandler.Generate)
+				router.Get("/summary", cardHandler.GradeSummary)
+				router.Get("/cbt-summary", cardHandler.CBTSummary)
 				router.Get("/{reportCardID}", cardHandler.Get)
 			}
 			if opts.EReportGrade != nil {

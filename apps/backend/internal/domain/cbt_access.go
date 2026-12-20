@@ -274,7 +274,8 @@ type CBTAccessRepository interface {
 }
 
 type CBTCapacityRepository interface {
-	ReserveCBTStudentUsage(ctx context.Context, teacherID, studentID string, now time.Time) error
+	ReserveCBTStudentUsage(ctx context.Context, teacherID, studentID string, now time.Time) (bool, error)
+	ReleaseCBTStudentUsage(ctx context.Context, teacherID, studentID string, now time.Time) error
 }
 
 type CBTAccessService interface {

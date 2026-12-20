@@ -79,7 +79,7 @@ func (s *CBTService) LookupCBT(ctx context.Context, userID, token string) ([]dom
 	return s.exams.LookupCBTByToken(ctx, provided, userID)
 }
 
-func (s *CBTService) StartExam(ctx context.Context, userID, examID, token, deviceID string) (*domain.ExamStartResponse, error) {
+func (s *CBTService) StartExam(ctx context.Context, userID, examID, token, deviceID string, schoolContext ...string) (*domain.ExamStartResponse, error) {
 	if !validUUID(userID) || !validUUID(examID) {
 		return nil, domain.ErrExamNotFound
 	}
@@ -110,6 +110,22 @@ func (s *CBTService) StartExam(ctx context.Context, userID, examID, token, devic
 			return nil, domain.ErrExamForbidden
 		}
 	}
+	if len(schoolContext) > 0 {
+		choice := strings.TrimSpace(schoolContext[0])
+		if exam.PackageExamType != "cbt" {
+			return nil, domain.ErrCBTSchoolInvalid
+		}
+		if choice != "personal" && choice != "resume" {
+			parsed, err := uuid.Parse(choice)
+			if err != nil {
+				return nil, domain.ErrCBTSchoolInvalid
+			}
+			choice = parsed.String()
+		}
+		schoolContext = []string{choice}
+	}
+	var attempt *domain.UserExam
+	var reserved bool
 	if exam.PackageExamType == "cbt" {
 		provided := strings.ToUpper(strings.TrimSpace(token))
 		if provided == "" {
@@ -118,19 +134,38 @@ func (s *CBTService) StartExam(ctx context.Context, userID, examID, token, devic
 		if provided != exam.PackageCBTToken {
 			return nil, domain.ErrCBTTokenInvalid
 		}
-		if s.capacity != nil {
-			if err := s.capacity.ReserveCBTStudentUsage(ctx, exam.PublisherID, userID, now); err != nil {
+		if len(schoolContext) > 0 {
+			if err := s.exams.ValidateCBTSchoolContext(ctx, userID, examID, schoolContext[0], now); err != nil {
 				return nil, err
 			}
 		}
-	}
-	attempt, err := s.exams.StartOrGetUserExam(ctx, userID, examID, now)
-	if err != nil {
-		return nil, err
+		if s.capacity != nil {
+			reserved, err = s.capacity.ReserveCBTStudentUsage(ctx, exam.PublisherID, userID, now)
+			if err != nil {
+				return nil, err
+			}
+		}
+		attempt, err = s.exams.StartOrGetUserExam(ctx, userID, examID, now, schoolContext...)
+		if err != nil {
+			if reserved {
+				if releaseErr := s.capacity.ReleaseCBTStudentUsage(ctx, exam.PublisherID, userID, now); releaseErr != nil {
+					s.logger.Error("release cbt student usage", "error", releaseErr)
+				}
+			}
+			return nil, err
+		}
+	} else {
+		attempt, err = s.exams.StartOrGetUserExam(ctx, userID, examID, now, schoolContext...)
+		if err != nil {
+			return nil, err
+		}
 	}
 	// Binding perangkat: attempt yang sudah dimulai di perangkat lain ditolak.
 	if strings.TrimSpace(deviceID) != "" {
 		if attempt.DeviceID != "" && attempt.DeviceID != deviceID {
+			if reserved {
+				_ = s.capacity.ReleaseCBTStudentUsage(ctx, exam.PublisherID, userID, now)
+			}
 			return nil, domain.ErrExamDeviceMismatch
 		}
 		if attempt.DeviceID == "" {
@@ -139,12 +174,18 @@ func (s *CBTService) StartExam(ctx context.Context, userID, examID, token, devic
 		}
 	}
 	if attempt.Status == "submitted" {
+		if reserved {
+			_ = s.capacity.ReleaseCBTStudentUsage(ctx, exam.PublisherID, userID, now)
+		}
 		return nil, domain.ErrExamAlreadySubmitted
 	}
 	expiresAt := attempt.StartedAt.Add(time.Duration(exam.DurationMinutes) * time.Minute).Add(time.Duration(attempt.PausedSeconds) * time.Second)
 	paused := attempt.PausedAt != nil
 	if !paused && !now.Before(expiresAt) {
 		_, _ = s.SubmitExam(ctx, userID, attempt.ID)
+		if reserved {
+			_ = s.capacity.ReleaseCBTStudentUsage(ctx, exam.PublisherID, userID, now)
+		}
 		return nil, domain.ErrExamExpired
 	}
 	timer := domain.ExamTimer{UserExamID: attempt.ID, UserID: userID, ExamID: examID, StartedAt: attempt.StartedAt, ExpiresAt: expiresAt, PausedAt: attempt.PausedAt, PausedSeconds: attempt.PausedSeconds}
