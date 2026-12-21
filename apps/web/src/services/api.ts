@@ -317,6 +317,7 @@ export type SchoolSubjectInput = Pick<SchoolSubject, "code" | "name">;
 export type SchoolMember = { id: string; user_id: string; role: "operator" | "principal" | "teacher" | "student"; status: string; name?: string; email?: string };
 export type SchoolSubscription = { school_id: string; school_name: string; configured: boolean; plan_name: string; student_limit: number; teacher_limit: number; expires_at: string | null; students: number; teachers: number };
 export type SchoolSubscriptionInput = { plan_name: string; student_limit: number; teacher_limit: number; expires_at: string };
+export type SchoolInvoice = { id: string; school_id: string; school_name: string; invoice_number: string; plan_name: string; student_limit: number; teacher_limit: number; amount_idr: number; period_end: string; status: "issued" | "paid" | "void"; payment_reference: string; note: string; issued_at: string; reconciled_at?: string | null };
 export type ClassAssignments = {
   students: { id: string; user_id: string; name: string; email: string; status: string }[];
   teachers: { id: string; user_id: string; name: string; email: string; subject_id: string; subject_name: string }[];
@@ -424,6 +425,15 @@ export const api = {
   },
   async setAdminSchoolSubscription(schoolID: string, input: SchoolSubscriptionInput) {
     await http.put(`/admin/school-subscriptions/${schoolID}`, input);
+  },
+  async adminSchoolInvoices(schoolID: string) {
+    return (await http.get<{ invoices: SchoolInvoice[] | null }>("/admin/school-invoices", { params: { school_id: schoolID } })).data.invoices ?? [];
+  },
+  async issueSchoolInvoice(schoolID: string, amountIDR: number, note: string) {
+    return (await http.post<{ invoice: SchoolInvoice }>(`/admin/schools/${schoolID}/invoices`, { amount_idr: amountIDR, note })).data.invoice;
+  },
+  async reconcileSchoolInvoice(invoiceID: string, status: "paid" | "void", paymentReference: string, note: string) {
+    return (await http.post<{ invoice: SchoolInvoice }>(`/admin/school-invoices/${invoiceID}/reconcile`, { status, payment_reference: paymentReference, note })).data.invoice;
   },
   async classAssignments(schoolID: string, classID: string) {
     return (await http.get<ClassAssignments>(`/schools/${schoolID}/classes/${classID}/assignments`)).data;

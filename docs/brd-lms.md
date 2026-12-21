@@ -296,6 +296,7 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 ### FR-10a. Langganan sekolah
 
 - Admin platform mengatur nama paket, batas siswa aktif, batas guru aktif, dan waktu berakhir per sekolah secara manual; pembayaran B2B belum otomatis.
+- Admin platform dapat menerbitkan satu invoice manual yang belum selesai untuk sekolah yang sudah memiliki paket. Invoice menyimpan snapshot paket, batas, masa berlaku, dan nominal. Invoice dapat ditandai lunas dengan referensi pembayaran atau dibatalkan dengan catatan; kedua status tersebut final dan dicatat pada audit sekolah.
 - Sekolah tanpa paket tetap tanpa batas. Saat paket berakhir atau batas tercapai, data dan akses tetap tersedia, tetapi penambahan siswa atau guru yang menambah keanggotaan aktif ditolak.
 - Batas diperiksa secara atomik pada penambahan anggota dan impor; impor yang melampaui batas dibatalkan seluruhnya. Perubahan paket dicatat pada audit sekolah.
 
@@ -463,7 +464,7 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 - Custom domain.
 - Email dan template branded.
 - Portal login branded.
-- Invoice dan billing B2B.
+- Invoice manual dan rekonsiliasi langganan sekolah tersedia; payment gateway B2B otomatis masih belum.
 - Support dan onboarding mandiri.
 
 ### Fase 4 - Enterprise

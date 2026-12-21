@@ -196,3 +196,33 @@ func (s *SchoolServiceImpl) SetSubscription(ctx context.Context, actorID, school
 	}
 	return s.repository.SetSubscription(ctx, actorID, schoolID, input)
 }
+
+func (s *SchoolServiceImpl) ListInvoices(ctx context.Context, schoolID string) ([]domain.SchoolInvoice, error) {
+	if schoolID != "" && !validUUID(schoolID) {
+		return nil, domain.ErrInvalidSchoolInvoice
+	}
+	return s.repository.ListInvoices(ctx, schoolID)
+}
+
+func (s *SchoolServiceImpl) IssueInvoice(ctx context.Context, actorID, schoolID string, input domain.IssueSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
+	input.Note = strings.TrimSpace(input.Note)
+	if !validUUID(actorID) || !validUUID(schoolID) || input.AmountIDR == nil || *input.AmountIDR < 0 ||
+		*input.AmountIDR > 999999999999 || utf8.RuneCountInString(input.Note) > 500 {
+		return nil, domain.ErrInvalidSchoolInvoice
+	}
+	return s.repository.IssueInvoice(ctx, actorID, schoolID, input)
+}
+
+func (s *SchoolServiceImpl) ReconcileInvoice(ctx context.Context, actorID, invoiceID string, input domain.ReconcileSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
+	input.Status = strings.TrimSpace(input.Status)
+	input.PaymentReference = strings.TrimSpace(input.PaymentReference)
+	input.Note = strings.TrimSpace(input.Note)
+	if !validUUID(actorID) || !validUUID(invoiceID) || utf8.RuneCountInString(input.PaymentReference) > 120 ||
+		utf8.RuneCountInString(input.Note) > 500 ||
+		(input.Status == domain.SchoolInvoicePaid && input.PaymentReference == "") ||
+		(input.Status == domain.SchoolInvoiceVoid && input.Note == "") ||
+		(input.Status != domain.SchoolInvoicePaid && input.Status != domain.SchoolInvoiceVoid) {
+		return nil, domain.ErrInvalidSchoolInvoice
+	}
+	return s.repository.ReconcileInvoice(ctx, actorID, invoiceID, input)
+}

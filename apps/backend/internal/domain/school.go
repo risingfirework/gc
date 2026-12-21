@@ -31,6 +31,15 @@ var (
 	ErrSchoolCapacityExceeded    = errors.New("kapasitas anggota sekolah terlampaui atau langganan berakhir")
 	ErrInvalidSchoolSubscription = errors.New("data langganan sekolah tidak valid")
 	ErrSchoolMembershipNotFound  = errors.New("keanggotaan sekolah tidak ditemukan")
+	ErrInvalidSchoolInvoice      = errors.New("data invoice sekolah tidak valid")
+	ErrSchoolInvoiceNotFound     = errors.New("invoice sekolah tidak ditemukan")
+	ErrSchoolInvoiceConflict     = errors.New("invoice sekolah belum selesai atau tidak dapat diubah")
+)
+
+const (
+	SchoolInvoiceIssued = "issued"
+	SchoolInvoicePaid   = "paid"
+	SchoolInvoiceVoid   = "void"
 )
 
 type School struct {
@@ -174,6 +183,34 @@ type SchoolSubscriptionInput struct {
 	ExpiresAt    time.Time `json:"expires_at"`
 }
 
+type SchoolInvoice struct {
+	ID               string     `json:"id"`
+	SchoolID         string     `json:"school_id"`
+	SchoolName       string     `json:"school_name"`
+	InvoiceNumber    string     `json:"invoice_number"`
+	PlanName         string     `json:"plan_name"`
+	StudentLimit     int        `json:"student_limit"`
+	TeacherLimit     int        `json:"teacher_limit"`
+	AmountIDR        int64      `json:"amount_idr"`
+	PeriodEnd        time.Time  `json:"period_end"`
+	Status           string     `json:"status"`
+	PaymentReference string     `json:"payment_reference"`
+	Note             string     `json:"note"`
+	IssuedAt         time.Time  `json:"issued_at"`
+	ReconciledAt     *time.Time `json:"reconciled_at"`
+}
+
+type IssueSchoolInvoiceInput struct {
+	AmountIDR *int64 `json:"amount_idr"`
+	Note      string `json:"note"`
+}
+
+type ReconcileSchoolInvoiceInput struct {
+	Status           string `json:"status"`
+	PaymentReference string `json:"payment_reference"`
+	Note             string `json:"note"`
+}
+
 type SchoolRepository interface {
 	Create(ctx context.Context, input CreateSchoolRequest, operatorID string) (*School, error)
 	ListForUser(ctx context.Context, userID string) ([]School, error)
@@ -196,6 +233,9 @@ type SchoolRepository interface {
 	CanManage(ctx context.Context, actorID, schoolID string) (bool, error)
 	ListSubscriptions(ctx context.Context) ([]SchoolSubscription, error)
 	SetSubscription(ctx context.Context, actorID, schoolID string, input SchoolSubscriptionInput) error
+	ListInvoices(ctx context.Context, schoolID string) ([]SchoolInvoice, error)
+	IssueInvoice(ctx context.Context, actorID, schoolID string, input IssueSchoolInvoiceInput) (*SchoolInvoice, error)
+	ReconcileInvoice(ctx context.Context, actorID, invoiceID string, input ReconcileSchoolInvoiceInput) (*SchoolInvoice, error)
 }
 
 type SchoolService interface {
@@ -220,4 +260,7 @@ type SchoolService interface {
 	CanManage(ctx context.Context, actorID, schoolID string) (bool, error)
 	ListSubscriptions(ctx context.Context) ([]SchoolSubscription, error)
 	SetSubscription(ctx context.Context, actorID, schoolID string, input SchoolSubscriptionInput) error
+	ListInvoices(ctx context.Context, schoolID string) ([]SchoolInvoice, error)
+	IssueInvoice(ctx context.Context, actorID, schoolID string, input IssueSchoolInvoiceInput) (*SchoolInvoice, error)
+	ReconcileInvoice(ctx context.Context, actorID, invoiceID string, input ReconcileSchoolInvoiceInput) (*SchoolInvoice, error)
 }

@@ -135,6 +135,15 @@ func (schoolRouterStub) ListSubscriptions(context.Context) ([]domain.SchoolSubsc
 func (schoolRouterStub) SetSubscription(context.Context, string, string, domain.SchoolSubscriptionInput) error {
 	return nil
 }
+func (schoolRouterStub) ListInvoices(context.Context, string) ([]domain.SchoolInvoice, error) {
+	return []domain.SchoolInvoice{}, nil
+}
+func (schoolRouterStub) IssueInvoice(context.Context, string, string, domain.IssueSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
+	return &domain.SchoolInvoice{ID: "invoice-1", Status: domain.SchoolInvoiceIssued}, nil
+}
+func (schoolRouterStub) ReconcileInvoice(context.Context, string, string, domain.ReconcileSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
+	return &domain.SchoolInvoice{ID: "invoice-1", Status: domain.SchoolInvoicePaid}, nil
+}
 
 func (reportCardRouterStub) ListCards(context.Context, string, string, string) ([]domain.ReportCardSummary, error) {
 	return nil, nil
@@ -320,6 +329,26 @@ func TestRouterSchoolSubscriptionAdminRoles(t *testing.T) {
 			}
 			if rec.Code != want {
 				t.Fatalf("%s %s role %s: got %d want %d", method, path, role, rec.Code, want)
+			}
+		}
+		for _, tc := range []struct {
+			method, path, body string
+			ok                 int
+		}{
+			{http.MethodGet, "/api/v1/admin/school-invoices", "", http.StatusOK},
+			{http.MethodPost, "/api/v1/admin/schools/9b1f8320-5743-4ab1-9913-19e50ffeea46/invoices", `{"amount_idr":1000}`, http.StatusCreated},
+			{http.MethodPost, "/api/v1/admin/school-invoices/9b1f8320-5743-4ab1-9913-19e50ffeea46/reconcile", `{"status":"paid","payment_reference":"TRF-1"}`, http.StatusOK},
+		} {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Authorization", "Bearer "+role)
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			want := http.StatusForbidden
+			if role == domain.RoleOwner || role == domain.RoleAdmin {
+				want = tc.ok
+			}
+			if rec.Code != want {
+				t.Fatalf("%s %s role %s: got %d want %d body=%s", tc.method, tc.path, role, rec.Code, want, rec.Body.String())
 			}
 		}
 	}

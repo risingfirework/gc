@@ -219,3 +219,66 @@ func TestIntegrationSchoolSubscriptionCapacity(t *testing.T) {
 		t.Fatalf("expired subscription must preserve membership access: %+v, %v", members, err)
 	}
 }
+
+func TestIntegrationSchoolInvoiceReconciliation(t *testing.T) {
+	pool := applyMigrations(t, assignmentTestDatabase(t))
+	ctx := context.Background()
+	users := NewUserRepository(pool)
+	operator := &domain.User{Email: "invoice-operator@example.com", PasswordHash: "hash", Role: "student", SchoolLevel: "SMA"}
+	if err := users.Create(ctx, operator); err != nil {
+		t.Fatal(err)
+	}
+	schools := NewSchoolRepository(pool)
+	school, err := schools.Create(ctx, domain.CreateSchoolRequest{Name: "Invoice school"}, operator.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	amount := int64(250000)
+	if _, err := schools.IssueInvoice(ctx, operator.ID, school.ID, domain.IssueSchoolInvoiceInput{AmountIDR: &amount}); !errors.Is(err, domain.ErrInvalidSchoolSubscription) {
+		t.Fatalf("invoice without plan: %v", err)
+	}
+	one := 10
+	if err := schools.SetSubscription(ctx, operator.ID, school.ID, domain.SchoolSubscriptionInput{
+		PlanName: "Pilot", StudentLimit: &one, TeacherLimit: &one, ExpiresAt: time.Now().Add(24 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	first, err := schools.IssueInvoice(ctx, operator.ID, school.ID, domain.IssueSchoolInvoiceInput{AmountIDR: &amount, Note: "Termin 1"})
+	if err != nil || first.PlanName != "Pilot" || first.StudentLimit != 10 || first.Status != domain.SchoolInvoiceIssued || first.InvoiceNumber == "" {
+		t.Fatalf("issued invoice: %+v, %v", first, err)
+	}
+	if _, err := schools.IssueInvoice(ctx, operator.ID, school.ID, domain.IssueSchoolInvoiceInput{AmountIDR: &amount}); !errors.Is(err, domain.ErrSchoolInvoiceConflict) {
+		t.Fatalf("second open invoice: %v", err)
+	}
+	paid, err := schools.ReconcileInvoice(ctx, operator.ID, first.ID, domain.ReconcileSchoolInvoiceInput{Status: domain.SchoolInvoicePaid, PaymentReference: "TRF-1"})
+	if err != nil || paid.Status != domain.SchoolInvoicePaid || paid.ReconciledAt == nil {
+		t.Fatalf("paid invoice: %+v, %v", paid, err)
+	}
+	if _, err := schools.ReconcileInvoice(ctx, operator.ID, first.ID, domain.ReconcileSchoolInvoiceInput{Status: domain.SchoolInvoiceVoid, Note: "salah"}); !errors.Is(err, domain.ErrSchoolInvoiceConflict) {
+		t.Fatalf("paid invoice is final: %v", err)
+	}
+	second, err := schools.IssueInvoice(ctx, operator.ID, school.ID, domain.IssueSchoolInvoiceInput{AmountIDR: &amount})
+	if err != nil {
+		t.Fatal(err)
+	}
+	voided, err := schools.ReconcileInvoice(ctx, operator.ID, second.ID, domain.ReconcileSchoolInvoiceInput{Status: domain.SchoolInvoiceVoid, Note: "dibatalkan"})
+	if err != nil || voided.Status != domain.SchoolInvoiceVoid {
+		t.Fatalf("void invoice: %+v, %v", voided, err)
+	}
+	if _, err := schools.ReconcileInvoice(ctx, operator.ID, "75000000-0000-0000-0000-000000000099", domain.ReconcileSchoolInvoiceInput{Status: domain.SchoolInvoicePaid, PaymentReference: "X"}); !errors.Is(err, domain.ErrSchoolInvoiceNotFound) {
+		t.Fatalf("missing invoice: %v", err)
+	}
+	logs, err := schools.ListAuditLogs(ctx, operator.ID, school.ID, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, log := range logs {
+		seen[log.Action] = true
+	}
+	for _, action := range []string{"school_invoice_issued", "school_invoice_paid", "school_invoice_voided"} {
+		if !seen[action] {
+			t.Fatalf("missing audit %s in %+v", action, logs)
+		}
+	}
+}

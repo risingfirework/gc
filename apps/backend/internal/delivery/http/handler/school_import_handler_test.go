@@ -95,6 +95,15 @@ func (s *schoolImportServiceStub) ListSubscriptions(context.Context) ([]domain.S
 func (s *schoolImportServiceStub) SetSubscription(context.Context, string, string, domain.SchoolSubscriptionInput) error {
 	return nil
 }
+func (s *schoolImportServiceStub) ListInvoices(context.Context, string) ([]domain.SchoolInvoice, error) {
+	return nil, nil
+}
+func (s *schoolImportServiceStub) IssueInvoice(context.Context, string, string, domain.IssueSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
+	return nil, nil
+}
+func (s *schoolImportServiceStub) ReconcileInvoice(context.Context, string, string, domain.ReconcileSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
+	return nil, nil
+}
 
 func TestSchoolImportHandlerReturnsServerErrorWhenAuthorizationCheckFails(t *testing.T) {
 	handler := NewSchoolImportHandler(

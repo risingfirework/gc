@@ -99,6 +99,15 @@ func (s *schoolRepositoryStub) ListSubscriptions(context.Context) ([]domain.Scho
 func (s *schoolRepositoryStub) SetSubscription(context.Context, string, string, domain.SchoolSubscriptionInput) error {
 	return nil
 }
+func (s *schoolRepositoryStub) ListInvoices(context.Context, string) ([]domain.SchoolInvoice, error) {
+	return nil, nil
+}
+func (s *schoolRepositoryStub) IssueInvoice(context.Context, string, string, domain.IssueSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
+	return &domain.SchoolInvoice{}, nil
+}
+func (s *schoolRepositoryStub) ReconcileInvoice(_ context.Context, _, _ string, input domain.ReconcileSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
+	return &domain.SchoolInvoice{Status: input.Status, PaymentReference: input.PaymentReference, Note: input.Note}, nil
+}
 
 func TestSchoolServiceCreateNormalizesInput(t *testing.T) {
 	repository := &schoolRepositoryStub{}
@@ -295,5 +304,31 @@ func TestSchoolSubscriptionRequiresExplicitValidLimits(t *testing.T) {
 		if err := s.SetSubscription(context.Background(), id, id, valid); err != nil {
 			t.Fatalf("zero limits are valid: %v", err)
 		}
+	}
+}
+
+func TestSchoolInvoiceValidatesIssueAndReconciliation(t *testing.T) {
+	s := NewSchoolService(&schoolRepositoryStub{})
+	const id = "75000000-0000-0000-0000-000000000001"
+	amount := int64(150000)
+	if _, err := s.IssueInvoice(context.Background(), id, id, domain.IssueSchoolInvoiceInput{AmountIDR: &amount, Note: "  Uji  "}); err != nil {
+		t.Fatal(err)
+	}
+	negative := int64(-1)
+	if _, err := s.IssueInvoice(context.Background(), "invalid", id, domain.IssueSchoolInvoiceInput{AmountIDR: &amount}); !errors.Is(err, domain.ErrInvalidSchoolInvoice) {
+		t.Fatalf("invalid school: %v", err)
+	}
+	if _, err := s.IssueInvoice(context.Background(), id, id, domain.IssueSchoolInvoiceInput{AmountIDR: &negative}); !errors.Is(err, domain.ErrInvalidSchoolInvoice) {
+		t.Fatalf("negative amount: %v", err)
+	}
+	paid, err := s.ReconcileInvoice(context.Background(), id, id, domain.ReconcileSchoolInvoiceInput{Status: "paid", PaymentReference: " TRF-1 "})
+	if err != nil || paid.PaymentReference != "TRF-1" {
+		t.Fatalf("paid invoice: %+v, %v", paid, err)
+	}
+	if _, err := s.ReconcileInvoice(context.Background(), id, id, domain.ReconcileSchoolInvoiceInput{Status: "paid"}); !errors.Is(err, domain.ErrInvalidSchoolInvoice) {
+		t.Fatalf("paid without reference: %v", err)
+	}
+	if _, err := s.ReconcileInvoice(context.Background(), id, id, domain.ReconcileSchoolInvoiceInput{Status: "void"}); !errors.Is(err, domain.ErrInvalidSchoolInvoice) {
+		t.Fatalf("void without note: %v", err)
 	}
 }

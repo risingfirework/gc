@@ -161,6 +161,74 @@ func (h *SchoolHandler) SetSubscription(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
+func (h *SchoolHandler) ListInvoices(w http.ResponseWriter, r *http.Request) {
+	result, err := h.service.ListInvoices(r.Context(), r.URL.Query().Get("school_id"))
+	if errors.Is(err, domain.ErrInvalidSchoolInvoice) {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "list school invoices", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"invoices": result})
+}
+
+func (h *SchoolHandler) IssueInvoice(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var input domain.IssueSchoolInvoiceInput
+	if decodeJSON(w, r, &input) != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	result, err := h.service.IssueInvoice(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), input)
+	switch {
+	case errors.Is(err, domain.ErrInvalidSchoolInvoice), errors.Is(err, domain.ErrInvalidSchoolSubscription):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, domain.ErrSchoolNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, domain.ErrSchoolInvoiceConflict):
+		writeError(w, http.StatusConflict, err.Error())
+	case err != nil:
+		h.logger.ErrorContext(r.Context(), "issue school invoice", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+	default:
+		writeJSON(w, http.StatusCreated, map[string]any{"invoice": result})
+	}
+}
+
+func (h *SchoolHandler) ReconcileInvoice(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var input domain.ReconcileSchoolInvoiceInput
+	if decodeJSON(w, r, &input) != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	result, err := h.service.ReconcileInvoice(r.Context(), claims.UserID, chi.URLParam(r, "invoiceID"), input)
+	switch {
+	case errors.Is(err, domain.ErrInvalidSchoolInvoice):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, domain.ErrSchoolInvoiceNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, domain.ErrSchoolInvoiceConflict):
+		writeError(w, http.StatusConflict, err.Error())
+	case err != nil:
+		h.logger.ErrorContext(r.Context(), "reconcile school invoice", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+	default:
+		writeJSON(w, http.StatusOK, map[string]any{"invoice": result})
+	}
+}
+
 func (h *SchoolHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 	claims, ok := middleware.ClaimsFromContext(r.Context())
 	if !ok {

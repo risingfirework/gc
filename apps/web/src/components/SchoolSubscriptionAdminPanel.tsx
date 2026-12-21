@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { api, SchoolSubscription } from "@/services/api";
+import { api, SchoolInvoice, SchoolSubscription } from "@/services/api";
 
 function localDateTime(value: string | null) {
   if (!value) return "";
@@ -17,6 +17,9 @@ export default function SchoolSubscriptionAdminPanel() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [invoiceSchool, setInvoiceSchool] = useState<SchoolSubscription | null>(null);
+  const [invoices, setInvoices] = useState<SchoolInvoice[]>([]);
+  const [loadingInvoices, setLoadingInvoices] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -25,6 +28,67 @@ export default function SchoolSubscriptionAdminPanel() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+
+  async function openInvoices(item: SchoolSubscription) {
+    setInvoiceSchool(item);
+    setInvoices([]);
+    setLoadingInvoices(true);
+    setError("");
+    setMessage("");
+    try {
+      setInvoices(await api.adminSchoolInvoices(item.school_id));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Invoice gagal dimuat.");
+    } finally {
+      setLoadingInvoices(false);
+    }
+  }
+
+  async function issueInvoice(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!invoiceSchool || saving) return;
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const amount = Number(fields.get("amount_idr"));
+    const note = String(fields.get("note") ?? "").trim();
+    if (!Number.isInteger(amount) || amount < 0) {
+      setError("Nominal invoice harus bilangan bulat dan tidak negatif.");
+      return;
+    }
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await api.issueSchoolInvoice(invoiceSchool.school_id, amount, note);
+      setMessage("Invoice diterbitkan.");
+      setInvoices(await api.adminSchoolInvoices(invoiceSchool.school_id));
+      form.reset();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Invoice gagal diterbitkan.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function reconcile(invoice: SchoolInvoice, status: "paid" | "void") {
+    if (!invoiceSchool || saving) return;
+    const reference = status === "paid" ? window.prompt("Referensi pembayaran")?.trim() ?? "" : "";
+    const note = status === "void" ? window.prompt("Alasan pembatalan")?.trim() ?? "" : "";
+    if (status === "paid" && !reference) return;
+    if (status === "void" && !note) return;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await api.reconcileSchoolInvoice(invoice.id, status, reference, note);
+      setMessage(status === "paid" ? "Invoice ditandai lunas." : "Invoice dibatalkan.");
+      setInvoices(await api.adminSchoolInvoices(invoiceSchool.school_id));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Invoice gagal direkonsiliasi.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -72,7 +136,7 @@ export default function SchoolSubscriptionAdminPanel() {
         <td>{item.students}{item.configured ? ` / ${item.student_limit}` : ""}</td>
         <td>{item.teachers}{item.configured ? ` / ${item.teacher_limit}` : ""}</td>
         <td>{item.expires_at ? new Date(item.expires_at).toLocaleString("id-ID") : "—"}</td>
-        <td><button className="table-action" type="button" onClick={() => { setSelected(item); setError(""); setMessage(""); }}>Atur</button></td>
+        <td><button className="table-action" type="button" onClick={() => { setSelected(item); setError(""); setMessage(""); }}>Atur</button> <button className="table-action" type="button" onClick={() => openInvoices(item)}>Invoice</button></td>
       </tr>)}</tbody>
     </table></div>{loading ? <p>Memuat...</p> : items.length === 0 && <p>Belum ada sekolah.</p>}</div>
     {selected && <form key={selected.school_id} className="card" onSubmit={save}>
@@ -84,5 +148,29 @@ export default function SchoolSubscriptionAdminPanel() {
       <button className="button" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button>
       <button className="button secondary" type="button" disabled={saving} onClick={() => setSelected(null)}>Batal</button>
     </form>}
+    {invoiceSchool && <section className="card">
+      <h3>Invoice: {invoiceSchool.school_name}</h3>
+      <p className="muted">Hanya satu invoice yang belum selesai. Payment gateway belum digunakan; rekonsiliasi dicatat manual.</p>
+      {invoiceSchool.configured ? <form onSubmit={issueInvoice}>
+        <label>Nominal (IDR)<input name="amount_idr" type="number" min="0" step="1" required /></label>
+        <label>Catatan<input name="note" maxLength={500} /></label>
+        <button className="button" disabled={saving || loadingInvoices}>{saving ? "Menyimpan..." : "Terbitkan invoice"}</button>
+      </form> : <p>Atur paket terlebih dahulu sebelum menerbitkan invoice.</p>}
+      {loadingInvoices ? <p>Memuat invoice...</p> : invoices.length === 0 ? <p>Belum ada invoice.</p> :
+        <div className="ranking-table-wrap"><table className="ranking-table">
+          <thead><tr><th>Nomor</th><th>Nominal</th><th>Status</th><th>Referensi</th><th>Aksi</th></tr></thead>
+          <tbody>{invoices.map((invoice) => <tr key={invoice.id}>
+            <td>{invoice.invoice_number}</td>
+            <td>{new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(invoice.amount_idr)}</td>
+            <td>{invoice.status === "paid" ? "Lunas" : invoice.status === "void" ? "Batal" : "Terbit"}</td>
+            <td>{invoice.payment_reference || invoice.note || "—"}</td>
+            <td>{invoice.status === "issued" && <>
+              <button className="table-action" type="button" disabled={saving} onClick={() => reconcile(invoice, "paid")}>Tandai lunas</button>
+              <button className="table-action" type="button" disabled={saving} onClick={() => reconcile(invoice, "void")}>Batalkan</button>
+            </>}</td>
+          </tr>)}</tbody>
+        </table></div>}
+      <button className="button secondary" type="button" onClick={() => setInvoiceSchool(null)}>Tutup</button>
+    </section>}
   </section>;
 }

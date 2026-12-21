@@ -4,8 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"tka/apps/backend/internal/domain"
 )
@@ -94,4 +96,149 @@ func (r *SchoolRepository) SetSubscription(ctx context.Context, actorID, schoolI
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+func (r *SchoolRepository) ListInvoices(ctx context.Context, schoolID string) ([]domain.SchoolInvoice, error) {
+	query := `
+		SELECT i.id::text, i.school_id::text, s.name, i.invoice_number, i.plan_name,
+		       i.student_limit, i.teacher_limit, i.amount_idr, i.period_end, i.status,
+		       i.payment_reference, i.note, i.issued_at, i.reconciled_at
+		FROM school_invoices i
+		JOIN schools s ON s.id = i.school_id`
+	args := []any{}
+	if schoolID != "" {
+		query += ` WHERE i.school_id = $1`
+		args = append(args, schoolID)
+	}
+	query += ` ORDER BY i.issued_at DESC, i.id DESC`
+	rows, err := r.db.Query(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list school invoices: %w", err)
+	}
+	defer rows.Close()
+	items := make([]domain.SchoolInvoice, 0)
+	for rows.Next() {
+		var item domain.SchoolInvoice
+		if err := rows.Scan(&item.ID, &item.SchoolID, &item.SchoolName, &item.InvoiceNumber, &item.PlanName,
+			&item.StudentLimit, &item.TeacherLimit, &item.AmountIDR, &item.PeriodEnd, &item.Status,
+			&item.PaymentReference, &item.Note, &item.IssuedAt, &item.ReconciledAt); err != nil {
+			return nil, fmt.Errorf("scan school invoice: %w", err)
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+func (r *SchoolRepository) IssueInvoice(ctx context.Context, actorID, schoolID string, input domain.IssueSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockSchoolCapacity(ctx, tx, schoolID); err != nil {
+		return nil, err
+	}
+	var planName string
+	var studentLimit, teacherLimit int
+	var periodEnd time.Time
+	err = tx.QueryRow(ctx, `
+		SELECT plan_name, student_limit, teacher_limit, expires_at
+		FROM school_subscriptions WHERE school_id=$1`, schoolID).Scan(&planName, &studentLimit, &teacherLimit, &periodEnd)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrInvalidSchoolSubscription
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load school subscription for invoice: %w", err)
+	}
+	var invoice domain.SchoolInvoice
+	err = tx.QueryRow(ctx, `
+		INSERT INTO school_invoices (
+			school_id, invoice_number, plan_name, student_limit, teacher_limit, amount_idr,
+			period_end, status, note, issued_by
+		) VALUES (
+			$1, 'INV-' || to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYYMMDD') || '-' ||
+			lpad(nextval('school_invoice_number_seq')::text, 6, '0'),
+			$2, $3, $4, $5, $6, 'issued', $7, $8
+		)
+		RETURNING id::text, school_id::text, invoice_number, plan_name, student_limit, teacher_limit,
+		          amount_idr, period_end, status, payment_reference, note, issued_at, reconciled_at`,
+		schoolID, planName, studentLimit, teacherLimit, *input.AmountIDR, periodEnd, input.Note, actorID).Scan(
+		&invoice.ID, &invoice.SchoolID, &invoice.InvoiceNumber, &invoice.PlanName, &invoice.StudentLimit,
+		&invoice.TeacherLimit, &invoice.AmountIDR, &invoice.PeriodEnd, &invoice.Status, &invoice.PaymentReference,
+		&invoice.Note, &invoice.IssuedAt, &invoice.ReconciledAt)
+	if err != nil {
+		if schoolInvoiceOpenConflict(err) {
+			return nil, domain.ErrSchoolInvoiceConflict
+		}
+		return nil, fmt.Errorf("issue school invoice: %w", err)
+	}
+	if err := tx.QueryRow(ctx, `SELECT name FROM schools WHERE id=$1`, schoolID).Scan(&invoice.SchoolName); err != nil {
+		return nil, err
+	}
+	if err := insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_invoice_issued", "school_invoice", invoice.ID, map[string]any{
+		"invoice_number": invoice.InvoiceNumber, "amount_idr": invoice.AmountIDR, "plan_name": invoice.PlanName,
+	}); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &invoice, nil
+}
+
+func (r *SchoolRepository) ReconcileInvoice(ctx context.Context, actorID, invoiceID string, input domain.ReconcileSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var invoice domain.SchoolInvoice
+	var current string
+	err = tx.QueryRow(ctx, `
+		SELECT i.id::text, i.school_id::text, s.name, i.invoice_number, i.plan_name, i.student_limit,
+		       i.teacher_limit, i.amount_idr, i.period_end, i.status, i.payment_reference, i.note,
+		       i.issued_at, i.reconciled_at
+		FROM school_invoices i
+		JOIN schools s ON s.id = i.school_id
+		WHERE i.id=$1 FOR UPDATE OF i`, invoiceID).Scan(
+		&invoice.ID, &invoice.SchoolID, &invoice.SchoolName, &invoice.InvoiceNumber, &invoice.PlanName,
+		&invoice.StudentLimit, &invoice.TeacherLimit, &invoice.AmountIDR, &invoice.PeriodEnd, &current,
+		&invoice.PaymentReference, &invoice.Note, &invoice.IssuedAt, &invoice.ReconciledAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrSchoolInvoiceNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lock school invoice: %w", err)
+	}
+	if current != domain.SchoolInvoiceIssued {
+		return nil, domain.ErrSchoolInvoiceConflict
+	}
+	err = tx.QueryRow(ctx, `
+		UPDATE school_invoices
+		SET status=$2, payment_reference=$3, note=$4, reconciled_by=$5, reconciled_at=clock_timestamp()
+		WHERE id=$1
+		RETURNING status, payment_reference, note, reconciled_at`,
+		invoiceID, input.Status, input.PaymentReference, input.Note, actorID).Scan(
+		&invoice.Status, &invoice.PaymentReference, &invoice.Note, &invoice.ReconciledAt)
+	if err != nil {
+		return nil, fmt.Errorf("reconcile school invoice: %w", err)
+	}
+	action := "school_invoice_paid"
+	if input.Status == domain.SchoolInvoiceVoid {
+		action = "school_invoice_voided"
+	}
+	if err := insertTenantAuditLog(ctx, tx, invoice.SchoolID, actorID, action, "school_invoice", invoice.ID, map[string]any{
+		"invoice_number": invoice.InvoiceNumber, "status": invoice.Status, "payment_reference": invoice.PaymentReference,
+	}); err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &invoice, nil
+}
+
+func schoolInvoiceOpenConflict(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "school_invoices_one_issued"
 }
