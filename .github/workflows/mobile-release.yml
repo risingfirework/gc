@@ -39,6 +39,9 @@ jobs:
           java-version: "17"
       - uses: subosito/flutter-action@v2
         with:
+          # Selaras dengan mobile-ci; Flutter stable terbaru membuat material.dart
+          # deprecated dan belum cocok dengan Gradle proyek.
+          flutter-version: 3.47.5
           channel: stable
           cache: true
       - name: Require production signing secrets

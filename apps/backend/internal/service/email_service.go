@@ -428,13 +428,13 @@ func (s *EmailService) sendResend(ctx context.Context, cfg *emailRuntimeConfig, 
 		To      []string `json:"to"`
 		Subject string   `json:"subject"`
 		Text    string   `json:"text"`
-		Html    string   `json:"html,omitempty"`
+		HTML    string   `json:"html,omitempty"`
 	}{
 		From:    formatEmailFrom(cfg.fromName, cfg.fromEmail),
 		To:      []string{strings.TrimSpace(message.To)},
 		Subject: message.Subject,
 		Text:    message.Text,
-		Html:    message.HTML,
+		HTML:    message.HTML,
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {

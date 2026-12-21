@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -699,13 +698,4 @@ func mapSchoolError(err error) error {
 		return domain.ErrSchoolMemberExists
 	}
 	return err
-}
-
-func normalizeSchoolInput(input domain.CreateSchoolRequest) domain.CreateSchoolRequest {
-	input.Name = strings.TrimSpace(input.Name)
-	input.NPSN = strings.TrimSpace(input.NPSN)
-	input.Address = strings.TrimSpace(input.Address)
-	input.Phone = strings.TrimSpace(input.Phone)
-	input.Email = strings.TrimSpace(strings.ToLower(input.Email))
-	return input
 }

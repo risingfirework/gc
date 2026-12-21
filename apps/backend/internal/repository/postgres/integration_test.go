@@ -630,8 +630,16 @@ func TestIntegrationSchoolRelationsAreTenantScoped(t *testing.T) {
 		name string
 		file string
 	}{
+		// Turunkan dependensi terbaru lebih dahulu: 000083 mengikat
+		// class_students.school_id, sementara 000082 menautkan kelas ke
+		// tahun ajaran. Setelah itu 000079 dapat dirotasi, lalu naikan lagi
+		// berurutan.
+		{name: "down", file: "000083_cbt_school_context.down.sql"},
+		{name: "down", file: "000082_class_student_academic_year.down.sql"},
 		{name: "down", file: "000079_school_tenant_integrity.down.sql"},
 		{name: "up", file: "000079_school_tenant_integrity.up.sql"},
+		{name: "up", file: "000082_class_student_academic_year.up.sql"},
+		{name: "up", file: "000083_cbt_school_context.up.sql"},
 	} {
 		raw, err := os.ReadFile(filepath.Join("../../../db/migrations", migration.file))
 		if err != nil {
