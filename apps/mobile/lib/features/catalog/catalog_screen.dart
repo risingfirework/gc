@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/network/api_client.dart';
-import '../exam_cbt/exam_screen.dart';
 import 'catalog_models.dart';
 import 'catalog_repository.dart';
 
@@ -14,10 +13,6 @@ class CatalogScreen extends ConsumerStatefulWidget {
 }
 
 class _CatalogScreenState extends ConsumerState<CatalogScreen> {
-  static const examId = String.fromEnvironment(
-    'DEMO_EXAM_ID',
-    defaultValue: '00000000-0000-0000-0000-000000000000',
-  );
   late Future<List<TryoutPackage>> packages;
   String? checkoutPackageId;
 
@@ -28,6 +23,28 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   }
 
   Future<void> _checkout(TryoutPackage item) async {
+    if (item.price == 0) {
+      setState(() => checkoutPackageId = item.id);
+      try {
+        await CatalogRepository(
+          ref.read(apiClientProvider),
+        ).claimFreePackage(item.id);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Paket gratis berhasil diambil.')),
+          );
+        }
+      } on ApiFailure catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(error.message), backgroundColor: Colors.red),
+          );
+        }
+      } finally {
+        if (mounted) setState(() => checkoutPackageId = null);
+      }
+      return;
+    }
     final method = await showModalBottomSheet<String>(
       context: context,
       builder: (context) => SafeArea(
@@ -107,37 +124,6 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           Text(
-            'Paket Belajar Saya',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 14),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Simulasi TKA',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  const Text('Timer server · Autosave aktif · Mode aman'),
-                  const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const ExamScreen(examId: examId),
-                      ),
-                    ),
-                    child: const Text('Mulai ujian'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 32),
-          Text(
             'Katalog Tryout',
             style: Theme.of(context).textTheme.headlineSmall,
           ),
@@ -191,6 +177,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                                 label: Text(
                                   checkoutPackageId == item.id
                                       ? 'Membuat invoice...'
+                                      : item.price == 0
+                                      ? 'Ambil gratis'
                                       : 'Beli paket',
                                 ),
                               ),

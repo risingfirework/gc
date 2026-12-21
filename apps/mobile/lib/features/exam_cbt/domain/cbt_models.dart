@@ -1,13 +1,18 @@
 class CBTSchoolChoice {
-  const CBTSchoolChoice({required this.id, required this.name, this.isStudent = false});
+  const CBTSchoolChoice({
+    required this.id,
+    required this.name,
+    this.isStudent = false,
+  });
   final String id;
   final String name;
   final bool isStudent;
-  factory CBTSchoolChoice.fromJson(Map<String, dynamic> json) => CBTSchoolChoice(
-    id: json['id'] as String,
-    name: json['name'] as String? ?? '',
-    isStudent: json['is_student'] as bool? ?? false,
-  );
+  factory CBTSchoolChoice.fromJson(Map<String, dynamic> json) =>
+      CBTSchoolChoice(
+        id: json['id'] as String,
+        name: json['name'] as String? ?? '',
+        isStudent: json['is_student'] as bool? ?? false,
+      );
 }
 
 class QuestionOption {

@@ -61,7 +61,8 @@ func (r *SchoolRepository) Create(ctx context.Context, input domain.CreateSchool
 func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]domain.School, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT s.id, s.name, COALESCE(s.npsn, ''), s.address, s.phone, s.email, s.logo_url, s.primary_color, s.created_at, s.updated_at,
-		       EXISTS (SELECT 1 FROM school_memberships sm WHERE sm.school_id=s.id AND sm.user_id=$1 AND sm.role='student' AND sm.status='active')
+		       EXISTS (SELECT 1 FROM school_memberships sm WHERE sm.school_id=s.id AND sm.user_id=$1 AND sm.role='student' AND sm.status='active'),
+		       ARRAY(SELECT sm.role FROM school_memberships sm WHERE sm.school_id=s.id AND sm.user_id=$1 AND sm.status='active' ORDER BY sm.role)
 		FROM schools s
 		WHERE EXISTS (
 			SELECT 1 FROM school_memberships sm
@@ -76,7 +77,7 @@ func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]do
 	schools := make([]domain.School, 0)
 	for rows.Next() {
 		var item domain.School
-		if err := rows.Scan(&item.ID, &item.Name, &item.NPSN, &item.Address, &item.Phone, &item.Email, &item.LogoURL, &item.PrimaryColor, &item.CreatedAt, &item.UpdatedAt, &item.IsStudent); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.NPSN, &item.Address, &item.Phone, &item.Email, &item.LogoURL, &item.PrimaryColor, &item.CreatedAt, &item.UpdatedAt, &item.IsStudent, &item.MembershipRoles); err != nil {
 			return nil, err
 		}
 		schools = append(schools, item)
@@ -459,6 +460,14 @@ func (r *SchoolRepository) AddMember(ctx context.Context, actorID, schoolID stri
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	if err := requireSchoolOperator(ctx, tx, actorID, schoolID); err != nil {
+		return nil, err
+	}
+	if input.Role == domain.SchoolRoleStudent || input.Role == domain.SchoolRoleTeacher {
+		if err := lockSchoolCapacity(ctx, tx, schoolID); err != nil {
+			return nil, err
+		}
+	}
 	var membership domain.SchoolMembership
 	err = tx.QueryRow(ctx, `
 		WITH authorized AS (
@@ -492,6 +501,11 @@ func (r *SchoolRepository) AddMember(ctx context.Context, actorID, schoolID stri
 	if err != nil {
 		return nil, mapSchoolError(err)
 	}
+	if input.Role == domain.SchoolRoleStudent || input.Role == domain.SchoolRoleTeacher {
+		if err := checkSchoolCapacity(ctx, tx, schoolID, input.Role); err != nil {
+			return nil, err
+		}
+	}
 	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_member_added", "school_membership", membership.ID, map[string]string{
 		"role":    membership.Role,
 		"user_id": membership.UserID,
@@ -504,7 +518,7 @@ func (r *SchoolRepository) AddMember(ctx context.Context, actorID, schoolID stri
 	return &membership, nil
 }
 
-func (r *SchoolRepository) ListMembers(ctx context.Context, actorID, schoolID string) ([]domain.SchoolMembership, error) {
+func (r *SchoolRepository) ListMembers(ctx context.Context, actorID, schoolID string, includeSuspended bool) ([]domain.SchoolMembership, error) {
 	canList, err := r.isOperatorOrPrincipal(ctx, actorID, schoolID)
 	if err != nil {
 		return nil, err
@@ -515,9 +529,9 @@ func (r *SchoolRepository) ListMembers(ctx context.Context, actorID, schoolID st
 	rows, err := r.db.Query(ctx, `
 		SELECT sm.id, sm.school_id, sm.user_id, sm.role, sm.status, sm.created_at, u.name, u.email
 		FROM school_memberships sm JOIN users u ON u.id = sm.user_id
-		WHERE sm.school_id = $1 AND sm.status = 'active'
+		WHERE sm.school_id = $1 AND (sm.status = 'active' OR ($2 AND sm.status = 'suspended'))
 		ORDER BY sm.role, u.name, u.email, sm.id
-	`, schoolID)
+	`, schoolID, includeSuspended)
 	if err != nil {
 		return nil, err
 	}
@@ -531,6 +545,50 @@ func (r *SchoolRepository) ListMembers(ctx context.Context, actorID, schoolID st
 		result = append(result, item)
 	}
 	return result, rows.Err()
+}
+
+func (r *SchoolRepository) SetMemberStatus(ctx context.Context, actorID, schoolID, membershipID, status string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := lockSchoolCapacity(ctx, tx, schoolID); err != nil {
+		return err
+	}
+	if err := requireSchoolOperator(ctx, tx, actorID, schoolID); err != nil {
+		return err
+	}
+	var role, oldStatus string
+	err = tx.QueryRow(ctx, `SELECT role, status FROM school_memberships
+		WHERE id=$1 AND school_id=$2 FOR UPDATE`, membershipID, schoolID).Scan(&role, &oldStatus)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrSchoolMembershipNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if (role != domain.SchoolRoleStudent && role != domain.SchoolRoleTeacher) ||
+		(oldStatus != "active" && oldStatus != "suspended") || (status != "active" && status != "suspended") {
+		return domain.ErrInvalidSchoolRequest
+	}
+	if oldStatus == status {
+		return tx.Commit(ctx)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE school_memberships SET status=$1 WHERE id=$2 AND school_id=$3`, status, membershipID, schoolID); err != nil {
+		return err
+	}
+	if status == "active" {
+		if err := checkSchoolCapacity(ctx, tx, schoolID, role); err != nil {
+			return err
+		}
+	}
+	if err := insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_member_status_changed", "school_membership", membershipID, map[string]string{
+		"role": role, "previous_status": oldStatus, "status": status,
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (r *SchoolRepository) ListAuditLogs(ctx context.Context, actorID, schoolID string, limit int) ([]domain.AuditLogEntry, error) {

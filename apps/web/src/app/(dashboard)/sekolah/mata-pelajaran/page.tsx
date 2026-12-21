@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, School, SchoolSubject, SchoolSubjectInput, tokenStore } from "@/services/api";
 
@@ -18,6 +18,14 @@ export default function SchoolSubjectsPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  const selectSchool = useCallback((id: string) => {
+    setSchoolID(id);
+    setSubjects([]);
+    setLoadingSubjects(Boolean(id));
+    setError("");
+    setMessage("");
+  }, []);
+
   useEffect(() => {
     if (!tokenStore.hasToken()) {
       router.replace("/login");
@@ -27,20 +35,14 @@ export default function SchoolSubjectsPage() {
     api.schools().then((items) => {
       setSchools(items);
       const selected = items.find((item) => item.id === requestedSchoolID) ?? items[0];
-      if (selected) setSchoolID(selected.id);
+      if (selected) selectSchool(selected.id);
     }).catch((reason) => setError(reason instanceof Error ? reason.message : "Daftar sekolah gagal dimuat."))
       .finally(() => setLoadingSchools(false));
-  }, [router]);
+  }, [router, selectSchool]);
 
   useEffect(() => {
-    if (!schoolID) {
-      setSubjects([]);
-      return;
-    }
+    if (!schoolID) return;
     let active = true;
-    setLoadingSubjects(true);
-    setError("");
-    setSubjects([]);
     api.schoolSubjects(schoolID).then((items) => {
       if (active) setSubjects(items);
     }).catch((reason) => {
@@ -90,7 +92,7 @@ export default function SchoolSubjectsPage() {
           <>
             <section className="card">
               <label htmlFor="school">Sekolah</label>
-              <select id="school" value={schoolID} disabled={saving} onChange={(event) => { setSchoolID(event.target.value); setMessage(""); }}>
+              <select id="school" value={schoolID} disabled={saving} onChange={(event) => selectSchool(event.target.value)}>
                 {schools.map((school) => <option value={school.id} key={school.id}>{school.name}</option>)}
               </select>
               {selectedSchool && <p className="muted">{selectedSchool.name}</p>}
@@ -102,7 +104,7 @@ export default function SchoolSubjectsPage() {
               <input id="subject-code" maxLength={32} placeholder="Contoh: MAT" required value={draft.code} onChange={(event) => setDraft((current) => ({ ...current, code: event.target.value.toUpperCase() }))} />
               <label htmlFor="subject-name">Nama mata pelajaran</label>
               <input id="subject-name" maxLength={120} placeholder="Contoh: Matematika" required value={draft.name} onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))} />
-              <button className="button" type="submit" disabled={saving || !schoolID}>{saving ? "Menyimpan..." : "Tambah mata pelajaran"}</button>
+              <button className="button" type="submit" disabled={saving || loadingSubjects || !schoolID}>{saving ? "Menyimpan..." : "Tambah mata pelajaran"}</button>
             </form>
             <section className="card" style={{ marginTop: 16 }}>
               <h2>Katalog mata pelajaran</h2>

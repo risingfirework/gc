@@ -136,7 +136,6 @@ func main() {
 	authService.ConfigureExams(examRepository)
 	cbtRepository := redisrepo.NewCBTRepository(redisClient)
 	cbtService := service.NewCBTService(examRepository, cbtRepository, logger, examRepository).
-		WithCapacityRepository(cbtAccessRepository).
 		WithScreenLockRepository(postgresrepo.NewExamScreenLockRepository(db))
 	paymentRepository := postgresrepo.NewPaymentRepository(db)
 	paymentEnv := service.PaymentSettingsEnv{

@@ -41,18 +41,12 @@ func lockSecondsFor(value int) int {
 }
 
 type CBTService struct {
-	exams    domain.ExamRepository
-	cache    domain.CBTRepository
-	logger   *slog.Logger
-	access   domain.ExamAccessRepository
-	capacity domain.CBTCapacityRepository
-	locks    domain.ExamScreenLockRepository
-	now      func() time.Time
-}
-
-func (s *CBTService) WithCapacityRepository(capacity domain.CBTCapacityRepository) *CBTService {
-	s.capacity = capacity
-	return s
+	exams  domain.ExamRepository
+	cache  domain.CBTRepository
+	logger *slog.Logger
+	access domain.ExamAccessRepository
+	locks  domain.ExamScreenLockRepository
+	now    func() time.Time
 }
 
 func NewCBTService(exams domain.ExamRepository, cache domain.CBTRepository, logger *slog.Logger, access ...domain.ExamAccessRepository) *CBTService {
@@ -125,7 +119,6 @@ func (s *CBTService) StartExam(ctx context.Context, userID, examID, token, devic
 		schoolContext = []string{choice}
 	}
 	var attempt *domain.UserExam
-	var reserved bool
 	if exam.PackageExamType == "cbt" {
 		provided := strings.ToUpper(strings.TrimSpace(token))
 		if provided == "" {
@@ -139,19 +132,8 @@ func (s *CBTService) StartExam(ctx context.Context, userID, examID, token, devic
 				return nil, err
 			}
 		}
-		if s.capacity != nil {
-			reserved, err = s.capacity.ReserveCBTStudentUsage(ctx, exam.PublisherID, userID, now)
-			if err != nil {
-				return nil, err
-			}
-		}
-		attempt, err = s.exams.StartOrGetUserExam(ctx, userID, examID, now, schoolContext...)
+		attempt, err = s.exams.StartOrGetCBTUserExam(ctx, userID, examID, exam.PublisherID, deviceID, exam.DurationMinutes, now, schoolContext...)
 		if err != nil {
-			if reserved {
-				if releaseErr := s.capacity.ReleaseCBTStudentUsage(ctx, exam.PublisherID, userID, now); releaseErr != nil {
-					s.logger.Error("release cbt student usage", "error", releaseErr)
-				}
-			}
 			return nil, err
 		}
 	} else {
@@ -161,11 +143,8 @@ func (s *CBTService) StartExam(ctx context.Context, userID, examID, token, devic
 		}
 	}
 	// Binding perangkat: attempt yang sudah dimulai di perangkat lain ditolak.
-	if strings.TrimSpace(deviceID) != "" {
+	if exam.PackageExamType != "cbt" && strings.TrimSpace(deviceID) != "" {
 		if attempt.DeviceID != "" && attempt.DeviceID != deviceID {
-			if reserved {
-				_ = s.capacity.ReleaseCBTStudentUsage(ctx, exam.PublisherID, userID, now)
-			}
 			return nil, domain.ErrExamDeviceMismatch
 		}
 		if attempt.DeviceID == "" {
@@ -174,18 +153,12 @@ func (s *CBTService) StartExam(ctx context.Context, userID, examID, token, devic
 		}
 	}
 	if attempt.Status == "submitted" {
-		if reserved {
-			_ = s.capacity.ReleaseCBTStudentUsage(ctx, exam.PublisherID, userID, now)
-		}
 		return nil, domain.ErrExamAlreadySubmitted
 	}
 	expiresAt := attempt.StartedAt.Add(time.Duration(exam.DurationMinutes) * time.Minute).Add(time.Duration(attempt.PausedSeconds) * time.Second)
 	paused := attempt.PausedAt != nil
 	if !paused && !now.Before(expiresAt) {
 		_, _ = s.SubmitExam(ctx, userID, attempt.ID)
-		if reserved {
-			_ = s.capacity.ReleaseCBTStudentUsage(ctx, exam.PublisherID, userID, now)
-		}
 		return nil, domain.ErrExamExpired
 	}
 	timer := domain.ExamTimer{UserExamID: attempt.ID, UserID: userID, ExamID: examID, StartedAt: attempt.StartedAt, ExpiresAt: expiresAt, PausedAt: attempt.PausedAt, PausedSeconds: attempt.PausedSeconds}

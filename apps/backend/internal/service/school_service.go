@@ -158,11 +158,18 @@ func (s *SchoolServiceImpl) AddMember(ctx context.Context, actorID, schoolID str
 	return s.repository.AddMember(ctx, actorID, schoolID, input)
 }
 
-func (s *SchoolServiceImpl) ListMembers(ctx context.Context, actorID, schoolID string) ([]domain.SchoolMembership, error) {
+func (s *SchoolServiceImpl) ListMembers(ctx context.Context, actorID, schoolID string, includeSuspended bool) ([]domain.SchoolMembership, error) {
 	if strings.TrimSpace(schoolID) == "" {
 		return nil, domain.ErrInvalidSchoolRequest
 	}
-	return s.repository.ListMembers(ctx, actorID, schoolID)
+	return s.repository.ListMembers(ctx, actorID, schoolID, includeSuspended)
+}
+
+func (s *SchoolServiceImpl) SetMemberStatus(ctx context.Context, actorID, schoolID, membershipID, status string) error {
+	if !validUUID(schoolID) || !validUUID(membershipID) || (status != "active" && status != "suspended") {
+		return domain.ErrInvalidSchoolRequest
+	}
+	return s.repository.SetMemberStatus(ctx, actorID, schoolID, membershipID, status)
 }
 
 func (s *SchoolServiceImpl) ListAuditLogs(ctx context.Context, actorID, schoolID string, limit int) ([]domain.AuditLogEntry, error) {
@@ -174,4 +181,18 @@ func (s *SchoolServiceImpl) ListAuditLogs(ctx context.Context, actorID, schoolID
 
 func (s *SchoolServiceImpl) CanManage(ctx context.Context, actorID, schoolID string) (bool, error) {
 	return s.repository.CanManage(ctx, actorID, schoolID)
+}
+
+func (s *SchoolServiceImpl) ListSubscriptions(ctx context.Context) ([]domain.SchoolSubscription, error) {
+	return s.repository.ListSubscriptions(ctx)
+}
+
+func (s *SchoolServiceImpl) SetSubscription(ctx context.Context, actorID, schoolID string, input domain.SchoolSubscriptionInput) error {
+	input.PlanName = strings.TrimSpace(input.PlanName)
+	if !validUUID(schoolID) || input.PlanName == "" || utf8.RuneCountInString(input.PlanName) > 120 ||
+		input.StudentLimit == nil || input.TeacherLimit == nil || *input.StudentLimit < 0 || *input.TeacherLimit < 0 ||
+		*input.StudentLimit > 2147483647 || *input.TeacherLimit > 2147483647 || input.ExpiresAt.IsZero() {
+		return domain.ErrInvalidSchoolSubscription
+	}
+	return s.repository.SetSubscription(ctx, actorID, schoolID, input)
 }

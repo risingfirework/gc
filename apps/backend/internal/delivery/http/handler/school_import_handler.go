@@ -66,7 +66,7 @@ func (h *SchoolImportHandler) CommitTeachers(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusForbidden, err.Error())
 		return
 	}
-	if errors.Is(err, domain.ErrImportIdentityConflict) {
+	if errors.Is(err, domain.ErrImportIdentityConflict) || errors.Is(err, domain.ErrSchoolCapacityExceeded) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -101,7 +101,7 @@ func (h *SchoolImportHandler) CommitStudents(w http.ResponseWriter, r *http.Requ
 		writeError(w, http.StatusForbidden, err.Error())
 		return
 	}
-	if errors.Is(err, domain.ErrImportIdentityConflict) {
+	if errors.Is(err, domain.ErrImportIdentityConflict) || errors.Is(err, domain.ErrSchoolCapacityExceeded) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}

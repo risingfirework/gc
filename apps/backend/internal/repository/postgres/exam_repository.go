@@ -239,6 +239,51 @@ func (r *ExamRepository) StartOrGetUserExam(ctx context.Context, userID, examID 
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	attempt, err := startOrGetUserExam(ctx, tx, userID, examID, startedAt, schoolContext...)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return attempt, nil
+}
+
+func (r *ExamRepository) StartOrGetCBTUserExam(ctx context.Context, userID, examID, teacherID, deviceID string, durationMinutes int, startedAt time.Time, schoolContext ...string) (*domain.UserExam, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	attempt, err := startOrGetUserExam(ctx, tx, userID, examID, startedAt, schoolContext...)
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(deviceID) != "" {
+		if attempt.DeviceID != "" && attempt.DeviceID != deviceID {
+			return nil, domain.ErrExamDeviceMismatch
+		}
+		if attempt.DeviceID == "" {
+			if _, err := tx.Exec(ctx, `UPDATE user_exams SET device_id=$2 WHERE id=$1`, attempt.ID, deviceID); err != nil {
+				return nil, fmt.Errorf("bind cbt exam device: %w", err)
+			}
+			attempt.DeviceID = deviceID
+		}
+	}
+	expiresAt := attempt.StartedAt.Add(time.Duration(durationMinutes) * time.Minute).Add(time.Duration(attempt.PausedSeconds) * time.Second)
+	if attempt.Status != "submitted" && (attempt.PausedAt != nil || startedAt.Before(expiresAt)) {
+		if err := reserveCBTStudentUsage(ctx, tx, teacherID, userID, startedAt); err != nil {
+			return nil, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return attempt, nil
+}
+
+func startOrGetUserExam(ctx context.Context, tx pgx.Tx, userID, examID string, startedAt time.Time, schoolContext ...string) (*domain.UserExam, error) {
 	explicit := len(schoolContext) > 0
 	resumeOnly := explicit && schoolContext[0] == "resume"
 	schoolID := ""
@@ -248,17 +293,16 @@ func (r *ExamRepository) StartOrGetUserExam(ctx context.Context, userID, examID 
 
 	var attempt domain.UserExam
 	var existingSchool string
-	err = tx.QueryRow(ctx, `
-		SELECT id, user_id, exam_id, status, started_at, finished_at, total_score, COALESCE(school_id::text, '')
+	err := tx.QueryRow(ctx, `
+		SELECT id, user_id, exam_id, status, started_at, finished_at, total_score, COALESCE(school_id::text, ''),
+		       COALESCE(device_id, ''), paused_at, paused_seconds
 		FROM user_exams WHERE user_id=$1 AND exam_id=$2 AND status='ongoing' FOR UPDATE
 	`, userID, examID).Scan(&attempt.ID, &attempt.UserID, &attempt.ExamID, &attempt.Status,
-		&attempt.StartedAt, &attempt.FinishedAt, &attempt.TotalScore, &existingSchool)
+		&attempt.StartedAt, &attempt.FinishedAt, &attempt.TotalScore, &existingSchool,
+		&attempt.DeviceID, &attempt.PausedAt, &attempt.PausedSeconds)
 	if err == nil {
 		if explicit && !resumeOnly && schoolID != existingSchool {
 			return nil, domain.ErrCBTSchoolMismatch
-		}
-		if err := tx.Commit(ctx); err != nil {
-			return nil, err
 		}
 		return &attempt, nil
 	}
@@ -285,6 +329,15 @@ func (r *ExamRepository) StartOrGetUserExam(ctx context.Context, userID, examID 
 		if err != nil {
 			return nil, err
 		}
+		err = tx.QueryRow(ctx, `SELECT id FROM school_memberships
+			WHERE school_id=$1 AND user_id=$2 AND role='student' AND status='active' AND created_at <= $3
+			FOR SHARE`, schoolID, userID, startedAt).Scan(&lockedID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrCBTSchoolInvalid
+		}
+		if err != nil {
+			return nil, err
+		}
 		var id string
 		err = tx.QueryRow(ctx, `
 			SELECT cs.id FROM class_students cs
@@ -305,19 +358,18 @@ func (r *ExamRepository) StartOrGetUserExam(ctx context.Context, userID, examID 
 		ON CONFLICT (user_id, exam_id) WHERE status = 'ongoing'
 		DO UPDATE SET user_id = EXCLUDED.user_id
 		WHERE NOT $6 OR user_exams.school_id IS NOT DISTINCT FROM EXCLUDED.school_id
-		RETURNING id, user_id, exam_id, status, started_at, finished_at, total_score
+		RETURNING id, user_id, exam_id, status, started_at, finished_at, total_score,
+		          COALESCE(device_id, ''), paused_at, paused_seconds
 	`, userID, examID, startedAt, schoolID, classStudentID, explicit).Scan(
 		&attempt.ID, &attempt.UserID, &attempt.ExamID, &attempt.Status,
 		&attempt.StartedAt, &attempt.FinishedAt, &attempt.TotalScore,
+		&attempt.DeviceID, &attempt.PausedAt, &attempt.PausedSeconds,
 	)
 	if errors.Is(err, pgx.ErrNoRows) && explicit {
 		return nil, domain.ErrCBTSchoolMismatch
 	}
 	if err != nil {
 		return nil, fmt.Errorf("start or get user exam: %w", err)
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, err
 	}
 	return &attempt, nil
 }

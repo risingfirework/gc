@@ -273,11 +273,6 @@ type CBTAccessRepository interface {
 	CheckCBTCreationCapacity(ctx context.Context, userID string, now time.Time) error
 }
 
-type CBTCapacityRepository interface {
-	ReserveCBTStudentUsage(ctx context.Context, teacherID, studentID string, now time.Time) (bool, error)
-	ReleaseCBTStudentUsage(ctx context.Context, teacherID, studentID string, now time.Time) error
-}
-
 type CBTAccessService interface {
 	GetSettings(ctx context.Context) (*CBTAccessSettings, error)
 	UpdateSettings(ctx context.Context, actorID, actorEmail string, input CBTAccessSettings) (*CBTAccessSettings, error)

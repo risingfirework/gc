@@ -1282,8 +1282,7 @@ func TestIntegrationSchoolSubjectsAreTenantScopedAndOperatorManaged(t *testing.T
 }
 
 func TestIntegrationSchoolImportsPreserveSharedProfiles(t *testing.T) {
-	_, testURL := waitForTestDatabase(t)
-	pool := applyMigrations(t, testURL)
+	pool := applyMigrations(t, assignmentTestDatabase(t))
 	ctx := context.Background()
 
 	users := &UserRepository{db: pool}

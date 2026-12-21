@@ -306,7 +306,7 @@ export type CBTAccessPackageInput = Omit<CBTAccessPackage, "id">;
 export type TeacherCBTAccessRow = { user_id: string; email: string; name: string; verification_status: string; entitlement: TeacherCBTEntitlement; can_create_cbt: boolean; reason: string; message: string; has_pending_payment: boolean };
 export type CBTPaymentInput = { proof_image: string; note: string };
 export type CBTPaymentReviewInput = { period_start?: string; period_end?: string; note?: string; reason?: string };
-export type School = { id: string; name: string; npsn: string; address: string; phone: string; email: string; logo_url: string; primary_color: string; is_student?: boolean; created_at: string; updated_at: string };
+export type School = { id: string; name: string; npsn: string; address: string; phone: string; email: string; logo_url: string; primary_color: string; is_student?: boolean; membership_roles?: ("operator" | "principal" | "teacher" | "student")[]; created_at: string; updated_at: string };
 export type SchoolBrandingInput = Pick<School, "name" | "logo_url" | "primary_color">;
 export type SchoolAcademicYear = { id: string; school_id: string; name: string; starts_on: string; ends_on: string; is_current: boolean; created_at: string };
 export type SchoolAcademicYearInput = Pick<SchoolAcademicYear, "name" | "starts_on" | "ends_on" | "is_current">;
@@ -315,6 +315,8 @@ export type SchoolClassInput = Pick<SchoolClass, "academic_year_id" | "name" | "
 export type SchoolSubject = { id: string; school_id: string; code: string; name: string; is_active: boolean; created_at: string };
 export type SchoolSubjectInput = Pick<SchoolSubject, "code" | "name">;
 export type SchoolMember = { id: string; user_id: string; role: "operator" | "principal" | "teacher" | "student"; status: string; name?: string; email?: string };
+export type SchoolSubscription = { school_id: string; school_name: string; configured: boolean; plan_name: string; student_limit: number; teacher_limit: number; expires_at: string | null; students: number; teachers: number };
+export type SchoolSubscriptionInput = { plan_name: string; student_limit: number; teacher_limit: number; expires_at: string };
 export type ClassAssignments = {
   students: { id: string; user_id: string; name: string; email: string; status: string }[];
   teachers: { id: string; user_id: string; name: string; email: string; subject_id: string; subject_name: string }[];
@@ -389,7 +391,7 @@ export const api = {
     tokenStore.setUser(response);
     return response;
   },
-  async schools() { return (await http.get<{ schools: School[] }>("/schools/")).data.schools; },
+  async schools() { return (await http.get<{ schools: School[] }>("/schools")).data.schools; },
   async schoolAudit(schoolID: string) {
     return (await http.get<{ audit_logs: SchoolAuditLog[] }>(`/schools/${schoolID}/audit`)).data.audit_logs;
   },
@@ -411,8 +413,17 @@ export const api = {
   async schoolSubjects(schoolID: string) {
     return (await http.get<{ subjects: SchoolSubject[] }>(`/schools/${schoolID}/subjects`)).data.subjects;
   },
-  async schoolMembers(schoolID: string) {
-    return (await http.get<{ members: SchoolMember[] }>(`/schools/${schoolID}/members`)).data.members;
+  async schoolMembers(schoolID: string, includeSuspended = false) {
+    return (await http.get<{ members: SchoolMember[] }>(`/schools/${schoolID}/members`, { params: includeSuspended ? { include_suspended: true } : undefined })).data.members;
+  },
+  async setSchoolMemberStatus(schoolID: string, memberID: string, status: "active" | "suspended") {
+    await http.patch(`/schools/${schoolID}/members/${memberID}/status`, { status });
+  },
+  async adminSchoolSubscriptions() {
+    return (await http.get<{ subscriptions: SchoolSubscription[] }>("/admin/school-subscriptions")).data.subscriptions;
+  },
+  async setAdminSchoolSubscription(schoolID: string, input: SchoolSubscriptionInput) {
+    await http.put(`/admin/school-subscriptions/${schoolID}`, input);
   },
   async classAssignments(schoolID: string, classID: string) {
     return (await http.get<ClassAssignments>(`/schools/${schoolID}/classes/${classID}/assignments`)).data;

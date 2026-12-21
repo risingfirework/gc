@@ -20,6 +20,12 @@ func (r *SchoolRepository) ImportTeachers(ctx context.Context, actorID, schoolID
 	if err := requireSchoolOperator(ctx, tx, actorID, schoolID); err != nil {
 		return domain.ImportCommitResult{}, err
 	}
+	if err := lockSchoolCapacity(ctx, tx, schoolID); err != nil {
+		return domain.ImportCommitResult{}, err
+	}
+	if err := requireSchoolOperator(ctx, tx, actorID, schoolID); err != nil {
+		return domain.ImportCommitResult{}, err
+	}
 
 	result := domain.ImportCommitResult{}
 	for _, record := range records {
@@ -54,6 +60,9 @@ func (r *SchoolRepository) ImportTeachers(ctx context.Context, actorID, schoolID
 		}
 	}
 	if result.Imported > 0 {
+		if err := checkSchoolCapacity(ctx, tx, schoolID, domain.SchoolRoleTeacher); err != nil {
+			return domain.ImportCommitResult{}, err
+		}
 		if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_teachers_imported", "school_import", schoolID, map[string]int{
 			"imported": result.Imported,
 			"skipped":  result.Skipped,
@@ -73,6 +82,12 @@ func (r *SchoolRepository) ImportStudents(ctx context.Context, actorID, schoolID
 		return domain.ImportCommitResult{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if err := requireSchoolOperator(ctx, tx, actorID, schoolID); err != nil {
+		return domain.ImportCommitResult{}, err
+	}
+	if err := lockSchoolCapacity(ctx, tx, schoolID); err != nil {
+		return domain.ImportCommitResult{}, err
+	}
 	if err := requireSchoolOperator(ctx, tx, actorID, schoolID); err != nil {
 		return domain.ImportCommitResult{}, err
 	}
@@ -117,6 +132,9 @@ func (r *SchoolRepository) ImportStudents(ctx context.Context, actorID, schoolID
 		}
 	}
 	if result.Imported > 0 {
+		if err := checkSchoolCapacity(ctx, tx, schoolID, domain.SchoolRoleStudent); err != nil {
+			return domain.ImportCommitResult{}, err
+		}
 		if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_students_imported", "school_import", schoolID, map[string]int{
 			"imported": result.Imported,
 			"skipped":  result.Skipped,

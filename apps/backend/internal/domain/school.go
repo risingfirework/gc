@@ -14,34 +14,38 @@ const (
 )
 
 var (
-	ErrSchoolNotFound       = errors.New("sekolah tidak ditemukan")
-	ErrSchoolAccessDenied   = errors.New("akses sekolah ditolak")
-	ErrSchoolMemberExists   = errors.New("pengguna sudah menjadi anggota sekolah")
-	ErrSchoolExists         = errors.New("NPSN sekolah sudah digunakan")
-	ErrInvalidSchoolRequest = errors.New("data sekolah tidak valid")
-	ErrAcademicYearExists   = errors.New("tahun ajaran sudah ada")
-	ErrAcademicYearNotFound = errors.New("tahun ajaran tidak ditemukan")
-	ErrInvalidAcademicYear  = errors.New("data tahun ajaran tidak valid")
-	ErrSchoolClassExists    = errors.New("kelas/rombel sudah ada")
-	ErrInvalidSchoolClass   = errors.New("data kelas/rombel tidak valid")
-	ErrSchoolSubjectExists  = errors.New("kode mata pelajaran sudah digunakan")
-	ErrInvalidSchoolSubject = errors.New("data mata pelajaran tidak valid")
-	ErrInvalidAssignment    = errors.New("data penugasan tidak valid atau tidak tersedia di sekolah")
-	ErrAssignmentExists     = errors.New("penugasan sudah ada")
+	ErrSchoolNotFound            = errors.New("sekolah tidak ditemukan")
+	ErrSchoolAccessDenied        = errors.New("akses sekolah ditolak")
+	ErrSchoolMemberExists        = errors.New("pengguna sudah menjadi anggota sekolah")
+	ErrSchoolExists              = errors.New("NPSN sekolah sudah digunakan")
+	ErrInvalidSchoolRequest      = errors.New("data sekolah tidak valid")
+	ErrAcademicYearExists        = errors.New("tahun ajaran sudah ada")
+	ErrAcademicYearNotFound      = errors.New("tahun ajaran tidak ditemukan")
+	ErrInvalidAcademicYear       = errors.New("data tahun ajaran tidak valid")
+	ErrSchoolClassExists         = errors.New("kelas/rombel sudah ada")
+	ErrInvalidSchoolClass        = errors.New("data kelas/rombel tidak valid")
+	ErrSchoolSubjectExists       = errors.New("kode mata pelajaran sudah digunakan")
+	ErrInvalidSchoolSubject      = errors.New("data mata pelajaran tidak valid")
+	ErrInvalidAssignment         = errors.New("data penugasan tidak valid atau tidak tersedia di sekolah")
+	ErrAssignmentExists          = errors.New("penugasan sudah ada")
+	ErrSchoolCapacityExceeded    = errors.New("kapasitas anggota sekolah terlampaui atau langganan berakhir")
+	ErrInvalidSchoolSubscription = errors.New("data langganan sekolah tidak valid")
+	ErrSchoolMembershipNotFound  = errors.New("keanggotaan sekolah tidak ditemukan")
 )
 
 type School struct {
-	ID           string    `json:"id"`
-	Name         string    `json:"name"`
-	NPSN         string    `json:"npsn,omitempty"`
-	Address      string    `json:"address"`
-	Phone        string    `json:"phone"`
-	Email        string    `json:"email"`
-	LogoURL      string    `json:"logo_url"`
-	PrimaryColor string    `json:"primary_color"`
-	IsStudent    bool      `json:"is_student,omitempty"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	ID              string    `json:"id"`
+	Name            string    `json:"name"`
+	NPSN            string    `json:"npsn,omitempty"`
+	Address         string    `json:"address"`
+	Phone           string    `json:"phone"`
+	Email           string    `json:"email"`
+	LogoURL         string    `json:"logo_url"`
+	PrimaryColor    string    `json:"primary_color"`
+	IsStudent       bool      `json:"is_student,omitempty"`
+	MembershipRoles []string  `json:"membership_roles,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 type SchoolMembership struct {
@@ -151,6 +155,25 @@ type AddSchoolMemberRequest struct {
 	Role   string `json:"role"`
 }
 
+type SchoolSubscription struct {
+	SchoolID     string     `json:"school_id"`
+	SchoolName   string     `json:"school_name"`
+	Configured   bool       `json:"configured"`
+	PlanName     string     `json:"plan_name"`
+	StudentLimit int        `json:"student_limit"`
+	TeacherLimit int        `json:"teacher_limit"`
+	ExpiresAt    *time.Time `json:"expires_at"`
+	Students     int        `json:"students"`
+	Teachers     int        `json:"teachers"`
+}
+
+type SchoolSubscriptionInput struct {
+	PlanName     string    `json:"plan_name"`
+	StudentLimit *int      `json:"student_limit"`
+	TeacherLimit *int      `json:"teacher_limit"`
+	ExpiresAt    time.Time `json:"expires_at"`
+}
+
 type SchoolRepository interface {
 	Create(ctx context.Context, input CreateSchoolRequest, operatorID string) (*School, error)
 	ListForUser(ctx context.Context, userID string) ([]School, error)
@@ -167,9 +190,12 @@ type SchoolRepository interface {
 	AssignClassTeacher(ctx context.Context, actorID, schoolID, classID, userID, subjectID string) error
 	UpdateBranding(ctx context.Context, actorID, schoolID string, input UpdateSchoolBrandingRequest) (*School, error)
 	AddMember(ctx context.Context, actorID, schoolID string, input AddSchoolMemberRequest) (*SchoolMembership, error)
-	ListMembers(ctx context.Context, actorID, schoolID string) ([]SchoolMembership, error)
+	ListMembers(ctx context.Context, actorID, schoolID string, includeSuspended bool) ([]SchoolMembership, error)
+	SetMemberStatus(ctx context.Context, actorID, schoolID, membershipID, status string) error
 	ListAuditLogs(ctx context.Context, actorID, schoolID string, limit int) ([]AuditLogEntry, error)
 	CanManage(ctx context.Context, actorID, schoolID string) (bool, error)
+	ListSubscriptions(ctx context.Context) ([]SchoolSubscription, error)
+	SetSubscription(ctx context.Context, actorID, schoolID string, input SchoolSubscriptionInput) error
 }
 
 type SchoolService interface {
@@ -188,7 +214,10 @@ type SchoolService interface {
 	AssignClassTeacher(ctx context.Context, actorID, schoolID, classID, userID, subjectID string) error
 	UpdateBranding(ctx context.Context, actorID, schoolID string, input UpdateSchoolBrandingRequest) (*School, error)
 	AddMember(ctx context.Context, actorID, schoolID string, input AddSchoolMemberRequest) (*SchoolMembership, error)
-	ListMembers(ctx context.Context, actorID, schoolID string) ([]SchoolMembership, error)
+	ListMembers(ctx context.Context, actorID, schoolID string, includeSuspended bool) ([]SchoolMembership, error)
+	SetMemberStatus(ctx context.Context, actorID, schoolID, membershipID, status string) error
 	ListAuditLogs(ctx context.Context, actorID, schoolID string, limit int) ([]AuditLogEntry, error)
 	CanManage(ctx context.Context, actorID, schoolID string) (bool, error)
+	ListSubscriptions(ctx context.Context) ([]SchoolSubscription, error)
+	SetSubscription(ctx context.Context, actorID, schoolID string, input SchoolSubscriptionInput) error
 }

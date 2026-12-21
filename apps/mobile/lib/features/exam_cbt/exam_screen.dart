@@ -9,8 +9,9 @@ import 'application/cbt_controller.dart';
 import 'domain/cbt_models.dart';
 
 class ExamScreen extends ConsumerStatefulWidget {
-  const ExamScreen({super.key, required this.examId});
+  const ExamScreen({super.key, required this.examId, this.initialToken = ''});
   final String examId;
+  final String initialToken;
   @override
   ConsumerState<ExamScreen> createState() => _ExamScreenState();
 }
@@ -24,6 +25,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
   @override
   void initState() {
     super.initState();
+    _tokenController.text = widget.initialToken;
     unawaited(SecurityUtils.enableSecureScreen());
     lifecycleGuard = ExamLifecycleGuard((event) {
       if (mounted) {
@@ -112,8 +114,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> {
               FilledButton(
                 onPressed: () {
                   final token = _tokenController.text.trim().toUpperCase();
-                  final contextChoice =
-                      token.isEmpty ? null : _schoolChoice;
+                  final contextChoice = token.isEmpty ? null : _schoolChoice;
                   unawaited(
                     controller.startExam(
                       token: token,

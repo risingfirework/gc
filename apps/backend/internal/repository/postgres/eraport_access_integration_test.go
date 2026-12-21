@@ -332,6 +332,10 @@ func TestIntegrationEReportAssignmentAccess(t *testing.T) {
 	if _, err := grades.Upsert(ctx, teacher.ID, school.ID, cardA, input); !errors.Is(err, domain.ErrGradeAccessDenied) {
 		t.Fatalf("suspended teacher with operator role writes grade: %v", err)
 	}
+	activeSchools, err := schools.ListForUser(ctx, teacher.ID)
+	if err != nil || len(activeSchools) != 1 || len(activeSchools[0].MembershipRoles) != 1 || activeSchools[0].MembershipRoles[0] != "operator" {
+		t.Fatalf("suspended school role excluded: %+v, %v", activeSchools, err)
+	}
 	if _, err := pool.Exec(ctx, `UPDATE school_memberships SET status='active' WHERE school_id=$1 AND user_id=$2 AND role='teacher'`, school.ID, teacher.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -342,6 +346,9 @@ func TestIntegrationEReportAssignmentAccess(t *testing.T) {
 	userSchools, err := schools.ListForUser(ctx, teacher.ID)
 	if err != nil || len(userSchools) != 1 {
 		t.Fatalf("multiple active roles duplicate schools: %+v, %v", userSchools, err)
+	}
+	if len(userSchools[0].MembershipRoles) != 2 || userSchools[0].MembershipRoles[0] != "operator" || userSchools[0].MembershipRoles[1] != "teacher" {
+		t.Fatalf("active school roles: %+v", userSchools[0].MembershipRoles)
 	}
 	if _, err := grades.Upsert(ctx, teacher.ID, school.ID, cardA, input); err != nil {
 		t.Fatalf("teacher with multiple active roles: %v", err)

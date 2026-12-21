@@ -227,6 +227,11 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
   HAVING COUNT(*) > 1;
   ```
 - Sistem harus menyediakan pencarian, filter, aktivasi, penangguhan, dan export.
+- Operator dapat menangguhkan atau mengaktifkan kembali keanggotaan siswa dan guru
+  pada sekolahnya; kepala sekolah dapat melihat daftar. Peran lain dan profil global
+  tidak berubah. Pengaktifan kembali memeriksa kapasitas langganan secara atomik.
+  Riwayat dan penempatan dipertahankan, dan CBT yang sudah berjalan tetap dapat
+  dilanjutkan hingga selesai. Perubahan status dicatat dalam audit sekolah.
 
 ### FR-05. Materi dan bank soal
 
@@ -286,6 +291,13 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 - Paket CBT dapat menentukan batas pembuatan CBT per hari.
 - Add-on dapat menambah kapasitas sesuai paket.
 - Penggunaan kapasitas harus aman terhadap permintaan bersamaan.
+- Pencatatan siswa unik dan pembuatan atau kelanjutan attempt CBT dilakukan dalam satu transaksi. Pilihan sekolah, perangkat, atau kapasitas yang ditolak tidak menambah penggunaan; attempt yang kedaluwarsa juga tidak menambah penggunaan.
+
+### FR-10a. Langganan sekolah
+
+- Admin platform mengatur nama paket, batas siswa aktif, batas guru aktif, dan waktu berakhir per sekolah secara manual; pembayaran B2B belum otomatis.
+- Sekolah tanpa paket tetap tanpa batas. Saat paket berakhir atau batas tercapai, data dan akses tetap tersedia, tetapi penambahan siswa atau guru yang menambah keanggotaan aktif ditolak.
+- Batas diperiksa secara atomik pada penambahan anggota dan impor; impor yang melampaui batas dibatalkan seluruhnya. Perubahan paket dicatat pada audit sekolah.
 
 ### FR-11. Audit dan support
 
@@ -440,10 +452,11 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 ### Fase 2 - Fitur LMS institusi
 
 - Pengelolaan tahun ajaran, kelas/rombel, mata pelajaran dan penugasan siswa/guru per sekolah tersedia; kelas terikat ke tahun ajaran dan penugasan dikelola operator. Migrasi 000082 harus diterapkan setelah konflik penempatan aktif lama diselesaikan.
-- Import/export siswa dan guru.
+- Impor siswa dan guru; ekspor direktori anggota aktif ke Excel berisi nama, email, dan status (bukan cadangan lengkap data impor).
+- Pencarian dan filter anggota sekolah, serta pengaktifan atau penangguhan keanggotaan siswa/guru oleh operator.
 - Penugasan guru.
 - Laporan institusi.
-- Paket langganan dan pembatasan kapasitas.
+- Pengaturan manual langganan sekolah dan batas anggota aktif; pembayaran B2B otomatis termasuk fase berikutnya.
 
 ### Fase 3 - White-label lanjutan
 

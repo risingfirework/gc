@@ -120,7 +120,9 @@ class AnalyticsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 28),
             Text(
-              'Review Pembahasan',
+              result.reviewAvailable
+                  ? 'Review Pembahasan'
+                  : 'Pembahasan belum tersedia',
               style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 10),

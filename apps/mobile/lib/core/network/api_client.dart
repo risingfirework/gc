@@ -133,6 +133,11 @@ class ApiClient {
     ),
   );
 
+  Future<Map<String, dynamic>> patch(
+    String path,
+    Map<String, dynamic> body,
+  ) async => _request(() => _dio.patch<Map<String, dynamic>>(path, data: body));
+
   Future<void> login(String email, String password) async {
     final response = await _requestResponse(
       () => _dio.post<Map<String, dynamic>>(
@@ -150,6 +155,11 @@ class ApiClient {
     }
     await _tokens.writeAccess(token);
     await _tokens.writeRefresh(refreshToken);
+  }
+
+  Future<void> logout() async {
+    await post('/auth/logout');
+    await _tokens.clear();
   }
 
   Future<bool> _refreshAccessToken() async {

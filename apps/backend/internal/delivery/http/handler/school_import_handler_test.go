@@ -74,8 +74,11 @@ func (s *schoolImportServiceStub) AddMember(context.Context, string, string, dom
 	return nil, nil
 }
 
-func (s *schoolImportServiceStub) ListMembers(context.Context, string, string) ([]domain.SchoolMembership, error) {
+func (s *schoolImportServiceStub) ListMembers(context.Context, string, string, bool) ([]domain.SchoolMembership, error) {
 	return nil, nil
+}
+func (s *schoolImportServiceStub) SetMemberStatus(context.Context, string, string, string, string) error {
+	return nil
 }
 
 func (s *schoolImportServiceStub) ListAuditLogs(context.Context, string, string, int) ([]domain.AuditLogEntry, error) {
@@ -84,6 +87,13 @@ func (s *schoolImportServiceStub) ListAuditLogs(context.Context, string, string,
 
 func (s *schoolImportServiceStub) CanManage(context.Context, string, string) (bool, error) {
 	return false, s.canManageErr
+}
+
+func (s *schoolImportServiceStub) ListSubscriptions(context.Context) ([]domain.SchoolSubscription, error) {
+	return nil, nil
+}
+func (s *schoolImportServiceStub) SetSubscription(context.Context, string, string, domain.SchoolSubscriptionInput) error {
+	return nil
 }
 
 func TestSchoolImportHandlerReturnsServerErrorWhenAuthorizationCheckFails(t *testing.T) {

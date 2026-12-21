@@ -66,6 +66,7 @@ class ExamAnalytics {
     required this.unanswered,
     required this.subjects,
     required this.review,
+    required this.reviewAvailable,
   });
   final String title;
   final double totalScore;
@@ -76,6 +77,7 @@ class ExamAnalytics {
   final int unanswered;
   final List<SubjectResult> subjects;
   final List<AnswerReview> review;
+  final bool reviewAvailable;
   factory ExamAnalytics.fromJson(Map<String, dynamic> json) => ExamAnalytics(
     title: json['title'] as String,
     totalScore: (json['total_score'] as num).toDouble(),
@@ -90,5 +92,6 @@ class ExamAnalytics {
     review: (json['review'] as List<dynamic>)
         .map((item) => AnswerReview.fromJson(item as Map<String, dynamic>))
         .toList(growable: false),
+    reviewAvailable: json['review_available'] as bool,
   );
 }

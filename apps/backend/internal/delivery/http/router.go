@@ -221,6 +221,11 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 				router.Post("/teachers/{id}/verify", adminHandler.ApproveTeacher)
 				router.Post("/teachers/{id}/reject", adminHandler.RejectTeacher)
 				router.Post("/teachers/{id}/simpkb/check", adminHandler.CheckTeacherSIMPKB)
+				if opts.School != nil {
+					schoolAdminHandler := handler.NewSchoolHandler(opts.School, logger)
+					router.Get("/school-subscriptions", schoolAdminHandler.ListSubscriptions)
+					router.Put("/school-subscriptions/{schoolID}", schoolAdminHandler.SetSubscription)
+				}
 				if cbtAccessHandler != nil {
 					router.Get("/cbt-access-settings", cbtAccessHandler.AdminSettings)
 					router.Put("/cbt-access-settings", cbtAccessHandler.AdminUpdateSettings)
@@ -326,6 +331,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 				router.Get("/subjects", schoolSubjectHandler.List)
 				router.Post("/subjects", schoolSubjectHandler.Create)
 				router.Get("/members", schoolHandler.ListMembers)
+				router.Patch("/members/{membershipID}/status", schoolHandler.SetMemberStatus)
 				router.Get("/audit", schoolHandler.ListAuditLogs)
 				router.Post("/members", schoolHandler.AddMember)
 				router.Post("/imports/teachers/validate", schoolImportHandler.ValidateTeachers)

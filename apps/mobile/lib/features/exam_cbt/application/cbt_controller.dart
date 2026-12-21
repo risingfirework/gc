@@ -152,10 +152,7 @@ class CBTController extends StateNotifier<CBTState> {
     }
   }
 
-  Future<void> startExam({
-    String token = '',
-    String? schoolContext,
-  }) async {
+  Future<void> startExam({String token = '', String? schoolContext}) async {
     state = state.copyWith(loading: true, clearError: true);
     try {
       final session = await _repository.startExam(
@@ -172,7 +169,8 @@ class CBTController extends StateNotifier<CBTState> {
           _answerKey(session.userExamId, question.id),
         );
         if (answer != null) answers[question.id] = answer;
-        if (stored.getBool(_doubtKey(session.userExamId, question.id)) ?? false) {
+        if (stored.getBool(_doubtKey(session.userExamId, question.id)) ??
+            false) {
           doubtful.add(question.id);
         }
       }

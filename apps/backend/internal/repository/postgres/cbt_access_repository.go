@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -438,29 +439,25 @@ func (r *CBTAccessRepository) UpdateAccessPackage(ctx context.Context, id string
 	return &item, nil
 }
 
-func (r *CBTAccessRepository) ReserveCBTStudentUsage(ctx context.Context, teacherID, studentID string, now time.Time) (bool, error) {
-	tx, err := r.db.Begin(ctx)
-	if err != nil {
-		return false, fmt.Errorf("reserve cbt student usage begin: %w", err)
+func reserveCBTStudentUsage(ctx context.Context, tx pgx.Tx, teacherID, studentID string, now time.Time) error {
+	if strings.TrimSpace(teacherID) == "" {
+		return nil
 	}
 
-	defer func() { _ = tx.Rollback(ctx) }()
-
 	var dailyLimit, totalLimit int
-	var activeUntil *time.Time
-	err = tx.QueryRow(ctx, `SELECT daily_student_limit,total_student_limit,active_until
+	err := tx.QueryRow(ctx, `SELECT daily_student_limit,total_student_limit
 			FROM teacher_cbt_entitlements
 			WHERE user_id=$1 AND status='active'
 			  AND (active_until IS NULL OR active_until > $2)
-			FOR UPDATE`, teacherID, now).Scan(&dailyLimit, &totalLimit, &activeUntil)
+			FOR UPDATE`, teacherID, now).Scan(&dailyLimit, &totalLimit)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
+		return nil
 	}
 	if err != nil {
-		return false, fmt.Errorf("reserve cbt student usage entitlement: %w", err)
+		return fmt.Errorf("reserve cbt student usage entitlement: %w", err)
 	}
 	if dailyLimit <= 0 || totalLimit <= 0 {
-		return false, domain.ErrCBTCapacityExceeded
+		return domain.ErrCBTCapacityExceeded
 	}
 
 	var inserted bool
@@ -469,42 +466,22 @@ func (r *CBTAccessRepository) ReserveCBTStudentUsage(ctx context.Context, teache
 			ON CONFLICT (teacher_id,student_id,usage_date) DO NOTHING
 			RETURNING TRUE`, teacherID, studentID, now.UTC().Truncate(24*time.Hour), now).Scan(&inserted); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			if err := tx.Commit(ctx); err != nil {
-				return false, fmt.Errorf("reserve cbt student usage commit: %w", err)
-			}
-			return false, nil
+			return nil
 		}
-		return false, fmt.Errorf("reserve cbt student usage insert: %w", err)
+		return fmt.Errorf("reserve cbt student usage insert: %w", err)
 	}
 
 	var dailyCount, totalCount int
 	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM teacher_cbt_student_usage
 			WHERE teacher_id=$1 AND usage_date=$2`, teacherID, now.UTC().Truncate(24*time.Hour)).Scan(&dailyCount); err != nil {
-		return false, fmt.Errorf("count cbt daily students: %w", err)
+		return fmt.Errorf("count cbt daily students: %w", err)
 	}
 	if err := tx.QueryRow(ctx, `SELECT COUNT(DISTINCT student_id) FROM teacher_cbt_student_usage
 			WHERE teacher_id=$1`, teacherID).Scan(&totalCount); err != nil {
-		return false, fmt.Errorf("count cbt total students: %w", err)
+		return fmt.Errorf("count cbt total students: %w", err)
 	}
 	if dailyCount > dailyLimit || totalCount > totalLimit {
-		if _, err := tx.Exec(ctx, `DELETE FROM teacher_cbt_student_usage
-				WHERE teacher_id=$1 AND student_id=$2 AND usage_date=$3`, teacherID, studentID, now.UTC().Truncate(24*time.Hour)); err != nil {
-			return false, fmt.Errorf("rollback cbt student usage: %w", err)
-		}
-		return false, domain.ErrCBTCapacityExceeded
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return false, fmt.Errorf("reserve cbt student usage commit: %w", err)
-	}
-	return true, nil
-}
-
-func (r *CBTAccessRepository) ReleaseCBTStudentUsage(ctx context.Context, teacherID, studentID string, now time.Time) error {
-	_, err := r.db.Exec(ctx, `DELETE FROM teacher_cbt_student_usage
-		WHERE teacher_id=$1 AND student_id=$2 AND usage_date=$3`,
-		teacherID, studentID, now.UTC().Truncate(24*time.Hour))
-	if err != nil {
-		return fmt.Errorf("release cbt student usage: %w", err)
+		return domain.ErrCBTCapacityExceeded
 	}
 	return nil
 }

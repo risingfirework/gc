@@ -237,6 +237,7 @@ type ExamRepository interface {
 	ListExamsByPackage(ctx context.Context, userID, packageID string) ([]ExamSummary, error)
 	ValidateCBTSchoolContext(ctx context.Context, userID, examID, schoolContext string, now time.Time) error
 	StartOrGetUserExam(ctx context.Context, userID, examID string, startedAt time.Time, schoolContext ...string) (*UserExam, error)
+	StartOrGetCBTUserExam(ctx context.Context, userID, examID, teacherID, deviceID string, durationMinutes int, startedAt time.Time, schoolContext ...string) (*UserExam, error)
 	GetUserExam(ctx context.Context, userExamID, userID string) (*UserExam, *Exam, error)
 	UpsertAnswerFallback(ctx context.Context, userExamID, userID, questionID, selectedOption string) error
 	GetPersistedAnswers(ctx context.Context, userExamID, userID string) (map[string]string, error)

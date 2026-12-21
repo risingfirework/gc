@@ -107,7 +107,7 @@ func (h *SchoolHandler) AddMember(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, err.Error())
 		return
 	}
-	if errors.Is(err, domain.ErrSchoolMemberExists) {
+	if errors.Is(err, domain.ErrSchoolMemberExists) || errors.Is(err, domain.ErrSchoolCapacityExceeded) {
 		writeError(w, http.StatusConflict, err.Error())
 		return
 	}
@@ -123,13 +123,56 @@ func (h *SchoolHandler) AddMember(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"membership": result})
 }
 
+func (h *SchoolHandler) ListSubscriptions(w http.ResponseWriter, r *http.Request) {
+	result, err := h.service.ListSubscriptions(r.Context())
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "list school subscriptions", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"subscriptions": result})
+}
+
+func (h *SchoolHandler) SetSubscription(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var input domain.SchoolSubscriptionInput
+	if decodeJSON(w, r, &input) != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	err := h.service.SetSubscription(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), input)
+	if errors.Is(err, domain.ErrInvalidSchoolSubscription) {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if errors.Is(err, domain.ErrSchoolNotFound) {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "set school subscription", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
 func (h *SchoolHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 	claims, ok := middleware.ClaimsFromContext(r.Context())
 	if !ok {
 		writeError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}
-	result, err := h.service.ListMembers(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"))
+	includeSuspended := r.URL.Query().Get("include_suspended")
+	if includeSuspended != "" && includeSuspended != "true" && includeSuspended != "false" {
+		writeError(w, http.StatusBadRequest, "invalid include_suspended")
+		return
+	}
+	result, err := h.service.ListMembers(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), includeSuspended == "true")
 	if errors.Is(err, domain.ErrInvalidSchoolRequest) {
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 		return
@@ -144,6 +187,37 @@ func (h *SchoolHandler) ListMembers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"members": result})
+}
+
+func (h *SchoolHandler) SetMemberStatus(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var input struct {
+		Status string `json:"status"`
+	}
+	if decodeJSON(w, r, &input) != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	err := h.service.SetMemberStatus(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), chi.URLParam(r, "membershipID"), input.Status)
+	switch {
+	case errors.Is(err, domain.ErrInvalidSchoolRequest):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, domain.ErrSchoolAccessDenied):
+		writeError(w, http.StatusForbidden, err.Error())
+	case errors.Is(err, domain.ErrSchoolMembershipNotFound), errors.Is(err, domain.ErrSchoolNotFound):
+		writeError(w, http.StatusNotFound, "keanggotaan sekolah tidak ditemukan")
+	case errors.Is(err, domain.ErrSchoolCapacityExceeded):
+		writeError(w, http.StatusConflict, err.Error())
+	case err != nil:
+		h.logger.ErrorContext(r.Context(), "set school member status", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+	default:
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	}
 }
 
 func (h *SchoolHandler) ListAuditLogs(w http.ResponseWriter, r *http.Request) {

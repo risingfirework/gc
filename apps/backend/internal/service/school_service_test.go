@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"tka/apps/backend/internal/domain"
 )
@@ -77,8 +78,11 @@ func (s *schoolRepositoryStub) AddMember(context.Context, string, string, domain
 	return nil, nil
 }
 
-func (s *schoolRepositoryStub) ListMembers(context.Context, string, string) ([]domain.SchoolMembership, error) {
+func (s *schoolRepositoryStub) ListMembers(context.Context, string, string, bool) ([]domain.SchoolMembership, error) {
 	return nil, nil
+}
+func (s *schoolRepositoryStub) SetMemberStatus(context.Context, string, string, string, string) error {
+	return nil
 }
 
 func (s *schoolRepositoryStub) ListAuditLogs(context.Context, string, string, int) ([]domain.AuditLogEntry, error) {
@@ -87,6 +91,13 @@ func (s *schoolRepositoryStub) ListAuditLogs(context.Context, string, string, in
 
 func (s *schoolRepositoryStub) CanManage(context.Context, string, string) (bool, error) {
 	return true, s.canManageErr
+}
+
+func (s *schoolRepositoryStub) ListSubscriptions(context.Context) ([]domain.SchoolSubscription, error) {
+	return nil, nil
+}
+func (s *schoolRepositoryStub) SetSubscription(context.Context, string, string, domain.SchoolSubscriptionInput) error {
+	return nil
 }
 
 func TestSchoolServiceCreateNormalizesInput(t *testing.T) {
@@ -250,5 +261,39 @@ func TestSchoolServiceCanManageReturnsRepositoryError(t *testing.T) {
 	_, err := service.CanManage(context.Background(), "operator-id", "school-id")
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("CanManage() error = %v, want %v", err, wantErr)
+	}
+}
+
+func TestSchoolMemberStatusRejectsInvalidInput(t *testing.T) {
+	s := NewSchoolService(&schoolRepositoryStub{})
+	const id = "75000000-0000-0000-0000-000000000001"
+	for _, input := range []struct{ schoolID, memberID, status string }{
+		{"invalid", id, "active"},
+		{id, "invalid", "suspended"},
+		{id, id, "archived"},
+	} {
+		if err := s.SetMemberStatus(context.Background(), id, input.schoolID, input.memberID, input.status); !errors.Is(err, domain.ErrInvalidSchoolRequest) {
+			t.Fatalf("invalid input %+v: %v", input, err)
+		}
+	}
+}
+
+func TestSchoolSubscriptionRequiresExplicitValidLimits(t *testing.T) {
+	s := NewSchoolService(&schoolRepositoryStub{})
+	const id = "75000000-0000-0000-0000-000000000001"
+	zero, negative := 0, -1
+	valid := domain.SchoolSubscriptionInput{PlanName: "Paket", StudentLimit: &zero, TeacherLimit: &zero, ExpiresAt: time.Now()}
+	for _, invalid := range []domain.SchoolSubscriptionInput{
+		{PlanName: "Paket", TeacherLimit: &zero, ExpiresAt: time.Now()},
+		{PlanName: "Paket", StudentLimit: &negative, TeacherLimit: &zero, ExpiresAt: time.Now()},
+		{PlanName: " ", StudentLimit: &zero, TeacherLimit: &zero, ExpiresAt: time.Now()},
+		{PlanName: "Paket", StudentLimit: &zero, TeacherLimit: &zero},
+	} {
+		if err := s.SetSubscription(context.Background(), id, id, invalid); !errors.Is(err, domain.ErrInvalidSchoolSubscription) {
+			t.Fatalf("invalid input %+v: %v", invalid, err)
+		}
+		if err := s.SetSubscription(context.Background(), id, id, valid); err != nil {
+			t.Fatalf("zero limits are valid: %v", err)
+		}
 	}
 }

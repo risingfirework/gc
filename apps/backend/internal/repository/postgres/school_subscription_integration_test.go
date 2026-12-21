@@ -1,0 +1,221 @@
+//go:build integration
+
+package postgres
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"tka/apps/backend/internal/domain"
+)
+
+func TestIntegrationSchoolMemberStatus(t *testing.T) {
+	pool := applyMigrations(t, assignmentTestDatabase(t))
+	ctx := context.Background()
+	users := NewUserRepository(pool)
+	user := func(email string) string {
+		t.Helper()
+		u := &domain.User{Email: email, PasswordHash: "hash", Role: "student", SchoolLevel: "SMA"}
+		if err := users.Create(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+		return u.ID
+	}
+	operator, outsider := user("status-operator@example.com"), user("status-outsider@example.com")
+	principal := user("status-principal@example.com")
+	studentA, studentB := user("status-a@example.com"), user("status-b@example.com")
+	schools := NewSchoolRepository(pool)
+	school, err := schools.Create(ctx, domain.CreateSchoolRequest{Name: "Status school"}, operator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherSchool, err := schools.Create(ctx, domain.CreateSchoolRequest{Name: "Other school"}, outsider)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(actor, schoolID, userID, role string) *domain.SchoolMembership {
+		t.Helper()
+		member, err := schools.AddMember(ctx, actor, schoolID, domain.AddSchoolMemberRequest{UserID: userID, Role: role})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return member
+	}
+	a := add(operator, school.ID, studentA, domain.SchoolRoleStudent)
+	b := add(operator, school.ID, studentB, domain.SchoolRoleStudent)
+	add(operator, school.ID, principal, domain.SchoolRolePrincipal)
+	add(outsider, otherSchool.ID, studentA, domain.SchoolRoleStudent)
+	if err := schools.SetMemberStatus(ctx, outsider, school.ID, a.ID, "suspended"); !errors.Is(err, domain.ErrSchoolAccessDenied) {
+		t.Fatalf("outsider change status: %v", err)
+	}
+	if err := schools.SetMemberStatus(ctx, outsider, otherSchool.ID, a.ID, "suspended"); !errors.Is(err, domain.ErrSchoolMembershipNotFound) {
+		t.Fatalf("cross-school membership: %v", err)
+	}
+	if err := schools.SetMemberStatus(ctx, principal, school.ID, a.ID, "suspended"); !errors.Is(err, domain.ErrSchoolAccessDenied) {
+		t.Fatalf("principal cannot change status: %v", err)
+	}
+	for _, member := range []*domain.SchoolMembership{a, b} {
+		if err := schools.SetMemberStatus(ctx, operator, school.ID, member.ID, "suspended"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	active, err := schools.ListMembers(ctx, operator, school.ID, false)
+	if err != nil || len(active) != 2 {
+		t.Fatalf("active list: %+v, %v", active, err)
+	}
+	all, err := schools.ListMembers(ctx, operator, school.ID, true)
+	if err != nil || len(all) != 4 {
+		t.Fatalf("list including suspended: %+v, %v", all, err)
+	}
+	other, err := schools.ListMembers(ctx, outsider, otherSchool.ID, false)
+	if err != nil || len(other) != 2 {
+		t.Fatalf("other school unaffected: %+v, %v", other, err)
+	}
+	if _, err := schools.ListMembers(ctx, principal, school.ID, true); err != nil {
+		t.Fatalf("principal can list suspended members: %v", err)
+	}
+	for _, member := range active {
+		if err := schools.SetMemberStatus(ctx, operator, school.ID, member.ID, "suspended"); !errors.Is(err, domain.ErrInvalidSchoolRequest) {
+			t.Fatalf("operator or principal cannot be suspended: %v", err)
+		}
+	}
+	one := 1
+	input := domain.SchoolSubscriptionInput{PlanName: "Sekolah", StudentLimit: &one, TeacherLimit: &one, ExpiresAt: time.Now().Add(time.Hour)}
+	if err := schools.SetSubscription(ctx, operator, school.ID, input); err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, id := range []string{a.ID, b.ID} {
+		go func(id string) {
+			<-start
+			results <- schools.SetMemberStatus(ctx, operator, school.ID, id, "active")
+		}(id)
+	}
+	close(start)
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	if first != nil || !errors.Is(second, domain.ErrSchoolCapacityExceeded) {
+		t.Fatalf("concurrent reactivation: %v, %v", first, second)
+	}
+	all, err = schools.ListMembers(ctx, operator, school.ID, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var suspended string
+	for _, member := range all {
+		if member.Status == "suspended" {
+			suspended = member.ID
+		}
+	}
+	input.ExpiresAt = time.Now().Add(-time.Hour)
+	if err := schools.SetSubscription(ctx, operator, school.ID, input); err != nil {
+		t.Fatal(err)
+	}
+	if err := schools.SetMemberStatus(ctx, operator, school.ID, suspended, "active"); !errors.Is(err, domain.ErrSchoolCapacityExceeded) {
+		t.Fatalf("expired plan reactivation: %v", err)
+	}
+	var auditCount int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_logs WHERE school_id=$1 AND action='school_member_status_changed'`, school.ID).Scan(&auditCount); err != nil || auditCount != 3 {
+		t.Fatalf("status audit entries: %d, %v", auditCount, err)
+	}
+}
+
+func TestIntegrationSchoolSubscriptionCapacity(t *testing.T) {
+	pool := applyMigrations(t, assignmentTestDatabase(t))
+	ctx := context.Background()
+	users := NewUserRepository(pool)
+	user := func(email string) string {
+		t.Helper()
+		u := &domain.User{Email: email, PasswordHash: "hash", Role: "student", SchoolLevel: "SMA"}
+		if err := users.Create(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+		return u.ID
+	}
+	operator := user("subscription-operator@example.com")
+	studentA := user("subscription-a@example.com")
+	studentB := user("subscription-b@example.com")
+	teacher := user("subscription-teacher@example.com")
+	other := user("subscription-other@example.com")
+	schools := NewSchoolRepository(pool)
+	school, err := schools.Create(ctx, domain.CreateSchoolRequest{Name: "Capacity school"}, operator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	add := func(userID, role string) error {
+		_, err := schools.AddMember(ctx, operator, school.ID, domain.AddSchoolMemberRequest{UserID: userID, Role: role})
+		return err
+	}
+	if err := add(teacher, domain.SchoolRoleTeacher); err != nil {
+		t.Fatalf("school without subscription: %v", err)
+	}
+	one := 1
+	input := domain.SchoolSubscriptionInput{PlanName: "Sekolah", StudentLimit: &one, TeacherLimit: &one, ExpiresAt: time.Now().Add(time.Hour)}
+	if err := schools.SetSubscription(ctx, operator, school.ID, input); err != nil {
+		t.Fatal(err)
+	}
+	items, err := schools.ListSubscriptions(ctx)
+	if err != nil || len(items) != 1 || !items[0].Configured || items[0].Teachers != 1 || items[0].StudentLimit != 1 {
+		t.Fatalf("subscriptions: %+v, %v", items, err)
+	}
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for _, id := range []string{studentA, studentB} {
+		go func(id string) {
+			<-start
+			results <- add(id, domain.SchoolRoleStudent)
+		}(id)
+	}
+	close(start)
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	if first != nil || !errors.Is(second, domain.ErrSchoolCapacityExceeded) {
+		t.Fatalf("concurrent student additions: %v, %v", first, second)
+	}
+	if err := add(other, domain.SchoolRoleTeacher); !errors.Is(err, domain.ErrSchoolCapacityExceeded) {
+		t.Fatalf("teacher limit: %v", err)
+	}
+	records := []domain.StudentImportRecord{{Row: 2, Name: "Import A", NISN: "1111111111"}, {Row: 3, Name: "Import B", NISN: "2222222222"}}
+	if _, err := schools.ImportStudents(ctx, operator, school.ID, "SMA", records); !errors.Is(err, domain.ErrSchoolCapacityExceeded) {
+		t.Fatalf("import beyond capacity: %v", err)
+	}
+	var created int
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE nisn IN ('1111111111','2222222222')`).Scan(&created); err != nil || created != 0 {
+		t.Fatalf("rejected import must roll back users: %d, %v", created, err)
+	}
+	ten := 10
+	input.StudentLimit = &ten
+	input.TeacherLimit = &ten
+	input.ExpiresAt = time.Now().Add(-time.Hour)
+	if err := schools.SetSubscription(ctx, operator, school.ID, input); err != nil {
+		t.Fatal(err)
+	}
+	if err := add(other, domain.SchoolRoleStudent); !errors.Is(err, domain.ErrSchoolCapacityExceeded) {
+		t.Fatalf("expired subscription: %v", err)
+	}
+	existing, err := schools.ImportTeachers(ctx, operator, school.ID, "SMA", []domain.TeacherImportRecord{
+		{Row: 2, Name: "Existing teacher", Email: "subscription-teacher@example.com"},
+	})
+	if err != nil || existing.Skipped != 1 || existing.Imported != 0 {
+		t.Fatalf("existing member import after expiration: %+v, %v", existing, err)
+	}
+	if _, err := schools.ImportTeachers(ctx, operator, school.ID, "SMA", []domain.TeacherImportRecord{
+		{Row: 2, Name: "New teacher", Email: "subscription-new@example.com"},
+	}); !errors.Is(err, domain.ErrSchoolCapacityExceeded) {
+		t.Fatalf("teacher import after expiration: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT COUNT(*) FROM users WHERE email='subscription-new@example.com'`).Scan(&created); err != nil || created != 0 {
+		t.Fatalf("rejected teacher import must roll back user: %d, %v", created, err)
+	}
+	members, err := schools.ListMembers(ctx, operator, school.ID, false)
+	if err != nil || len(members) != 3 {
+		t.Fatalf("expired subscription must preserve membership access: %+v, %v", members, err)
+	}
+}

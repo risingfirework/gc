@@ -15,6 +15,10 @@ class CatalogRepository {
         .toList(growable: false);
   }
 
+  Future<void> claimFreePackage(String packageId) async {
+    await _api.post('/packages/$packageId/claim');
+  }
+
   Future<CheckoutResult> checkout(String packageId, String method) async {
     final random = Random.secure();
     final key = base64Url.encode(

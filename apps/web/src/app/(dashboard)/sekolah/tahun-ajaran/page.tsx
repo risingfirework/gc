@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api, School, SchoolAcademicYear, SchoolAcademicYearInput, tokenStore } from "@/services/api";
 
@@ -24,6 +24,14 @@ export default function SchoolAcademicYearsPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
+  const selectSchool = useCallback((id: string) => {
+    setSchoolID(id);
+    setYears([]);
+    setLoadingYears(Boolean(id));
+    setError("");
+    setMessage("");
+  }, []);
+
   useEffect(() => {
     if (!tokenStore.hasToken()) {
       router.replace("/login");
@@ -33,20 +41,14 @@ export default function SchoolAcademicYearsPage() {
     api.schools().then((items) => {
       setSchools(items);
       const selected = items.find((item) => item.id === requestedSchoolID) ?? items[0];
-      if (selected) setSchoolID(selected.id);
+      if (selected) selectSchool(selected.id);
     }).catch((reason) => setError(reason instanceof Error ? reason.message : "Daftar sekolah gagal dimuat."))
       .finally(() => setLoadingSchools(false));
-  }, [router]);
+  }, [router, selectSchool]);
 
   useEffect(() => {
-    if (!schoolID) {
-      setYears([]);
-      return;
-    }
+    if (!schoolID) return;
     let active = true;
-    setLoadingYears(true);
-    setError("");
-    setYears([]);
     api.schoolAcademicYears(schoolID).then((items) => {
       if (active) setYears(items);
     }).catch((reason) => {
@@ -112,7 +114,7 @@ export default function SchoolAcademicYearsPage() {
           <>
             <section className="card">
               <label htmlFor="school">Sekolah</label>
-              <select id="school" value={schoolID} disabled={saving || Boolean(busyYearID)} onChange={(event) => { setSchoolID(event.target.value); setMessage(""); }}>
+              <select id="school" value={schoolID} disabled={saving || Boolean(busyYearID)} onChange={(event) => selectSchool(event.target.value)}>
                 {schools.map((school) => <option value={school.id} key={school.id}>{school.name}</option>)}
               </select>
               {selectedSchool && <p className="muted">{selectedSchool.name}</p>}
@@ -136,7 +138,7 @@ export default function SchoolAcademicYearsPage() {
                 <input type="checkbox" checked={draft.is_current} onChange={(event) => setDraft((current) => ({ ...current, is_current: event.target.checked }))} />
                 Jadikan tahun ajaran aktif
               </label>
-              <button className="button" type="submit" disabled={saving || !schoolID}>{saving ? "Menyimpan..." : "Tambah tahun ajaran"}</button>
+              <button className="button" type="submit" disabled={saving || loadingYears || !schoolID}>{saving ? "Menyimpan..." : "Tambah tahun ajaran"}</button>
             </form>
             <section className="card" style={{ marginTop: 16 }}>
               <h2>Daftar tahun ajaran</h2>

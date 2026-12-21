@@ -19,6 +19,164 @@ import (
 	"tka/apps/backend/internal/service"
 )
 
+func TestIntegrationCBTCapacityAtomicStart(t *testing.T) {
+	pool := applyMigrations(t, assignmentTestDatabase(t))
+	ctx := context.Background()
+	users := NewUserRepository(pool)
+	user := func(email string) string {
+		t.Helper()
+		u := &domain.User{Email: email, PasswordHash: "hash", Role: "student", SchoolLevel: "SMA"}
+		if err := users.Create(ctx, u); err != nil {
+			t.Fatal(err)
+		}
+		return u.ID
+	}
+	teacher := user("capacity-teacher@example.com")
+	student := user("capacity-student@example.com")
+	other := user("capacity-other@example.com")
+	invalid := user("capacity-invalid@example.com")
+	expired := user("capacity-expired@example.com")
+	paused := user("capacity-paused@example.com")
+	unlimited := user("capacity-unlimited@example.com")
+	withoutEntitlement := user("capacity-no-entitlement@example.com")
+	otherTeacher := user("capacity-other-teacher@example.com")
+	concurrentA := user("capacity-concurrent-a@example.com")
+	concurrentB := user("capacity-concurrent-b@example.com")
+	wrongDevice := user("capacity-wrong-device@example.com")
+	platformOwnedExamStudent := user("capacity-platform-owned-exam@example.com")
+	_, examID, _ := seedExamPackage(t, ctx, pool)
+	now := time.Now().UTC()
+	if _, err := pool.Exec(ctx, `INSERT INTO teacher_cbt_entitlements
+				(user_id, status, daily_student_limit, total_student_limit)
+				VALUES ($1, 'active', 1, 1)`, teacher); err != nil {
+		t.Fatal(err)
+	}
+	exams := NewExamRepository(pool)
+	start := func(studentID, teacherID, device string, choice ...string) (*domain.UserExam, error) {
+		return exams.StartOrGetCBTUserExam(ctx, studentID, examID, teacherID, device, 30, now, choice...)
+	}
+	if _, err := start(platformOwnedExamStudent, "", "", "personal"); err != nil {
+		t.Fatalf("platform-owned CBT with no teacher: %v", err)
+	}
+	count := func(query string, args ...any) int {
+		t.Helper()
+		var n int
+		if err := pool.QueryRow(ctx, query, args...).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	usageCount := func(studentID string) int {
+		return count(`SELECT count(*) FROM teacher_cbt_student_usage WHERE teacher_id=$1 AND student_id=$2`, teacher, studentID)
+	}
+
+	type result struct {
+		attempt *domain.UserExam
+		err     error
+	}
+	results := make(chan result, 2)
+	gate := make(chan struct{})
+	for _, device := range []string{"device-a", "device-b"} {
+		go func(device string) {
+			<-gate
+			a, err := start(student, teacher, device, "personal")
+			results <- result{a, err}
+		}(device)
+	}
+	close(gate)
+	first, second := <-results, <-results
+	if first.err != nil {
+		first, second = second, first
+	}
+	if first.err != nil || first.attempt == nil || !errors.Is(second.err, domain.ErrExamDeviceMismatch) {
+		t.Fatalf("concurrent device starts: %+v, %+v", first, second)
+	}
+	if got := usageCount(student); got != 1 {
+		t.Fatalf("successful concurrent start must retain one usage row, got %d", got)
+	}
+	resumed, err := start(student, teacher, first.attempt.DeviceID, "resume")
+	if err != nil || resumed.ID != first.attempt.ID || usageCount(student) != 1 {
+		t.Fatalf("resume: %+v, %v", resumed, err)
+	}
+	if _, err := start(other, teacher, "", "personal"); !errors.Is(err, domain.ErrCBTCapacityExceeded) {
+		t.Fatalf("capacity exceeded: %v", err)
+	}
+	if got := count(`SELECT count(*) FROM user_exams WHERE user_id=$1 AND exam_id=$2`, other, examID); got != 0 || usageCount(other) != 0 {
+		t.Fatalf("failed capacity must roll back attempt and usage: %d attempts", got)
+	}
+	if _, err := start(invalid, teacher, "", "11111111-1111-4111-8111-111111111111"); !errors.Is(err, domain.ErrCBTSchoolInvalid) {
+		t.Fatalf("invalid school: %v", err)
+	}
+	if usageCount(invalid) != 0 {
+		t.Fatal("invalid school consumed capacity")
+	}
+	old, err := exams.StartOrGetUserExam(ctx, expired, examID, now.Add(-time.Hour), "personal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	gotExpired, err := start(expired, teacher, "", "resume")
+	if err != nil || gotExpired.ID != old.ID || usageCount(expired) != 0 {
+		t.Fatalf("expired attempt must not consume capacity: %+v, %v", gotExpired, err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE teacher_cbt_entitlements SET daily_student_limit=2, total_student_limit=2 WHERE user_id=$1`, teacher); err != nil {
+		t.Fatal(err)
+	}
+	pausedAttempt, err := exams.StartOrGetUserExam(ctx, paused, examID, now.Add(-time.Hour), "personal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE user_exams SET paused_at=$2, paused_seconds=7 WHERE id=$1`, pausedAttempt.ID, now.Add(-45*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	gotPaused, err := start(paused, teacher, "", "resume")
+	if err != nil || gotPaused.PausedAt == nil || gotPaused.PausedSeconds != 7 || usageCount(paused) != 1 {
+		t.Fatalf("paused attempt: %+v, %v", gotPaused, err)
+	}
+	if _, err := start(unlimited, withoutEntitlement, "", "personal"); err != nil {
+		t.Fatalf("publisher without active entitlement: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO teacher_cbt_entitlements
+		(user_id, status, daily_student_limit, total_student_limit) VALUES ($1, 'active', 1, 1)`, otherTeacher); err != nil {
+		t.Fatal(err)
+	}
+	deviceAttempt, err := exams.StartOrGetUserExam(ctx, wrongDevice, examID, now, "personal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE user_exams SET device_id='original' WHERE id=$1`, deviceAttempt.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := start(wrongDevice, otherTeacher, "different", "resume"); !errors.Is(err, domain.ErrExamDeviceMismatch) {
+		t.Fatalf("wrong device: %v", err)
+	}
+	if got := count(`SELECT count(*) FROM teacher_cbt_student_usage WHERE teacher_id=$1`, otherTeacher); got != 0 {
+		t.Fatalf("wrong device consumed capacity: %d", got)
+	}
+	results = make(chan result, 2)
+	gate = make(chan struct{})
+	for _, studentID := range []string{concurrentA, concurrentB} {
+		go func(studentID string) {
+			<-gate
+			a, err := start(studentID, otherTeacher, "", "personal")
+			results <- result{a, err}
+		}(studentID)
+	}
+	close(gate)
+	first, second = <-results, <-results
+	if first.err != nil {
+		first, second = second, first
+	}
+	if first.err != nil || first.attempt == nil || !errors.Is(second.err, domain.ErrCBTCapacityExceeded) {
+		t.Fatalf("concurrent students at capacity: %+v, %+v", first, second)
+	}
+	if got := count(`SELECT count(*) FROM teacher_cbt_student_usage WHERE teacher_id=$1`, otherTeacher); got != 1 {
+		t.Fatalf("concurrent students used %d capacity slots", got)
+	}
+	if got := count(`SELECT count(*) FROM user_exams WHERE exam_id=$1 AND user_id IN ($2, $3)`, examID, concurrentA, concurrentB); got != 1 {
+		t.Fatalf("concurrent students created %d attempts", got)
+	}
+}
+
 func TestIntegrationCBTSchoolContext(t *testing.T) {
 	pool := applyMigrations(t, assignmentTestDatabase(t))
 	ctx := context.Background()
@@ -104,8 +262,25 @@ func TestIntegrationCBTSchoolContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	finish(personal.ID, 100)
-	attemptA, err := exams.StartOrGetUserExam(ctx, student.ID, examID, time.Now().UTC(), schoolA.ID)
+	attemptA, err := exams.StartOrGetCBTUserExam(ctx, student.ID, examID, operatorA.ID, "", 60, time.Now().UTC(), schoolA.ID)
 	if err != nil {
+		t.Fatal(err)
+	}
+	membershipA, err := schools.GetMembership(ctx, student.ID, schoolA.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := schools.SetMemberStatus(ctx, operatorA.ID, schoolA.ID, membershipA.ID, "suspended"); err != nil {
+		t.Fatal(err)
+	}
+	if err := exams.ValidateCBTSchoolContext(ctx, student.ID, examID, "resume", time.Now().UTC()); err != nil {
+		t.Fatalf("validate ongoing attempt after suspension: %v", err)
+	}
+	resumedSuspended, err := exams.StartOrGetCBTUserExam(ctx, student.ID, examID, operatorA.ID, "", 60, time.Now().UTC(), "resume")
+	if err != nil || resumedSuspended.ID != attemptA.ID {
+		t.Fatalf("resume ongoing attempt after suspension: %+v, %v", resumedSuspended, err)
+	}
+	if err := schools.SetMemberStatus(ctx, operatorA.ID, schoolA.ID, membershipA.ID, "active"); err != nil {
 		t.Fatal(err)
 	}
 	if err := exams.ValidateCBTSchoolContext(ctx, student.ID, examID, schoolB.ID, time.Now().UTC()); !errors.Is(err, domain.ErrCBTSchoolMismatch) {
