@@ -34,6 +34,9 @@ var (
 	ErrInvalidSchoolInvoice      = errors.New("data invoice sekolah tidak valid")
 	ErrSchoolInvoiceNotFound     = errors.New("invoice sekolah tidak ditemukan")
 	ErrSchoolInvoiceConflict     = errors.New("invoice sekolah belum selesai atau tidak dapat diubah")
+	ErrInvalidSchoolSlug         = errors.New("slug sekolah tidak valid atau sudah digunakan")
+	ErrInvalidSchoolDomain       = errors.New("domain sekolah tidak valid atau sudah digunakan")
+	ErrSchoolDomainNotFound      = errors.New("domain sekolah tidak ditemukan")
 )
 
 const (
@@ -45,6 +48,7 @@ const (
 type School struct {
 	ID              string    `json:"id"`
 	Name            string    `json:"name"`
+	Slug            string    `json:"slug,omitempty"`
 	NPSN            string    `json:"npsn,omitempty"`
 	Address         string    `json:"address"`
 	Phone           string    `json:"phone"`
@@ -109,8 +113,39 @@ type CreateSchoolRequest struct {
 
 type UpdateSchoolBrandingRequest struct {
 	Name         string `json:"name"`
+	Slug         string `json:"slug"`
 	LogoURL      string `json:"logo_url"`
 	PrimaryColor string `json:"primary_color"`
+}
+
+type SchoolDomain struct {
+	ID        string    `json:"id"`
+	SchoolID  string    `json:"school_id"`
+	Domain    string    `json:"domain"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+type SchoolOnboardingStep struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	Done  bool   `json:"done"`
+	Count int    `json:"count"`
+}
+
+type SchoolOnboarding struct {
+	Steps     []SchoolOnboardingStep `json:"steps"`
+	Completed int                    `json:"completed"`
+	Total     int                    `json:"total"`
+}
+
+// SchoolBranding adalah identitas publik yang aman untuk portal login bermerek.
+type SchoolBranding struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Slug         string `json:"slug"`
+	LogoURL      string `json:"logo_url"`
+	PrimaryColor string `json:"primary_color"`
+	MatchedBy    string `json:"matched_by"`
 }
 
 type AcademicYear struct {
@@ -226,6 +261,11 @@ type SchoolRepository interface {
 	AssignClassStudent(ctx context.Context, actorID, schoolID, classID, userID string) error
 	AssignClassTeacher(ctx context.Context, actorID, schoolID, classID, userID, subjectID string) error
 	UpdateBranding(ctx context.Context, actorID, schoolID string, input UpdateSchoolBrandingRequest) (*School, error)
+	ResolveBranding(ctx context.Context, hostname, slug, schoolID string) (*SchoolBranding, error)
+	ListDomains(ctx context.Context, actorID, schoolID string) ([]SchoolDomain, error)
+	AddDomain(ctx context.Context, actorID, schoolID, hostname string) (*SchoolDomain, error)
+	RemoveDomain(ctx context.Context, actorID, domainID string) error
+	OnboardingStatus(ctx context.Context, actorID, schoolID string) (*SchoolOnboarding, error)
 	AddMember(ctx context.Context, actorID, schoolID string, input AddSchoolMemberRequest) (*SchoolMembership, error)
 	ListMembers(ctx context.Context, actorID, schoolID string, includeSuspended bool) ([]SchoolMembership, error)
 	SetMemberStatus(ctx context.Context, actorID, schoolID, membershipID, status string) error
@@ -235,6 +275,7 @@ type SchoolRepository interface {
 	SetSubscription(ctx context.Context, actorID, schoolID string, input SchoolSubscriptionInput) error
 	ListInvoices(ctx context.Context, schoolID string) ([]SchoolInvoice, error)
 	IssueInvoice(ctx context.Context, actorID, schoolID string, input IssueSchoolInvoiceInput) (*SchoolInvoice, error)
+	GetInvoice(ctx context.Context, invoiceID string) (*SchoolInvoice, error)
 	ReconcileInvoice(ctx context.Context, actorID, invoiceID string, input ReconcileSchoolInvoiceInput) (*SchoolInvoice, error)
 }
 
@@ -253,6 +294,11 @@ type SchoolService interface {
 	AssignClassStudent(ctx context.Context, actorID, schoolID, classID, userID string) error
 	AssignClassTeacher(ctx context.Context, actorID, schoolID, classID, userID, subjectID string) error
 	UpdateBranding(ctx context.Context, actorID, schoolID string, input UpdateSchoolBrandingRequest) (*School, error)
+	Branding(ctx context.Context, hostname, slug, schoolID string) (*SchoolBranding, error)
+	ListDomains(ctx context.Context, actorID, schoolID string) ([]SchoolDomain, error)
+	AddDomain(ctx context.Context, actorID, schoolID, hostname string) (*SchoolDomain, error)
+	RemoveDomain(ctx context.Context, actorID, domainID string) error
+	OnboardingStatus(ctx context.Context, actorID, schoolID string) (*SchoolOnboarding, error)
 	AddMember(ctx context.Context, actorID, schoolID string, input AddSchoolMemberRequest) (*SchoolMembership, error)
 	ListMembers(ctx context.Context, actorID, schoolID string, includeSuspended bool) ([]SchoolMembership, error)
 	SetMemberStatus(ctx context.Context, actorID, schoolID, membershipID, status string) error
@@ -263,4 +309,5 @@ type SchoolService interface {
 	ListInvoices(ctx context.Context, schoolID string) ([]SchoolInvoice, error)
 	IssueInvoice(ctx context.Context, actorID, schoolID string, input IssueSchoolInvoiceInput) (*SchoolInvoice, error)
 	ReconcileInvoice(ctx context.Context, actorID, invoiceID string, input ReconcileSchoolInvoiceInput) (*SchoolInvoice, error)
+	InvoicePDF(ctx context.Context, invoiceID string) ([]byte, string, error)
 }

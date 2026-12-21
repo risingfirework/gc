@@ -58,3 +58,27 @@ func TestRenderInvoicePDF(t *testing.T) {
 		t.Fatal("pdf trailer is missing a valid /Root reference")
 	}
 }
+
+func TestRenderSchoolInvoicePDF(t *testing.T) {
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	reconciled := now.Add(2 * time.Hour)
+	invoice := domain.SchoolInvoice{
+		ID: "inv-1", SchoolName: "SMA Contoh", InvoiceNumber: "INV-20261221-000002",
+		PlanName: "Pilot Sekolah", StudentLimit: 100, TeacherLimit: 20,
+		AmountIDR: 1500000, PeriodEnd: now.AddDate(0, 0, 90), Status: domain.SchoolInvoicePaid,
+		PaymentReference: "TRF-9", Note: "Termin pertama", IssuedAt: now, ReconciledAt: &reconciled,
+	}
+	pdf := RenderSchoolInvoicePDF(invoice, "SIAP SIAP LMS")
+	if !bytes.HasPrefix(pdf, []byte("%PDF-1.4")) {
+		t.Fatalf("pdf is missing header: %q", pdf[:min(80, len(pdf))])
+	}
+	body := string(pdf)
+	for _, want := range []string{"INV-20261221-000002", "SMA Contoh", "Pilot Sekolah", "Rp 1.500.000", "LUNAS", "TRF-9", "SIAP SIAP LMS", "%%EOF"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("pdf does not embed %q", want)
+		}
+	}
+	if !strings.Contains(body, "/Root 6 0 R") {
+		t.Fatal("pdf trailer is missing a valid /Root reference")
+	}
+}

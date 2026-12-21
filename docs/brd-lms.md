@@ -461,11 +461,11 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 
 ### Fase 3 - White-label lanjutan
 
-- Custom domain.
-- Email dan template branded.
-- Portal login branded.
-- Invoice manual dan rekonsiliasi langganan sekolah tersedia; payment gateway B2B otomatis masih belum.
-- Support dan onboarding mandiri.
+- Domain kustom: operator menambahkan domain pada halaman identitas sekolah; sekolah juga memiliki slug untuk subdomain platform. Resolusi branding publik memakai prioritas domain kustom, slug, lalu ID sekolah. DNS dan sertifikat tetap dikelola di sisi infra.
+- Email dan template branded: email transaksional dikirim sebagai multipart teks dan HTML dengan header nama platform/sekolah serta warna utama; fallback teks tetap tersedia.
+- Portal login branded: halaman login membaca branding sekolah dari `?school=slug` atau subdomain platform (NEXT_PUBLIC_PLATFORM_DOMAIN), menampilkan nama, logo, dan warna sekolah sebelum autentikasi.
+- Invoice dan billing B2B: tersedia manual dengan rekonsiliasi, satu invoice terbuka per sekolah, dan unduh PDF. Pembayaran otomatis lewat gateway belum.
+- Support dan onboarding mandiri: halaman panduan sekolah menampilkan daftar periksa onboarding otomatis dan kontak support dari pengaturan situs.
 
 ### Fase 4 - Enterprise
 

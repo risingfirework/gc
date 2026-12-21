@@ -59,6 +59,105 @@ func (h *SchoolHandler) List(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"schools": result})
 }
 
+func (h *SchoolHandler) OnboardingStatus(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	result, err := h.service.OnboardingStatus(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"))
+	if err != nil {
+		h.writeSchoolError(w, r, "school onboarding status", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"onboarding": result})
+}
+
+func (h *SchoolHandler) PublicBranding(w http.ResponseWriter, r *http.Request) {
+	hostname := r.URL.Query().Get("host")
+	if hostname == "" {
+		hostname = r.Host
+	}
+	branding, err := h.service.Branding(r.Context(), hostname, r.URL.Query().Get("slug"), r.URL.Query().Get("school_id"))
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "resolve school branding", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	if branding == nil {
+		writeError(w, http.StatusNotFound, "sekolah tidak ditemukan")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"branding": branding})
+}
+
+func (h *SchoolHandler) ListDomains(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	result, err := h.service.ListDomains(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"))
+	if err != nil {
+		h.writeSchoolError(w, r, "list school domains", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"domains": result})
+}
+
+func (h *SchoolHandler) AddDomain(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var input struct {
+		Domain string `json:"domain"`
+	}
+	if decodeJSON(w, r, &input) != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	result, err := h.service.AddDomain(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), input.Domain)
+	if err != nil {
+		h.writeSchoolError(w, r, "add school domain", err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"domain": result})
+}
+
+func (h *SchoolHandler) RemoveDomain(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	err := h.service.RemoveDomain(r.Context(), claims.UserID, chi.URLParam(r, "domainID"))
+	if err != nil {
+		h.writeSchoolError(w, r, "remove school domain", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *SchoolHandler) writeSchoolError(w http.ResponseWriter, r *http.Request, action string, err error) {
+	switch {
+	case errors.Is(err, domain.ErrInvalidSchoolRequest):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, domain.ErrInvalidSchoolSlug):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, domain.ErrInvalidSchoolDomain):
+		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, domain.ErrSchoolDomainNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, domain.ErrSchoolAccessDenied):
+		writeError(w, http.StatusForbidden, err.Error())
+	default:
+		h.logger.ErrorContext(r.Context(), action, "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+	}
+}
+
 func (h *SchoolHandler) UpdateBranding(w http.ResponseWriter, r *http.Request) {
 	var input domain.UpdateSchoolBrandingRequest
 	if decodeJSON(w, r, &input) != nil {
@@ -227,6 +326,27 @@ func (h *SchoolHandler) ReconcileInvoice(w http.ResponseWriter, r *http.Request)
 	default:
 		writeJSON(w, http.StatusOK, map[string]any{"invoice": result})
 	}
+}
+
+func (h *SchoolHandler) InvoicePDF(w http.ResponseWriter, r *http.Request) {
+	pdf, invoiceNumber, err := h.service.InvoicePDF(r.Context(), chi.URLParam(r, "invoiceID"))
+	if errors.Is(err, domain.ErrSchoolInvoiceNotFound) {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if errors.Is(err, domain.ErrInvalidSchoolInvoice) {
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+		return
+	}
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "render school invoice pdf", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", "attachment; filename=\""+invoiceNumber+".pdf\"")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(pdf)
 }
 
 func (h *SchoolHandler) ListMembers(w http.ResponseWriter, r *http.Request) {

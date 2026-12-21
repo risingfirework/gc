@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import BrandLogo from "@/components/BrandLogo";
 import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { APIError, api, SiteSettings, User } from "@/services/api";
+import { APIError, api, PublicSchoolBranding, SiteSettings, User } from "@/services/api";
 
 type AuthMode = "login" | "register";
 
@@ -14,6 +15,7 @@ export default function LoginPage() {
   const [loading,setLoading] = useState(false);
   const [error,setError] = useState("");
   const [settings,setSettings] = useState<SiteSettings>();
+  const [school,setSchool] = useState<PublicSchoolBranding>();
   const [pendingGoogleToken,setPendingGoogleToken] = useState("");
   const [googleLevel,setGoogleLevel] = useState<User["school_level"]>("SMA");
   const [regRole,setRegRole] = useState<"student"|"teacher">("student");
@@ -28,6 +30,26 @@ export default function LoginPage() {
   const googleClientID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
   useEffect(()=>{api.siteSettings().then(setSettings).catch(()=>undefined)},[]);
+
+  // Portal login bermerek: slug dari query ?school= atau prefix hostname subdomain platform.
+  useEffect(()=>{
+    const params=new URLSearchParams(window.location.search);
+    const slug=(params.get("school")?? "").trim().toLocaleLowerCase("id-ID");
+    const host=window.location.hostname;
+    const platformDomain=(process.env.NEXT_PUBLIC_PLATFORM_DOMAIN?? "").toLocaleLowerCase("id-ID");
+    let hostSlug="";
+    if (platformDomain && host.toLowerCase().endsWith(`.${platformDomain}`)) {
+      hostSlug=host.slice(0, -(platformDomain.length+1)).split(".").pop()?? "";
+    }
+    const candidate=slug || hostSlug;
+    if(!candidate) return;
+    let active=true;
+    api.publicSchoolBranding({ slug: candidate, host }).then((value)=>{ if(active) setSchool(value); }).catch(()=>undefined);
+    return ()=>{active=false};
+  },[]);
+
+  const brandName=school?.name ?? settings?.platform_name ?? "";
+  const accentColor=school?.primary_color;
 
   async function loginWithGoogle(idToken:string, schoolLevel?:User["school_level"]) {
     setLoading(true); setError("");
@@ -85,15 +107,15 @@ export default function LoginPage() {
   }
 
   return <main className="full-auth-page">
-    <section className="auth-showcase">
-      <Link className="brand auth-brand" href="/"><BrandLogo logoDataURL={settings?.logo_data_url}/><span>{settings?.platform_name??""}</span></Link>
-      <div className="auth-showcase-copy">{settings?.platform_tagline&&<span className="auth-showcase-badge">{settings.platform_tagline}</span>}<h1>Belajar terarah.<br/>Hasil lebih maksimal.</h1><p>Kelola latihan, bank soal, dan perkembangan belajar dalam satu platform yang aman dan mudah digunakan.</p><div className="auth-benefits"><span><b>✓</b> Materi sesuai jenjang</span><span><b>✓</b> Analisis hasil lengkap</span><span><b>✓</b> Akses aman dan terintegrasi</span></div></div>
-      <p className="auth-showcase-foot">© {new Date().getFullYear()}{settings?.platform_name?` ${settings.platform_name}`:""}</p>
+    <section className="auth-showcase" style={accentColor?{background:`linear-gradient(160deg, ${accentColor}, var(--ink-900, #0b1f33))`}:undefined}>
+      <Link className="brand auth-brand" href="/">{school?.logo_url?<Image src={school.logo_url} alt="" width={40} height={40} unoptimized style={{objectFit:"contain"}}/>:<BrandLogo logoDataURL={settings?.logo_data_url}/>}<span>{brandName}</span></Link>
+      <div className="auth-showcase-copy">{school?<span className="auth-showcase-badge">Portal {school.name}</span>:settings?.platform_tagline&&<span className="auth-showcase-badge">{settings.platform_tagline}</span>}<h1>Belajar terarah.<br/>Hasil lebih maksimal.</h1><p>{school?`Masuk dengan akun ${school.name}. Materi, tryout, dan rapor dalam satu tempat.`:"Kelola latihan, bank soal, dan perkembangan belajar dalam satu platform yang aman dan mudah digunakan."}</p><div className="auth-benefits"><span><b>✓</b> Materi sesuai jenjang</span><span><b>✓</b> Analisis hasil lengkap</span><span><b>✓</b> Akses aman dan terintegrasi</span></div></div>
+      <p className="auth-showcase-foot">© {new Date().getFullYear()}{brandName?` ${brandName}`:""}</p>
     </section>
     <section className="auth-form-side">
       <Link className="auth-cancel" href="/" aria-label="Batalkan login dan kembali ke beranda"><span aria-hidden="true">←</span> Batal dan kembali ke beranda</Link>
       <div className="full-auth-card">
-        <Link className="auth-mobile-brand brand" href="/"><BrandLogo logoDataURL={settings?.logo_data_url}/>{settings?.platform_name??""}</Link>
+        <Link className="auth-mobile-brand brand" href="/">{school?.logo_url?<Image src={school.logo_url} alt="" width={28} height={28} unoptimized style={{objectFit:"contain"}}/>:<BrandLogo logoDataURL={settings?.logo_data_url}/>}{brandName}</Link>
         {twoFAMode?<><p className="eyebrow">Verifikasi dua langkah</p><h2>Masukkan kode autentikator</h2><p className="auth-intro">Buka aplikasi autentikator Anda dan masukkan kode 6 digit yang ditampilkan untuk akun ini.</p>
           {error&&<p className="error">{error}</p>}
           <form className="full-auth-form" onSubmit={submitTwoFA}>

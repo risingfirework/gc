@@ -33,9 +33,9 @@ func (r *SchoolRepository) Create(ctx context.Context, input domain.CreateSchool
 	err = tx.QueryRow(ctx, `
 		INSERT INTO schools (name, npsn, address, phone, email)
 		VALUES ($1, NULLIF($2, ''), $3, $4, $5)
-		RETURNING id, name, COALESCE(npsn, ''), address, phone, email, logo_url, primary_color, created_at, updated_at
+		RETURNING id, name, COALESCE(slug, ''), COALESCE(npsn, ''), address, phone, email, logo_url, primary_color, created_at, updated_at
 	`, input.Name, input.NPSN, input.Address, input.Phone, input.Email).Scan(
-		&school.ID, &school.Name, &school.NPSN, &school.Address,
+		&school.ID, &school.Name, &school.Slug, &school.NPSN, &school.Address,
 		&school.Phone, &school.Email, &school.LogoURL, &school.PrimaryColor, &school.CreatedAt, &school.UpdatedAt,
 	)
 	if err != nil {
@@ -60,7 +60,7 @@ func (r *SchoolRepository) Create(ctx context.Context, input domain.CreateSchool
 
 func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]domain.School, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT s.id, s.name, COALESCE(s.npsn, ''), s.address, s.phone, s.email, s.logo_url, s.primary_color, s.created_at, s.updated_at,
+		SELECT s.id, s.name, COALESCE(s.slug, ''), COALESCE(s.npsn, ''), s.address, s.phone, s.email, s.logo_url, s.primary_color, s.created_at, s.updated_at,
 		       EXISTS (SELECT 1 FROM school_memberships sm WHERE sm.school_id=s.id AND sm.user_id=$1 AND sm.role='student' AND sm.status='active'),
 		       ARRAY(SELECT sm.role FROM school_memberships sm WHERE sm.school_id=s.id AND sm.user_id=$1 AND sm.status='active' ORDER BY sm.role)
 		FROM schools s
@@ -77,7 +77,7 @@ func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]do
 	schools := make([]domain.School, 0)
 	for rows.Next() {
 		var item domain.School
-		if err := rows.Scan(&item.ID, &item.Name, &item.NPSN, &item.Address, &item.Phone, &item.Email, &item.LogoURL, &item.PrimaryColor, &item.CreatedAt, &item.UpdatedAt, &item.IsStudent, &item.MembershipRoles); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.Slug, &item.NPSN, &item.Address, &item.Phone, &item.Email, &item.LogoURL, &item.PrimaryColor, &item.CreatedAt, &item.UpdatedAt, &item.IsStudent, &item.MembershipRoles); err != nil {
 			return nil, err
 		}
 		schools = append(schools, item)
@@ -424,16 +424,16 @@ func (r *SchoolRepository) UpdateBranding(ctx context.Context, actorID, schoolID
 	var school domain.School
 	err = tx.QueryRow(ctx, `
 		UPDATE schools s
-		SET name = $3, logo_url = $4, primary_color = $5
+		SET name = $3, slug = NULLIF($4, ''), logo_url = $5, primary_color = $6
 		WHERE s.id = $1 AND EXISTS (
 			SELECT 1 FROM school_memberships sm
 			WHERE sm.school_id = s.id AND sm.user_id = $2
 			  AND sm.role = 'operator' AND sm.status = 'active'
 		)
-		RETURNING s.id, s.name, COALESCE(s.npsn, ''), s.address, s.phone, s.email,
+		RETURNING s.id, s.name, COALESCE(s.slug, ''), COALESCE(s.npsn, ''), s.address, s.phone, s.email,
 		          s.logo_url, s.primary_color, s.created_at, s.updated_at
-	`, schoolID, actorID, input.Name, input.LogoURL, input.PrimaryColor).Scan(
-		&school.ID, &school.Name, &school.NPSN, &school.Address, &school.Phone, &school.Email,
+	`, schoolID, actorID, input.Name, input.Slug, input.LogoURL, input.PrimaryColor).Scan(
+		&school.ID, &school.Name, &school.Slug, &school.NPSN, &school.Address, &school.Phone, &school.Email,
 		&school.LogoURL, &school.PrimaryColor, &school.CreatedAt, &school.UpdatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -443,7 +443,7 @@ func (r *SchoolRepository) UpdateBranding(ctx context.Context, actorID, schoolID
 		return nil, mapSchoolError(err)
 	}
 	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_branding_updated", "school", schoolID, map[string][]string{
-		"updated_fields": {"name", "logo_url", "primary_color"},
+		"updated_fields": {"name", "slug", "logo_url", "primary_color"},
 	}); err != nil {
 		return nil, err
 	}
@@ -689,6 +689,12 @@ func mapSchoolError(err error) error {
 		}
 		if pgErr.ConstraintName == "school_subjects_school_code_unique" {
 			return domain.ErrSchoolSubjectExists
+		}
+		if pgErr.ConstraintName == "schools_slug_key" {
+			return domain.ErrInvalidSchoolSlug
+		}
+		if pgErr.ConstraintName == "school_domains_domain_key" || pgErr.ConstraintName == "school_domains_domain_unique" {
+			return domain.ErrInvalidSchoolDomain
 		}
 		return domain.ErrSchoolMemberExists
 	}

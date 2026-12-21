@@ -272,6 +272,87 @@ func RenderInvoicePDF(inv domain.Invoice) []byte {
 	return buildPDF(canvas.ops)
 }
 
+// RenderSchoolInvoicePDF renders a B2B school subscription invoice on A4.
+func RenderSchoolInvoicePDF(inv domain.SchoolInvoice, platformName string) []byte {
+	var canvas pdfCanvas
+	top := pdfPageH - 48.0
+	left := pdfPadL
+
+	name := platformName
+	if name == "" {
+		name = "SIAP SIAP LMS"
+	}
+	canvas.text(left, top-20, name, 22, true, 0.047, 0.11, 0.25)
+	canvas.text(left, top-20-24, "Invoice langganan sekolah", 10, false, 0.42, 0.46, 0.54)
+
+	rightTitle := "INVOICE"
+	canvas.text(pdfPageW-pdfPadR-textWidth(rightTitle, 16), top-16, rightTitle, 16, true, 0.047, 0.11, 0.25)
+	canvas.text(pdfPageW-pdfPadR-textWidth(inv.InvoiceNumber, 11), top-16-18, inv.InvoiceNumber, 11, false, 0.35, 0.37, 0.47)
+	canvas.text(pdfPageW-pdfPadR-textWidth("Diterbitkan: "+formatIDRDate(inv.IssuedAt), 9), top-16-18-15, "Diterbitkan: "+formatIDRDate(inv.IssuedAt), 9, false, 0.55, 0.57, 0.64)
+
+	divY := top - 78
+	canvas.line(left, divY, pdfPageW-pdfPadR, divY, 1, 0.87, 0.9, 0.95)
+
+	y := divY - 34
+	canvas.text(left, y, "Ditagihkan kepada", 9, true, 0.5, 0.53, 0.6)
+	canvas.text(left, y-16, inv.SchoolName, 12, true, 0.15, 0.17, 0.24)
+
+	midX := left + pdfW/2
+	canvas.text(midX, y, "Paket berlangganan", 9, true, 0.5, 0.53, 0.6)
+	canvas.text(midX, y-16, inv.PlanName, 12, true, 0.15, 0.17, 0.24)
+	canvas.text(midX, y-32, fmt.Sprintf("Batas %d siswa aktif, %d guru aktif", inv.StudentLimit, inv.TeacherLimit), 10, false, 0.35, 0.37, 0.47)
+	canvas.text(midX, y-46, "Berlaku sampai: "+formatIDRDate(inv.PeriodEnd), 10, false, 0.35, 0.37, 0.47)
+
+	boxY := y - 46 - 40
+	canvas.rect(left, boxY-82, pdfW, 82, 0.956, 0.968, 1.0)
+	colMethod := left + 18
+	colStatus := left + pdfW*0.43
+	colDateRight := pdfPageW - pdfPadR
+
+	statusLabel := strings.ToUpper(inv.Status)
+	switch inv.Status {
+	case "paid":
+		statusLabel = "LUNAS"
+	case "void":
+		statusLabel = "BATAL"
+	case "issued":
+		statusLabel = "MENUNGGU PEMBAYARAN"
+	}
+	canvas.text(colMethod, boxY-16, "Referensi pembayaran", 9, true, 0.5, 0.53, 0.6)
+	reference := inv.PaymentReference
+	if reference == "" {
+		reference = "—"
+	}
+	canvas.text(colMethod, boxY-32, reference, 10, true, 0.2, 0.24, 0.34)
+
+	canvas.text(colStatus, boxY-16, "Status", 9, true, 0.5, 0.53, 0.6)
+	canvas.text(colStatus, boxY-32, statusLabel, 10, true, 0.05, 0.55, 0.4)
+
+	settledLabel := "Direkonsiliasi pada"
+	settled := "—"
+	if inv.ReconciledAt != nil {
+		settled = formatIDRDate(*inv.ReconciledAt)
+	}
+	settledX := colDateRight - math.Max(textWidth(settledLabel, 9), textWidth(settled, 10))
+	canvas.text(settledX, boxY-16, settledLabel, 9, true, 0.5, 0.53, 0.6)
+	canvas.text(settledX, boxY-32, settled, 10, true, 0.2, 0.24, 0.34)
+
+	totalY := boxY - 82 - 120
+	canvas.line(left, totalY+88, pdfPageW-pdfPadR, totalY+88, 1, 0.87, 0.9, 0.95)
+	canvas.text(left, totalY+64, "Total", 12, true, 0.15, 0.17, 0.24)
+	total := moneyIDR(float64(inv.AmountIDR))
+	canvas.text(pdfPageW-pdfPadR-textWidth(total, 18), totalY+64, total, 18, true, 0.047, 0.11, 0.25)
+	canvas.text(left, totalY+40, "Nomor invoice: "+inv.InvoiceNumber, 9, false, 0.5, 0.53, 0.6)
+	if inv.Note != "" {
+		canvas.text(left, totalY+26, "Catatan: "+inv.Note, 9, false, 0.5, 0.53, 0.6)
+	}
+
+	canvas.line(left, 70, pdfPageW-pdfPadR, 70, 1, 0.9, 0.92, 0.96)
+	canvas.text(left, 52, "Invoice ini diterbitkan manual oleh admin platform sesuai langganan "+name+".", 9, false, 0.42, 0.46, 0.54)
+
+	return buildPDF(canvas.ops)
+}
+
 func buildPDF(ops []string) []byte {
 	content := strings.Join(ops, "\n") + "\n"
 	// Objek PDF diberi nomor tetap; referensi memakai sintaks "N 0 R".

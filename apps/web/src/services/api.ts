@@ -306,8 +306,11 @@ export type CBTAccessPackageInput = Omit<CBTAccessPackage, "id">;
 export type TeacherCBTAccessRow = { user_id: string; email: string; name: string; verification_status: string; entitlement: TeacherCBTEntitlement; can_create_cbt: boolean; reason: string; message: string; has_pending_payment: boolean };
 export type CBTPaymentInput = { proof_image: string; note: string };
 export type CBTPaymentReviewInput = { period_start?: string; period_end?: string; note?: string; reason?: string };
-export type School = { id: string; name: string; npsn: string; address: string; phone: string; email: string; logo_url: string; primary_color: string; is_student?: boolean; membership_roles?: ("operator" | "principal" | "teacher" | "student")[]; created_at: string; updated_at: string };
-export type SchoolBrandingInput = Pick<School, "name" | "logo_url" | "primary_color">;
+export type School = { id: string; name: string; slug?: string; npsn: string; address: string; phone: string; email: string; logo_url: string; primary_color: string; is_student?: boolean; membership_roles?: ("operator" | "principal" | "teacher" | "student")[]; created_at: string; updated_at: string };
+export type SchoolBrandingInput = { name: string; slug: string; logo_url: string; primary_color: string };
+export type SchoolDomain = { id: string; school_id: string; domain: string; created_at: string };
+export type PublicSchoolBranding = { id: string; name: string; slug: string; logo_url: string; primary_color: string; matched_by: string };
+export type SchoolOnboarding = { steps: { key: string; label: string; done: boolean; count: number }[]; completed: number; total: number };
 export type SchoolAcademicYear = { id: string; school_id: string; name: string; starts_on: string; ends_on: string; is_current: boolean; created_at: string };
 export type SchoolAcademicYearInput = Pick<SchoolAcademicYear, "name" | "starts_on" | "ends_on" | "is_current">;
 export type SchoolClass = { id: string; school_id: string; academic_year_id: string; name: string; grade_level: string; created_at: string };
@@ -435,6 +438,7 @@ export const api = {
   async reconcileSchoolInvoice(invoiceID: string, status: "paid" | "void", paymentReference: string, note: string) {
     return (await http.post<{ invoice: SchoolInvoice }>(`/admin/school-invoices/${invoiceID}/reconcile`, { status, payment_reference: paymentReference, note })).data.invoice;
   },
+  async downloadSchoolInvoice(invoiceID: string) { return (await http.get<Blob>(`/admin/school-invoices/${invoiceID}/invoice.pdf`, { responseType: "blob" })).data; },
   async classAssignments(schoolID: string, classID: string) {
     return (await http.get<ClassAssignments>(`/schools/${schoolID}/classes/${classID}/assignments`)).data;
   },
@@ -449,6 +453,21 @@ export const api = {
   },
   async updateSchoolBranding(schoolID: string, input: SchoolBrandingInput) {
     return (await http.put<{ school: School }>(`/schools/${schoolID}/branding`, input)).data.school;
+  },
+  async publicSchoolBranding(params: { host?: string; slug?: string }) {
+    return (await http.get<{ branding: PublicSchoolBranding }>(`/school-branding`, { params })).data.branding;
+  },
+  async schoolOnboarding(schoolID: string) {
+    return (await http.get<{ onboarding: { steps: { key: string; label: string; done: boolean; count: number }[]; completed: number; total: number } }>(`/schools/${schoolID}/onboarding`)).data.onboarding;
+  },
+  async schoolDomains(schoolID: string) {
+    return (await http.get<{ domains: SchoolDomain[] }>(`/schools/${schoolID}/domains`)).data.domains;
+  },
+  async addSchoolDomain(schoolID: string, domain: string) {
+    return (await http.post<{ domain: SchoolDomain }>(`/schools/${schoolID}/domains`, { domain })).data.domain;
+  },
+  async removeSchoolDomain(schoolID: string, domainID: string) {
+    await http.delete(`/schools/${schoolID}/domains/${domainID}`);
   },
   async reportPeriods(schoolID: string) {
     return (await http.get<{ periods: ReportPeriod[] }>(`/schools/${schoolID}/report-periods/`)).data.periods;

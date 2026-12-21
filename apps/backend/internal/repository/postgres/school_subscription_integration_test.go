@@ -220,6 +220,73 @@ func TestIntegrationSchoolSubscriptionCapacity(t *testing.T) {
 	}
 }
 
+func TestIntegrationSchoolDomainBranding(t *testing.T) {
+	pool := applyMigrations(t, assignmentTestDatabase(t))
+	ctx := context.Background()
+	users := NewUserRepository(pool)
+	operator := &domain.User{Email: "domain-operator@example.com", PasswordHash: "hash", Role: "student", SchoolLevel: "SMA"}
+	if err := users.Create(ctx, operator); err != nil {
+		t.Fatal(err)
+	}
+	schools := NewSchoolRepository(pool)
+	school, err := schools.Create(ctx, domain.CreateSchoolRequest{Name: "SD Domain"}, operator.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := schools.Create(ctx, domain.CreateSchoolRequest{Name: "SMP Domain"}, operator.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := schools.UpdateBranding(ctx, operator.ID, school.ID, domain.UpdateSchoolBrandingRequest{
+		Name: "SD Domain", Slug: "sd-domain", PrimaryColor: "#123456",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := schools.UpdateBranding(ctx, operator.ID, other.ID, domain.UpdateSchoolBrandingRequest{
+		Name: "SMP Domain", Slug: "sd-domain", PrimaryColor: "#123456",
+	}); !errors.Is(err, domain.ErrInvalidSchoolSlug) {
+		t.Fatalf("duplicate slug: %v", err)
+	}
+	branding, err := schools.ResolveBranding(ctx, "", "SD-DOMAIN", "")
+	if err != nil || branding == nil || branding.ID != school.ID || branding.MatchedBy != "slug" {
+		t.Fatalf("resolve by slug: %+v, %v", branding, err)
+	}
+	if branding, err := schools.ResolveBranding(ctx, "", "missing", ""); err != nil || branding != nil {
+		t.Fatalf("unknown slug: %+v, %v", branding, err)
+	}
+	domain1, err := schools.AddDomain(ctx, operator.ID, school.ID, "sdsatu.example.id")
+	if err != nil || domain1.Domain != "sdsatu.example.id" {
+		t.Fatalf("add domain: %+v, %v", domain1, err)
+	}
+	if _, err := schools.AddDomain(ctx, operator.ID, other.ID, "sdsatu.example.id"); !errors.Is(err, domain.ErrInvalidSchoolDomain) {
+		t.Fatalf("duplicate domain: %v", err)
+	}
+	branding, err = schools.ResolveBranding(ctx, "SDSATU.example.id", "", "")
+	if err != nil || branding == nil || branding.ID != school.ID || branding.MatchedBy != "domain" {
+		t.Fatalf("resolve by domain: %+v, %v", branding, err)
+	}
+	list, err := schools.ListDomains(ctx, operator.ID, school.ID)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list domains: %+v, %v", list, err)
+	}
+	outsider := &domain.User{Email: "domain-outsider@example.com", PasswordHash: "hash", Role: "student", SchoolLevel: "SMA"}
+	if err := users.Create(ctx, outsider); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := schools.ListDomains(ctx, outsider.ID, school.ID); !errors.Is(err, domain.ErrSchoolAccessDenied) {
+		t.Fatalf("outsider list domains: %v", err)
+	}
+	if err := schools.RemoveDomain(ctx, operator.ID, domain1.ID); err != nil {
+		t.Fatal(err)
+	}
+	if branding, err := schools.ResolveBranding(ctx, "sdsatu.example.id", "", ""); err != nil || branding != nil {
+		t.Fatalf("removed domain still resolves: %+v, %v", branding, err)
+	}
+	if err := schools.RemoveDomain(ctx, operator.ID, domain1.ID); !errors.Is(err, domain.ErrSchoolDomainNotFound) {
+		t.Fatalf("remove again: %v", err)
+	}
+}
+
 func TestIntegrationSchoolInvoiceReconciliation(t *testing.T) {
 	pool := applyMigrations(t, assignmentTestDatabase(t))
 	ctx := context.Background()

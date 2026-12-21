@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"net"
 	"regexp"
 	"strings"
 	"time"
@@ -14,14 +15,41 @@ var (
 	schoolLogoURLPattern      = regexp.MustCompile(`^/api/v1/media/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 	schoolPrimaryColorPattern = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 	schoolSubjectCodePattern  = regexp.MustCompile(`^[A-Z0-9_-]+$`)
+	schoolSlugPattern         = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$`)
+	schoolDomainPattern       = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
 )
+
+// normalizeSchoolHostname membuang port dan scheme dari nilai Host.
+func normalizeSchoolHostname(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	if idx := strings.Index(value, "://"); idx >= 0 {
+		value = value[idx+3:]
+	}
+	if idx := strings.IndexByte(value, '/'); idx >= 0 {
+		value = value[:idx]
+	}
+	if host, port, err := net.SplitHostPort(value); err == nil && port != "" {
+		value = host
+	}
+	return strings.TrimSuffix(value, ".")
+}
 
 type SchoolServiceImpl struct {
 	repository domain.SchoolRepository
+	platform   PlatformSettingsProvider
+}
+
+// PlatformSettingsProvider memberi nama platform untuk dokumen invoice sekolah.
+type PlatformSettingsProvider interface {
+	GetSiteSettings(ctx context.Context) (*domain.SiteSettings, error)
 }
 
 func NewSchoolService(repository domain.SchoolRepository) *SchoolServiceImpl {
 	return &SchoolServiceImpl{repository: repository}
+}
+
+func (s *SchoolServiceImpl) ConfigurePlatformSettings(provider PlatformSettingsProvider) {
+	s.platform = provider
 }
 
 func (s *SchoolServiceImpl) Create(ctx context.Context, actorID string, input domain.CreateSchoolRequest) (*domain.School, error) {
@@ -134,14 +162,54 @@ func (s *SchoolServiceImpl) AssignClassTeacher(ctx context.Context, actorID, sch
 
 func (s *SchoolServiceImpl) UpdateBranding(ctx context.Context, actorID, schoolID string, input domain.UpdateSchoolBrandingRequest) (*domain.School, error) {
 	input.Name = strings.TrimSpace(input.Name)
+	input.Slug = strings.ToLower(strings.TrimSpace(input.Slug))
 	input.LogoURL = strings.TrimSpace(input.LogoURL)
 	input.PrimaryColor = strings.ToLower(strings.TrimSpace(input.PrimaryColor))
 	if input.Name == "" || utf8.RuneCountInString(input.Name) > 200 ||
+		(input.Slug != "" && !schoolSlugPattern.MatchString(input.Slug)) ||
 		(input.LogoURL != "" && !schoolLogoURLPattern.MatchString(input.LogoURL)) ||
 		!schoolPrimaryColorPattern.MatchString(input.PrimaryColor) || strings.TrimSpace(schoolID) == "" {
 		return nil, domain.ErrInvalidSchoolRequest
 	}
 	return s.repository.UpdateBranding(ctx, actorID, schoolID, input)
+}
+
+func (s *SchoolServiceImpl) Branding(ctx context.Context, hostname, slug, schoolID string) (*domain.SchoolBranding, error) {
+	hostname = normalizeSchoolHostname(hostname)
+	slug = strings.ToLower(strings.TrimSpace(slug))
+	if schoolID != "" && !validUUID(schoolID) {
+		return nil, nil
+	}
+	return s.repository.ResolveBranding(ctx, hostname, slug, schoolID)
+}
+
+func (s *SchoolServiceImpl) ListDomains(ctx context.Context, actorID, schoolID string) ([]domain.SchoolDomain, error) {
+	if !validUUID(schoolID) {
+		return nil, domain.ErrInvalidSchoolRequest
+	}
+	return s.repository.ListDomains(ctx, actorID, schoolID)
+}
+
+func (s *SchoolServiceImpl) AddDomain(ctx context.Context, actorID, schoolID, hostname string) (*domain.SchoolDomain, error) {
+	hostname = normalizeSchoolHostname(hostname)
+	if !validUUID(schoolID) || !schoolDomainPattern.MatchString(hostname) {
+		return nil, domain.ErrInvalidSchoolDomain
+	}
+	return s.repository.AddDomain(ctx, actorID, schoolID, hostname)
+}
+
+func (s *SchoolServiceImpl) RemoveDomain(ctx context.Context, actorID, domainID string) error {
+	if !validUUID(domainID) {
+		return domain.ErrSchoolDomainNotFound
+	}
+	return s.repository.RemoveDomain(ctx, actorID, domainID)
+}
+
+func (s *SchoolServiceImpl) OnboardingStatus(ctx context.Context, actorID, schoolID string) (*domain.SchoolOnboarding, error) {
+	if !validUUID(schoolID) {
+		return nil, domain.ErrInvalidSchoolRequest
+	}
+	return s.repository.OnboardingStatus(ctx, actorID, schoolID)
 }
 
 func (s *SchoolServiceImpl) AddMember(ctx context.Context, actorID, schoolID string, input domain.AddSchoolMemberRequest) (*domain.SchoolMembership, error) {
@@ -225,4 +293,21 @@ func (s *SchoolServiceImpl) ReconcileInvoice(ctx context.Context, actorID, invoi
 		return nil, domain.ErrInvalidSchoolInvoice
 	}
 	return s.repository.ReconcileInvoice(ctx, actorID, invoiceID, input)
+}
+
+func (s *SchoolServiceImpl) InvoicePDF(ctx context.Context, invoiceID string) ([]byte, string, error) {
+	if !validUUID(invoiceID) {
+		return nil, "", domain.ErrInvalidSchoolInvoice
+	}
+	invoice, err := s.repository.GetInvoice(ctx, invoiceID)
+	if err != nil {
+		return nil, "", err
+	}
+	platformName := ""
+	if s.platform != nil {
+		if settings, err := s.platform.GetSiteSettings(ctx); err == nil && settings != nil {
+			platformName = settings.PlatformName
+		}
+	}
+	return RenderSchoolInvoicePDF(*invoice, platformName), invoice.InvoiceNumber, nil
 }

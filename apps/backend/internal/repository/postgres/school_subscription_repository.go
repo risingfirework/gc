@@ -129,6 +129,32 @@ func (r *SchoolRepository) ListInvoices(ctx context.Context, schoolID string) ([
 	return items, rows.Err()
 }
 
+const invoiceColumns = `
+		SELECT i.id::text, i.school_id::text, s.name, i.invoice_number, i.plan_name,
+		       i.student_limit, i.teacher_limit, i.amount_idr, i.period_end, i.status,
+		       i.payment_reference, i.note, i.issued_at, i.reconciled_at
+		FROM school_invoices i
+		JOIN schools s ON s.id = i.school_id`
+
+func scanSchoolInvoice(row pgx.Row) (domain.SchoolInvoice, error) {
+	var item domain.SchoolInvoice
+	err := row.Scan(&item.ID, &item.SchoolID, &item.SchoolName, &item.InvoiceNumber, &item.PlanName,
+		&item.StudentLimit, &item.TeacherLimit, &item.AmountIDR, &item.PeriodEnd, &item.Status,
+		&item.PaymentReference, &item.Note, &item.IssuedAt, &item.ReconciledAt)
+	return item, err
+}
+
+func (r *SchoolRepository) GetInvoice(ctx context.Context, invoiceID string) (*domain.SchoolInvoice, error) {
+	item, err := scanSchoolInvoice(r.db.QueryRow(ctx, invoiceColumns+` WHERE i.id=$1`, invoiceID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrSchoolInvoiceNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get school invoice: %w", err)
+	}
+	return &item, nil
+}
+
 func (r *SchoolRepository) IssueInvoice(ctx context.Context, actorID, schoolID string, input domain.IssueSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {

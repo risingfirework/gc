@@ -228,6 +228,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 					router.Get("/school-invoices", schoolAdminHandler.ListInvoices)
 					router.Post("/schools/{schoolID}/invoices", schoolAdminHandler.IssueInvoice)
 					router.Post("/school-invoices/{invoiceID}/reconcile", schoolAdminHandler.ReconcileInvoice)
+					router.Get("/school-invoices/{invoiceID}/invoice.pdf", schoolAdminHandler.InvoicePDF)
 				}
 				if cbtAccessHandler != nil {
 					router.Get("/cbt-access-settings", cbtAccessHandler.AdminSettings)
@@ -308,6 +309,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 	}
 	if opts.School != nil {
 		schoolHandler := handler.NewSchoolHandler(opts.School, logger)
+		router.Get("/api/v1/school-branding", schoolHandler.PublicBranding)
 		academicYearHandler := handler.NewSchoolAcademicYearHandler(opts.School, logger)
 		schoolClassHandler := handler.NewSchoolClassHandler(opts.School, logger)
 		schoolSubjectHandler := handler.NewSchoolSubjectHandler(opts.School, logger)
@@ -323,6 +325,10 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 			router.Route("/{schoolID}", func(router chi.Router) {
 				router.Use(middleware.RequireSchoolMembership(opts.School, logger))
 				router.Put("/branding", schoolHandler.UpdateBranding)
+				router.Get("/domains", schoolHandler.ListDomains)
+				router.Get("/onboarding", schoolHandler.OnboardingStatus)
+				router.Post("/domains", schoolHandler.AddDomain)
+				router.Delete("/domains/{domainID}", schoolHandler.RemoveDomain)
 				router.Get("/academic-years", academicYearHandler.List)
 				router.Post("/academic-years", academicYearHandler.Create)
 				router.Put("/academic-years/{yearID}/current", academicYearHandler.SetCurrent)

@@ -90,6 +90,23 @@ export default function SchoolSubscriptionAdminPanel() {
     }
   }
 
+  async function downloadInvoice(invoice: SchoolInvoice) {
+    setError("");
+    try {
+      const blob = await api.downloadSchoolInvoice(invoice.id);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${invoice.invoice_number}.pdf`;
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+      URL.revokeObjectURL(url);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "PDF invoice gagal diunduh.");
+    }
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selected) return;
@@ -167,7 +184,7 @@ export default function SchoolSubscriptionAdminPanel() {
             <td>{invoice.status === "issued" && <>
               <button className="table-action" type="button" disabled={saving} onClick={() => reconcile(invoice, "paid")}>Tandai lunas</button>
               <button className="table-action" type="button" disabled={saving} onClick={() => reconcile(invoice, "void")}>Batalkan</button>
-            </>}</td>
+            </>} <button className="table-action" type="button" onClick={() => void downloadInvoice(invoice)}>PDF</button></td>
           </tr>)}</tbody>
         </table></div>}
       <button className="button secondary" type="button" onClick={() => setInvoiceSchool(null)}>Tutup</button>

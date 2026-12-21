@@ -18,6 +18,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"tka/apps/backend/internal/domain"
 	"tka/apps/backend/internal/security"
 )
@@ -53,6 +55,16 @@ type EmailService struct {
 	httpClient    *http.Client
 	resendBaseURL string
 	now           func() time.Time
+	settings      siteSettingsProvider
+}
+
+// siteSettingsProvider memberi nama platform untuk template email bermerek.
+type siteSettingsProvider interface {
+	GetSiteSettings(ctx context.Context) (*domain.SiteSettings, error)
+}
+
+func (s *EmailService) ConfigureSiteSettings(provider siteSettingsProvider) {
+	s.settings = provider
 }
 
 func NewEmailService(store domain.EmailSettingsStore, cipher *security.PaymentCipher, env EmailEnvSettings, logger ...*slog.Logger) *EmailService {
@@ -369,12 +381,28 @@ func (s *EmailService) Send(ctx context.Context, message domain.EmailMessage) er
 	if strings.TrimSpace(message.Subject) == "" {
 		return fmt.Errorf("%w: subjek email kosong", domain.ErrEmailDelivery)
 	}
+	if message.HTML == "" {
+		message.HTML = renderBrandedEmailHTML(s.branding(ctx), message.Subject, message.Text)
+	}
 	switch cfg.provider {
 	case "smtp":
 		return s.sendSMTP(ctx, cfg, message)
 	default:
 		return s.sendResend(ctx, cfg, message)
 	}
+}
+
+// branding membaca identitas platform untuk header email bermerek. Kegagalan
+// baca tidak memblokir pengiriman; template memakai nama default.
+func (s *EmailService) branding(ctx context.Context) EmailBranding {
+	if s.settings == nil {
+		return EmailBranding{}
+	}
+	settings, err := s.settings.GetSiteSettings(ctx)
+	if err != nil || settings == nil {
+		return EmailBranding{}
+	}
+	return EmailBranding{PlatformName: settings.PlatformName}
 }
 
 func emailConfigAvailability(cfg *emailRuntimeConfig) error {
@@ -400,11 +428,13 @@ func (s *EmailService) sendResend(ctx context.Context, cfg *emailRuntimeConfig, 
 		To      []string `json:"to"`
 		Subject string   `json:"subject"`
 		Text    string   `json:"text"`
+		Html    string   `json:"html,omitempty"`
 	}{
 		From:    formatEmailFrom(cfg.fromName, cfg.fromEmail),
 		To:      []string{strings.TrimSpace(message.To)},
 		Subject: message.Subject,
 		Text:    message.Text,
+		Html:    message.HTML,
 	}
 	body, err := json.Marshal(payload)
 	if err != nil {
@@ -526,18 +556,37 @@ func formatEmailFrom(name, address string) string {
 
 func emailMessage(name, from string, message domain.EmailMessage) string {
 	to := strings.TrimSpace(message.To)
-	lines := []string{
+	header := []string{
 		"From: " + formatEmailFrom(name, from),
 		"To: " + to,
 		"Subject: " + mime.QEncoding.Encode("utf-8", message.Subject),
 		"Date: " + time.Now().Format(time.RFC1123Z),
 		"MIME-Version: 1.0",
-		"Content-Type: text/plain; charset=UTF-8",
-		"Content-Transfer-Encoding: 8bit",
-		"",
-		message.Text,
 	}
-	return strings.Join(lines, "\r\n") + "\r\n"
+	if strings.TrimSpace(message.HTML) == "" {
+		header = append(header,
+			"Content-Type: text/plain; charset=UTF-8",
+			"Content-Transfer-Encoding: 8bit",
+			"",
+			message.Text,
+		)
+		return strings.Join(header, "\r\n") + "\r\n"
+	}
+	boundary := "tka-email-" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	header = append(header, `Content-Type: multipart/alternative; boundary="`+boundary+`"`, "")
+	var b strings.Builder
+	b.WriteString(strings.Join(header, "\r\n"))
+	b.WriteString("\r\n")
+	b.WriteString("--" + boundary + "\r\n")
+	b.WriteString("Content-Type: text/plain; charset=UTF-8\r\n")
+	b.WriteString("Content-Transfer-Encoding: 8bit\r\n\r\n")
+	b.WriteString(message.Text + "\r\n")
+	b.WriteString("--" + boundary + "\r\n")
+	b.WriteString("Content-Type: text/html; charset=UTF-8\r\n")
+	b.WriteString("Content-Transfer-Encoding: 8bit\r\n\r\n")
+	b.WriteString(message.HTML + "\r\n")
+	b.WriteString("--" + boundary + "--\r\n")
+	return b.String()
 }
 
 func validateEmailAddress(value string) error {

@@ -69,6 +69,21 @@ func (s *schoolImportServiceStub) CreateSchoolSubject(context.Context, string, s
 func (s *schoolImportServiceStub) UpdateBranding(context.Context, string, string, domain.UpdateSchoolBrandingRequest) (*domain.School, error) {
 	return nil, nil
 }
+func (s *schoolImportServiceStub) Branding(context.Context, string, string, string) (*domain.SchoolBranding, error) {
+	return nil, nil
+}
+func (s *schoolImportServiceStub) ListDomains(context.Context, string, string) ([]domain.SchoolDomain, error) {
+	return nil, nil
+}
+func (s *schoolImportServiceStub) AddDomain(context.Context, string, string, string) (*domain.SchoolDomain, error) {
+	return nil, nil
+}
+func (s *schoolImportServiceStub) RemoveDomain(context.Context, string, string) error {
+	return nil
+}
+func (s *schoolImportServiceStub) OnboardingStatus(context.Context, string, string) (*domain.SchoolOnboarding, error) {
+	return nil, nil
+}
 
 func (s *schoolImportServiceStub) AddMember(context.Context, string, string, domain.AddSchoolMemberRequest) (*domain.SchoolMembership, error) {
 	return nil, nil
@@ -103,6 +118,12 @@ func (s *schoolImportServiceStub) IssueInvoice(context.Context, string, string, 
 }
 func (s *schoolImportServiceStub) ReconcileInvoice(context.Context, string, string, domain.ReconcileSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
 	return nil, nil
+}
+func (s *schoolImportServiceStub) GetInvoice(context.Context, string) (*domain.SchoolInvoice, error) {
+	return nil, nil
+}
+func (s *schoolImportServiceStub) InvoicePDF(context.Context, string) ([]byte, string, error) {
+	return nil, "", nil
 }
 
 func TestSchoolImportHandlerReturnsServerErrorWhenAuthorizationCheckFails(t *testing.T) {

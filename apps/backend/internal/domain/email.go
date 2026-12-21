@@ -19,6 +19,9 @@ type EmailMessage struct {
 	To      string
 	Subject string
 	Text    string
+	HTML    string
+	// SchoolName opsional; bila diisi, header email memakai nama sekolah.
+	SchoolName string
 }
 
 // Mailer adalah pengirim email transaksional. Available dipakai untuk

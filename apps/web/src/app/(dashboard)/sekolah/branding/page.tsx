@@ -4,23 +4,30 @@ import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import MediaField from "@/components/MediaField";
-import { api, School, SchoolBrandingInput, tokenStore } from "@/services/api";
+import { api, School, SchoolBrandingInput, SchoolDomain, tokenStore } from "@/services/api";
 
 const defaultPrimaryColor = "#00a894";
+
+function toBranding(school: School): SchoolBrandingInput {
+  return { name: school.name, slug: school.slug ?? "", logo_url: school.logo_url, primary_color: school.primary_color || defaultPrimaryColor };
+}
 
 export default function SchoolBrandingPage() {
   const router = useRouter();
   const [schools, setSchools] = useState<School[]>([]);
   const [schoolID, setSchoolID] = useState("");
-  const [branding, setBranding] = useState<SchoolBrandingInput>({
-    name: "",
-    logo_url: "",
-    primary_color: defaultPrimaryColor,
-  });
+  const [branding, setBranding] = useState<SchoolBrandingInput>({ name: "", slug: "", logo_url: "", primary_color: defaultPrimaryColor });
+  const [domains, setDomains] = useState<SchoolDomain[]>([]);
+  const [newDomain, setNewDomain] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+
+  function loadDomains(id: string) {
+    if (!id) { setDomains([]); return; }
+    api.schoolDomains(id).then(setDomains).catch(() => setDomains([]));
+  }
 
   useEffect(() => {
     if (!tokenStore.hasToken()) {
@@ -33,11 +40,8 @@ export default function SchoolBrandingPage() {
       const selected = items.find((item) => item.id === requestedSchoolID) ?? items[0];
       if (selected) {
         setSchoolID(selected.id);
-        setBranding({
-          name: selected.name,
-          logo_url: selected.logo_url,
-          primary_color: selected.primary_color,
-        });
+        setBranding(toBranding(selected));
+        loadDomains(selected.id);
       }
     }).catch((reason) => setError(reason instanceof Error ? reason.message : "Sekolah gagal dimuat."))
       .finally(() => setLoading(false));
@@ -48,13 +52,11 @@ export default function SchoolBrandingPage() {
     setSchoolID(id);
     setMessage("");
     setError("");
+    setNewDomain("");
     if (selected) {
-      setBranding({
-        name: selected.name,
-        logo_url: selected.logo_url,
-        primary_color: selected.primary_color,
-      });
+      setBranding(toBranding(selected));
     }
+    loadDomains(id);
   }
 
   async function saveBranding(event: FormEvent<HTMLFormElement>) {
@@ -66,11 +68,7 @@ export default function SchoolBrandingPage() {
     try {
       const updated = await api.updateSchoolBranding(schoolID, branding);
       setSchools((current) => current.map((school) => school.id === updated.id ? updated : school));
-      setBranding({
-        name: updated.name,
-        logo_url: updated.logo_url,
-        primary_color: updated.primary_color,
-      });
+      setBranding(toBranding(updated));
       setMessage("Identitas sekolah berhasil diperbarui.");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Identitas sekolah gagal disimpan.");
@@ -79,7 +77,44 @@ export default function SchoolBrandingPage() {
     }
   }
 
+  async function addDomain(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!schoolID || busy) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const created = await api.addSchoolDomain(schoolID, newDomain.trim());
+      setDomains((current) => [...current, created].sort((a, b) => a.domain.localeCompare(b.domain)));
+      setNewDomain("");
+      setMessage("Domain ditambahkan. Arahkan DNS domain tersebut ke server platform sebelum digunakan.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Domain gagal ditambahkan.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeDomainItem(domainID: string) {
+    if (!schoolID || busy) return;
+    if (!window.confirm("Hapus domain ini? Portal login dengan domain tersebut akan berhenti bekerja.")) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await api.removeSchoolDomain(schoolID, domainID);
+      setDomains((current) => current.filter((item) => item.id !== domainID));
+      setMessage("Domain dihapus.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Domain gagal dihapus.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const selectedSchool = schools.find((school) => school.id === schoolID);
+  const canEdit = selectedSchool?.membership_roles?.includes("operator") === true;
+  const slugPreview = branding.slug || selectedSchool?.slug;
 
   return (
     <main>
@@ -88,7 +123,7 @@ export default function SchoolBrandingPage() {
           <div>
             <p className="eyebrow">PENGELOLAAN SEKOLAH</p>
             <h1>Identitas sekolah</h1>
-            <p className="muted">Atur nama, logo, dan warna utama yang ditampilkan pada halaman sekolah.</p>
+            <p className="muted">Atur nama, slug, logo, dan warna utama. Portal login dapat diakses melalui slug atau domain sendiri.</p>
           </div>
           <button className="button secondary" type="button" onClick={() => router.push("/dashboard")}>Kembali</button>
         </div>
@@ -110,10 +145,14 @@ export default function SchoolBrandingPage() {
                 {branding.logo_url && <Image src={branding.logo_url} alt="" width={64} height={64} unoptimized style={{ objectFit: "contain" }} />}
                 <h2 style={{ margin: 0, color: branding.primary_color }}>{branding.name || selectedSchool?.name}</h2>
               </div>
+              {slugPreview && <p className="muted">Portal login sekolah ini: /login?school={slugPreview}</p>}
             </section>
             <form className="card" style={{ marginTop: 16 }} onSubmit={saveBranding}>
               <label htmlFor="school-name">Nama sekolah</label>
-              <input id="school-name" maxLength={200} required value={branding.name} onChange={(event) => setBranding((current) => ({ ...current, name: event.target.value }))} />
+              <input id="school-name" maxLength={200} required value={branding.name} disabled={!canEdit} onChange={(event) => setBranding((current) => ({ ...current, name: event.target.value }))} />
+              <label htmlFor="school-slug">Slug portal (huruf kecil, 2-63 karakter, opsional)</label>
+              <input id="school-slug" maxLength={63} pattern="[a-z0-9][a-z0-9-]*[a-z0-9]" placeholder="contoh: sd-nusantara" value={branding.slug} disabled={!canEdit} onChange={(event) => setBranding((current) => ({ ...current, slug: event.target.value }))} />
+              <p className="muted">Slug dipakai untuk tautan portal login bermerek dan subdomain platform.</p>
               <MediaField
                 label="Logo sekolah"
                 kind="image"
@@ -126,6 +165,24 @@ export default function SchoolBrandingPage() {
               <p className="muted">Logo diunggah ke media aplikasi. Perubahan dapat dikelola oleh operator sekolah.</p>
               <button className="button" type="submit" disabled={busy || !schoolID}>{busy ? "Menyimpan..." : "Simpan identitas"}</button>
             </form>
+            {canEdit && <section className="card" style={{ marginTop: 16 }}>
+              <h2>Domain sendiri</h2>
+              <p className="muted">Tambahkan domain khusus (misalnya belajar.sekolahmu.sch.id), lalu arahkan DNS domain tersebut ke server platform. Satu domain hanya dapat dipakai satu sekolah.</p>
+              <form onSubmit={addDomain} style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
+                <label style={{ flex: 1, minWidth: 220 }}>Domain baru
+                  <input type="text" maxLength={253} placeholder="belajar.sekolahmu.sch.id" value={newDomain} disabled={busy} onChange={(event) => setNewDomain(event.target.value)} />
+                </label>
+                <button className="button secondary" type="submit" disabled={busy || !newDomain.trim()}>Tambah</button>
+              </form>
+              {domains.length > 0 ? <div className="ranking-table-wrap" style={{ marginTop: 12 }}><table className="ranking-table">
+                <thead><tr><th>Domain</th><th>Ditambahkan</th><th>Aksi</th></tr></thead>
+                <tbody>{domains.map((item) => <tr key={item.id}>
+                  <td>{item.domain}</td>
+                  <td>{new Date(item.created_at).toLocaleDateString("id-ID")}</td>
+                  <td><button className="table-action" type="button" disabled={busy} onClick={() => void removeDomainItem(item.id)}>Hapus</button></td>
+                </tr>)}</tbody>
+              </table></div> : <p className="muted">Belum ada domain khusus.</p>}
+            </section>}
           </>
         )}
       </div>

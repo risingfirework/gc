@@ -109,9 +109,25 @@ func (schoolRouterStub) UpdateBranding(_ context.Context, _, schoolID string, in
 	return &domain.School{
 		ID:           schoolID,
 		Name:         input.Name,
+		Slug:         input.Slug,
 		LogoURL:      input.LogoURL,
 		PrimaryColor: input.PrimaryColor,
 	}, nil
+}
+func (schoolRouterStub) Branding(context.Context, string, string, string) (*domain.SchoolBranding, error) {
+	return &domain.SchoolBranding{ID: "school-1", Name: "SMA Contoh", Slug: "sma-contoh", MatchedBy: "slug"}, nil
+}
+func (schoolRouterStub) ListDomains(context.Context, string, string) ([]domain.SchoolDomain, error) {
+	return []domain.SchoolDomain{}, nil
+}
+func (schoolRouterStub) AddDomain(_ context.Context, _, schoolID, hostname string) (*domain.SchoolDomain, error) {
+	return &domain.SchoolDomain{ID: "domain-1", SchoolID: schoolID, Domain: hostname}, nil
+}
+func (schoolRouterStub) RemoveDomain(context.Context, string, string) error {
+	return nil
+}
+func (schoolRouterStub) OnboardingStatus(context.Context, string, string) (*domain.SchoolOnboarding, error) {
+	return &domain.SchoolOnboarding{Total: 6}, nil
 }
 func (schoolRouterStub) AddMember(context.Context, string, string, domain.AddSchoolMemberRequest) (*domain.SchoolMembership, error) {
 	return nil, nil
@@ -143,6 +159,12 @@ func (schoolRouterStub) IssueInvoice(context.Context, string, string, domain.Iss
 }
 func (schoolRouterStub) ReconcileInvoice(context.Context, string, string, domain.ReconcileSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
 	return &domain.SchoolInvoice{ID: "invoice-1", Status: domain.SchoolInvoicePaid}, nil
+}
+func (schoolRouterStub) GetInvoice(context.Context, string) (*domain.SchoolInvoice, error) {
+	return &domain.SchoolInvoice{ID: "invoice-1", Status: domain.SchoolInvoiceIssued}, nil
+}
+func (schoolRouterStub) InvoicePDF(context.Context, string) ([]byte, string, error) {
+	return []byte("%PDF-1.4"), "INV-TEST", nil
 }
 
 func (reportCardRouterStub) ListCards(context.Context, string, string, string) ([]domain.ReportCardSummary, error) {
@@ -338,6 +360,7 @@ func TestRouterSchoolSubscriptionAdminRoles(t *testing.T) {
 			{http.MethodGet, "/api/v1/admin/school-invoices", "", http.StatusOK},
 			{http.MethodPost, "/api/v1/admin/schools/9b1f8320-5743-4ab1-9913-19e50ffeea46/invoices", `{"amount_idr":1000}`, http.StatusCreated},
 			{http.MethodPost, "/api/v1/admin/school-invoices/9b1f8320-5743-4ab1-9913-19e50ffeea46/reconcile", `{"status":"paid","payment_reference":"TRF-1"}`, http.StatusOK},
+			{http.MethodGet, "/api/v1/admin/school-invoices/9b1f8320-5743-4ab1-9913-19e50ffeea46/invoice.pdf", "", http.StatusOK},
 		} {
 			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
 			req.Header.Set("Authorization", "Bearer "+role)
@@ -350,6 +373,40 @@ func TestRouterSchoolSubscriptionAdminRoles(t *testing.T) {
 			if rec.Code != want {
 				t.Fatalf("%s %s role %s: got %d want %d body=%s", tc.method, tc.path, role, rec.Code, want, rec.Body.String())
 			}
+		}
+	}
+}
+
+func TestRouterSchoolBrandingPublicAndDomainRoles(t *testing.T) {
+	auth := authStub{validate: func(_ context.Context, token string) (*domain.AuthClaims, error) {
+		return &domain.AuthClaims{UserID: "actor-id", Role: token}, nil
+	}}
+	router := NewRouter(auth, nil, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), "", RouterOptions{
+		Admin: subscriptionAdminStub{}, School: schoolRouterStub{},
+	})
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/school-branding?slug=sma-contoh", nil)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"slug":"sma-contoh"`) {
+		t.Fatalf("public branding: %d %s", response.Code, response.Body.String())
+	}
+	domainBase := "/api/v1/schools/9b1f8320-5743-4ab1-9913-19e50ffeea46/domains"
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, domainBase},
+		{http.MethodPost, domainBase},
+		{http.MethodDelete, domainBase + "/9b1f8320-5743-4ab1-9913-19e50ffeea47"},
+	} {
+		unauthenticated := httptest.NewRecorder()
+		router.ServeHTTP(unauthenticated, httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{"domain":"school.example.com"}`)))
+		if unauthenticated.Code != http.StatusUnauthorized {
+			t.Fatalf("%s %s unauthenticated: got %d", tc.method, tc.path, unauthenticated.Code)
+		}
+		authorized := httptest.NewRecorder()
+		request := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{"domain":"school.example.com"}`))
+		request.Header.Set("Authorization", "Bearer student")
+		router.ServeHTTP(authorized, request)
+		if authorized.Code != http.StatusOK && authorized.Code != http.StatusCreated && authorized.Code != http.StatusForbidden {
+			t.Fatalf("%s %s authorized: got %d body=%s", tc.method, tc.path, authorized.Code, authorized.Body.String())
 		}
 	}
 }

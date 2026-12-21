@@ -73,6 +73,21 @@ func (s *schoolRepositoryStub) UpdateBranding(_ context.Context, _, _ string, in
 	s.brandingInput = input
 	return &domain.School{Name: input.Name, LogoURL: input.LogoURL, PrimaryColor: input.PrimaryColor}, nil
 }
+func (s *schoolRepositoryStub) ResolveBranding(context.Context, string, string, string) (*domain.SchoolBranding, error) {
+	return nil, nil
+}
+func (s *schoolRepositoryStub) ListDomains(context.Context, string, string) ([]domain.SchoolDomain, error) {
+	return nil, nil
+}
+func (s *schoolRepositoryStub) AddDomain(context.Context, string, string, string) (*domain.SchoolDomain, error) {
+	return &domain.SchoolDomain{ID: "domain-1"}, nil
+}
+func (s *schoolRepositoryStub) RemoveDomain(context.Context, string, string) error {
+	return nil
+}
+func (s *schoolRepositoryStub) OnboardingStatus(context.Context, string, string) (*domain.SchoolOnboarding, error) {
+	return &domain.SchoolOnboarding{Total: 6}, nil
+}
 
 func (s *schoolRepositoryStub) AddMember(context.Context, string, string, domain.AddSchoolMemberRequest) (*domain.SchoolMembership, error) {
 	return nil, nil
@@ -107,6 +122,9 @@ func (s *schoolRepositoryStub) IssueInvoice(context.Context, string, string, dom
 }
 func (s *schoolRepositoryStub) ReconcileInvoice(_ context.Context, _, _ string, input domain.ReconcileSchoolInvoiceInput) (*domain.SchoolInvoice, error) {
 	return &domain.SchoolInvoice{Status: input.Status, PaymentReference: input.PaymentReference, Note: input.Note}, nil
+}
+func (s *schoolRepositoryStub) GetInvoice(context.Context, string) (*domain.SchoolInvoice, error) {
+	return &domain.SchoolInvoice{ID: "invoice-1", Status: domain.SchoolInvoiceIssued, InvoiceNumber: "INV-TEST"}, nil
 }
 
 func TestSchoolServiceCreateNormalizesInput(t *testing.T) {
@@ -330,5 +348,39 @@ func TestSchoolInvoiceValidatesIssueAndReconciliation(t *testing.T) {
 	}
 	if _, err := s.ReconcileInvoice(context.Background(), id, id, domain.ReconcileSchoolInvoiceInput{Status: "void"}); !errors.Is(err, domain.ErrInvalidSchoolInvoice) {
 		t.Fatalf("void without note: %v", err)
+	}
+}
+
+func TestSchoolBrandingAndDomainValidation(t *testing.T) {
+	s := NewSchoolService(&schoolRepositoryStub{})
+	const id = "75000000-0000-0000-0000-000000000001"
+	for _, invalid := range []string{"a", strings.Repeat("x", 64), "-lead", "trail-", "spa ce"} {
+		if _, err := s.UpdateBranding(context.Background(), id, id, domain.UpdateSchoolBrandingRequest{
+			Name: "SMA", Slug: invalid, PrimaryColor: "#00a894",
+		}); !errors.Is(err, domain.ErrInvalidSchoolRequest) {
+			t.Fatalf("slug %q accepted: %v", invalid, err)
+		}
+	}
+	if _, err := s.UpdateBranding(context.Background(), id, id, domain.UpdateSchoolBrandingRequest{
+		Name: "SMA", Slug: "SMA-Contoh-1", PrimaryColor: "#00a894",
+	}); err != nil {
+		t.Fatalf("valid slug rejected: %v", err)
+	}
+	if _, err := s.AddDomain(context.Background(), id, id, "https://School.Example.COM:8443/path"); err != nil {
+		t.Fatalf("host should be normalized before validation: %v", err)
+	}
+	if _, err := s.AddDomain(context.Background(), id, id, " school.example.com "); err != nil {
+		t.Fatalf("valid domain rejected: %v", err)
+	}
+	for _, invalid := range []string{"nodots", "-bad.com", "a..b", "toolong" + strings.Repeat("a", 70) + ".com"} {
+		if _, err := s.AddDomain(context.Background(), id, id, invalid); !errors.Is(err, domain.ErrInvalidSchoolDomain) {
+			t.Fatalf("domain %q accepted: %v", invalid, err)
+		}
+	}
+	if _, err := s.Branding(context.Background(), "SMA-CONTOH.platform.test", "", ""); err != nil {
+		t.Fatalf("branding lookup failed: %v", err)
+	}
+	if _, err := s.Branding(context.Background(), "", "", "not-a-uuid"); err != nil {
+		t.Fatalf("invalid school id should be ignored: %v", err)
 	}
 }
