@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/network/api_client.dart';
+import '../common/file_share.dart';
 import 'student_repository.dart';
 
 class StudentRankingScreen extends ConsumerStatefulWidget {
@@ -192,6 +193,20 @@ class _StudentOrdersScreenState extends ConsumerState<StudentOrdersScreen>
     }
   }
 
+  Future<void> _downloadInvoice(StudentOrder order) async {
+    final error = await downloadAndSharePdf(
+      ref.read(apiClientProvider),
+      '/transactions/${order.id}/invoice.pdf',
+      'faktur-${order.invoice}',
+    );
+    if (!mounted) return;
+    if (error != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -244,12 +259,22 @@ class _StudentOrdersScreenState extends ConsumerState<StudentOrdersScreen>
                   '${item.invoice}\nRp ${item.amount.toStringAsFixed(0)} · $label',
                 ),
                 isThreeLine: true,
-                trailing: item.canPay(now)
-                    ? TextButton(
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (item.id.isNotEmpty && item.status == 'paid')
+                      IconButton(
+                        tooltip: 'Unduh faktur',
+                        icon: const Icon(Icons.picture_as_pdf_outlined),
+                        onPressed: () => _downloadInvoice(item),
+                      ),
+                    if (item.canPay(now))
+                      TextButton(
                         onPressed: () => _pay(item),
                         child: const Text('Bayar'),
-                      )
-                    : null,
+                      ),
+                  ],
+                ),
               ),
             );
           },

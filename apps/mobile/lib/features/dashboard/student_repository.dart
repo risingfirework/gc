@@ -106,9 +106,11 @@ class StudentOrder {
     required this.title,
     required this.amount,
     required this.status,
+    this.id = '',
     this.paymentUrl,
     this.expiresAt,
   });
+  final String id;
   final String invoice;
   final String title;
   final double amount;
@@ -117,6 +119,7 @@ class StudentOrder {
   final DateTime? expiresAt;
 
   factory StudentOrder.fromJson(Map<String, dynamic> json) => StudentOrder(
+    id: json['id']?.toString() ?? '',
     invoice: json['invoice_number'] as String,
     title: json['package_title'] as String,
     amount: (json['amount'] as num).toDouble(),

@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../auth/login_screen.dart';
+import '../notifications/notifications_button.dart';
 import '../school/school_admin_screens.dart';
+import '../teacher/cbt_access_screen.dart';
 import '../teacher/teacher_screens.dart';
 import 'student_dashboard.dart';
 
@@ -173,7 +175,10 @@ class _StaffDashboardState extends State<_StaffDashboard> {
         (school.roles.contains('operator') ||
             school.roles.contains('principal'));
     return Scaffold(
-      appBar: AppBar(title: const Text('SIAP SIAP LMS')),
+      appBar: AppBar(
+        title: const Text('SIAP SIAP LMS'),
+        actions: const [NotificationsButton()],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
@@ -212,6 +217,12 @@ class _StaffDashboardState extends State<_StaffDashboard> {
               subtitle: 'Peserta, pembahasan, dan reset perangkat',
               icon: Icons.visibility_outlined,
               screen: const TeacherCBTMonitorScreen(),
+            ),
+            _DashboardTile(
+              title: 'Akses CBT saya',
+              subtitle: 'Paket, pembayaran, dan riwayat verifikasi',
+              icon: Icons.workspace_premium_outlined,
+              screen: const TeacherCBTAccessScreen(),
             ),
           ],
           if (school != null) ...[

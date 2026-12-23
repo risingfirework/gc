@@ -794,8 +794,9 @@ class _ClassAssignmentsScreenState
                               widget.classId,
                               picked!.userId,
                             );
-                        if (sheetContext.mounted)
+                        if (sheetContext.mounted) {
                           Navigator.pop(sheetContext, true);
+                        }
                       } catch (error) {
                         if (sheetContext.mounted) {
                           notify(sheetContext, apiMessage(error));
@@ -868,8 +869,9 @@ class _ClassAssignmentsScreenState
                               teacherId!,
                               subjectId!,
                             );
-                        if (sheetContext.mounted)
+                        if (sheetContext.mounted) {
                           Navigator.pop(sheetContext, true);
+                        }
                       } catch (error) {
                         if (sheetContext.mounted) {
                           notify(sheetContext, apiMessage(error));

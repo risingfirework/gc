@@ -146,6 +146,24 @@ class ApiClient {
   Future<Map<String, dynamic>> delete(String path) async =>
       _request(() => _dio.delete<Map<String, dynamic>>(path));
 
+  /// Mengunduh konten biner (mis. PDF faktur) memakai header autorisasi yang sama.
+  Future<List<int>> getBytes(String path) async {
+    try {
+      final response = await _dio.get<List<int>>(
+        path,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      return response.data ?? const <int>[];
+    } on DioException catch (error) {
+      final data = error.response?.data;
+      final message = data is String && data.isNotEmpty ? data : null;
+      throw ApiFailure(
+        message ?? 'Gagal mengunduh berkas.',
+        statusCode: error.response?.statusCode,
+      );
+    }
+  }
+
   Future<void> login(String email, String password) async {
     final response = await _requestResponse(
       () => _dio.post<Map<String, dynamic>>(

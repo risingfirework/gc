@@ -6,6 +6,7 @@ import '../analytics/analytics_screen.dart';
 import '../auth/login_screen.dart';
 import '../catalog/catalog_screen.dart';
 import '../exam_cbt/exam_screen.dart';
+import '../notifications/notifications_button.dart';
 import 'student_more_screens.dart';
 import 'student_repository.dart';
 
@@ -14,7 +15,10 @@ class StudentDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('SIAP SIAP LMS')),
+    appBar: AppBar(
+      title: const Text('SIAP SIAP LMS'),
+      actions: const [NotificationsButton()],
+    ),
     body: ListView(
       padding: const EdgeInsets.all(20),
       children: [
