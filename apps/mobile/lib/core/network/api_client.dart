@@ -138,6 +138,14 @@ class ApiClient {
     Map<String, dynamic> body,
   ) async => _request(() => _dio.patch<Map<String, dynamic>>(path, data: body));
 
+  Future<Map<String, dynamic>> put(
+    String path,
+    Map<String, dynamic> body,
+  ) async => _request(() => _dio.put<Map<String, dynamic>>(path, data: body));
+
+  Future<Map<String, dynamic>> delete(String path) async =>
+      _request(() => _dio.delete<Map<String, dynamic>>(path));
+
   Future<void> login(String email, String password) async {
     final response = await _requestResponse(
       () => _dio.post<Map<String, dynamic>>(

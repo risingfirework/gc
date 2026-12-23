@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../auth/login_screen.dart';
+import '../teacher/teacher_screens.dart';
 import 'student_dashboard.dart';
 
 class SchoolAccess {
@@ -180,13 +181,38 @@ class _StaffDashboardState extends State<_StaffDashboard> {
             style: Theme.of(context).textTheme.headlineSmall,
           ),
           const SizedBox(height: 12),
-          if (widget.account.role == 'teacher')
+          if (widget.account.role == 'teacher') ...[
             _DashboardTile(
               title: 'Ringkasan guru',
               subtitle: 'Paket, ujian, soal, dan penjualan',
-              icon: Icons.school_outlined,
+              icon: Icons.insights_outlined,
               screen: const _TeacherOverviewScreen(),
             ),
+            _DashboardTile(
+              title: 'Kelola paket',
+              subtitle: 'Buat, ubah, aktifkan, dan hapus paket',
+              icon: Icons.inventory_2_outlined,
+              screen: const TeacherPackagesScreen(),
+            ),
+            _DashboardTile(
+              title: 'Kelola ujian',
+              subtitle: 'Atur ujian, durasi, dan ambang lulus',
+              icon: Icons.event_note_outlined,
+              screen: const TeacherExamsScreen(),
+            ),
+            _DashboardTile(
+              title: 'Bank soal',
+              subtitle: 'Tambah dan sunting soal pilihan ganda',
+              icon: Icons.help_outline,
+              screen: const TeacherQuestionsScreen(),
+            ),
+            _DashboardTile(
+              title: 'Pemantauan CBT',
+              subtitle: 'Peserta, pembahasan, dan reset perangkat',
+              icon: Icons.visibility_outlined,
+              screen: const TeacherCBTMonitorScreen(),
+            ),
+          ],
           if (school != null) ...[
             DropdownButtonFormField<String>(
               initialValue: school.id,
