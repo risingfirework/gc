@@ -141,19 +141,43 @@ export default function SchoolSubscriptionAdminPanel() {
     }
   }
 
+  async function setSchoolStatus(item: SchoolSubscription, status: "active" | "suspended" | "archived") {
+    if (saving) return;
+    const label = status === "archived" ? "Arsipkan" : status === "suspended" ? "Tangguhkan" : "Aktifkan";
+    if (!window.confirm(`${label} ${item.school_name}? ${status === "active" ? "Semua akses sekolah kembali terbuka." : "Anggota sekolah tidak dapat masuk ke area sekolah hingga diaktifkan kembali."}`)) return;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await api.setAdminSchoolStatus(item.school_id, status);
+      setMessage(`Status sekolah diubah menjadi ${status}.`);
+      setItems(await api.adminSchoolSubscriptions());
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Status sekolah gagal diubah.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return <section className="admin-view">
     <div className="admin-view-header"><div><p className="eyebrow">Sekolah</p><h2>Langganan sekolah</h2>
       <p className="muted">Pengaturan manual. Sekolah tanpa paket tetap tanpa batas. Paket berakhir tidak menghapus data atau akses, tetapi penambahan siswa dan guru ditolak.</p></div></div>
     {error && <p className="error" role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
     <div className="card admin-table-card"><div className="ranking-table-wrap"><table className="ranking-table">
-      <thead><tr><th>Sekolah</th><th>Paket</th><th>Siswa aktif</th><th>Guru aktif</th><th>Berakhir</th><th>Aksi</th></tr></thead>
+      <thead><tr><th>Sekolah</th><th>Status</th><th>Paket</th><th>Siswa aktif</th><th>Guru aktif</th><th>Berakhir</th><th>Aksi</th></tr></thead>
       <tbody>{items.map((item) => <tr key={item.school_id}>
-        <td>{item.school_name}</td><td>{item.configured ? item.plan_name : "Tanpa batas"}</td>
+        <td>{item.school_name}</td>
+        <td>{item.status === "active" ? "Aktif" : item.status === "suspended" ? "Ditangguhkan" : "Diarsipkan"}</td>
+        <td>{item.configured ? item.plan_name : "Tanpa batas"}</td>
         <td>{item.students}{item.configured ? ` / ${item.student_limit}` : ""}</td>
         <td>{item.teachers}{item.configured ? ` / ${item.teacher_limit}` : ""}</td>
         <td>{item.expires_at ? new Date(item.expires_at).toLocaleString("id-ID") : "—"}</td>
-        <td><button className="table-action" type="button" onClick={() => { setSelected(item); setError(""); setMessage(""); }}>Atur</button> <button className="table-action" type="button" onClick={() => openInvoices(item)}>Invoice</button></td>
+        <td><button className="table-action" type="button" onClick={() => { setSelected(item); setError(""); setMessage(""); }}>Atur</button> <button className="table-action" type="button" onClick={() => openInvoices(item)}>Invoice</button>
+          {item.status !== "active" && <button className="table-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "active")}>Aktifkan</button>}
+          {item.status === "active" && <button className="table-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "suspended")}>Tangguhkan</button>}
+          {item.status !== "archived" && <button className="danger-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "archived")}>Arsipkan</button>}
+        </td>
       </tr>)}</tbody>
     </table></div>{loading ? <p>Memuat...</p> : items.length === 0 && <p>Belum ada sekolah.</p>}</div>
     {selected && <form key={selected.school_id} className="card" onSubmit={save}>

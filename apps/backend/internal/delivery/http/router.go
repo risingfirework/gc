@@ -225,6 +225,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 					schoolAdminHandler := handler.NewSchoolHandler(opts.School, logger)
 					router.Get("/school-subscriptions", schoolAdminHandler.ListSubscriptions)
 					router.Put("/school-subscriptions/{schoolID}", schoolAdminHandler.SetSubscription)
+					router.Patch("/schools/{schoolID}/status", schoolAdminHandler.SetSchoolStatus)
 					router.Get("/school-invoices", schoolAdminHandler.ListInvoices)
 					router.Post("/schools/{schoolID}/invoices", schoolAdminHandler.IssueInvoice)
 					router.Post("/school-invoices/{invoiceID}/reconcile", schoolAdminHandler.ReconcileInvoice)

@@ -260,6 +260,33 @@ func (h *SchoolHandler) SetSubscription(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
+func (h *SchoolHandler) SetSchoolStatus(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var input struct {
+		Status string `json:"status"`
+	}
+	if decodeJSON(w, r, &input) != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	err := h.service.SetSchoolStatus(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), input.Status)
+	switch {
+	case errors.Is(err, domain.ErrInvalidSchoolStatus):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+	case errors.Is(err, domain.ErrSchoolNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+	case err != nil:
+		h.logger.ErrorContext(r.Context(), "set school status", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+	default:
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	}
+}
+
 func (h *SchoolHandler) ListInvoices(w http.ResponseWriter, r *http.Request) {
 	result, err := h.service.ListInvoices(r.Context(), r.URL.Query().Get("school_id"))
 	if errors.Is(err, domain.ErrInvalidSchoolInvoice) {

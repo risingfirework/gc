@@ -114,6 +114,9 @@ func (s *schoolRepositoryStub) ListSubscriptions(context.Context) ([]domain.Scho
 func (s *schoolRepositoryStub) SetSubscription(context.Context, string, string, domain.SchoolSubscriptionInput) error {
 	return nil
 }
+func (s *schoolRepositoryStub) SetSchoolStatus(context.Context, string, string, string) error {
+	return nil
+}
 func (s *schoolRepositoryStub) ListInvoices(context.Context, string) ([]domain.SchoolInvoice, error) {
 	return nil, nil
 }
@@ -382,5 +385,21 @@ func TestSchoolBrandingAndDomainValidation(t *testing.T) {
 	}
 	if _, err := s.Branding(context.Background(), "", "", "not-a-uuid"); err != nil {
 		t.Fatalf("invalid school id should be ignored: %v", err)
+	}
+}
+
+func TestSchoolStatusValidation(t *testing.T) {
+	s := NewSchoolService(&schoolRepositoryStub{})
+	const id = "75000000-0000-0000-0000-000000000001"
+	for _, status := range []string{"active", "suspended", "archived"} {
+		if err := s.SetSchoolStatus(context.Background(), id, id, strings.ToUpper(status)); err != nil {
+			t.Fatalf("status %q rejected: %v", status, err)
+		}
+	}
+	if err := s.SetSchoolStatus(context.Background(), id, "invalid", "suspended"); !errors.Is(err, domain.ErrInvalidSchoolStatus) {
+		t.Fatalf("invalid school id: %v", err)
+	}
+	if err := s.SetSchoolStatus(context.Background(), id, id, "deleted"); !errors.Is(err, domain.ErrInvalidSchoolStatus) {
+		t.Fatalf("unknown status accepted: %v", err)
 	}
 }

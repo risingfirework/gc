@@ -45,7 +45,7 @@ func checkSchoolCapacity(ctx context.Context, tx pgx.Tx, schoolID, role string) 
 
 func (r *SchoolRepository) ListSubscriptions(ctx context.Context) ([]domain.SchoolSubscription, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT s.id, s.name, sub.school_id IS NOT NULL, COALESCE(sub.plan_name, ''),
+		SELECT s.id, s.name, s.status, sub.school_id IS NOT NULL, COALESCE(sub.plan_name, ''),
 		       COALESCE(sub.student_limit, 0), COALESCE(sub.teacher_limit, 0), sub.expires_at,
 		       COUNT(*) FILTER (WHERE m.role='student' AND m.status='active'),
 		       COUNT(*) FILTER (WHERE m.role='teacher' AND m.status='active')
@@ -61,7 +61,7 @@ func (r *SchoolRepository) ListSubscriptions(ctx context.Context) ([]domain.Scho
 	items := make([]domain.SchoolSubscription, 0)
 	for rows.Next() {
 		var item domain.SchoolSubscription
-		if err := rows.Scan(&item.SchoolID, &item.SchoolName, &item.Configured, &item.PlanName,
+		if err := rows.Scan(&item.SchoolID, &item.SchoolName, &item.Status, &item.Configured, &item.PlanName,
 			&item.StudentLimit, &item.TeacherLimit, &item.ExpiresAt, &item.Students, &item.Teachers); err != nil {
 			return nil, fmt.Errorf("scan school subscription: %w", err)
 		}
@@ -92,6 +92,44 @@ func (r *SchoolRepository) SetSubscription(ctx context.Context, actorID, schoolI
 	if err := insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_subscription_updated", "school_subscription", schoolID, map[string]any{
 		"plan_name": input.PlanName, "student_limit": *input.StudentLimit,
 		"teacher_limit": *input.TeacherLimit, "expires_at": input.ExpiresAt,
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// SetSchoolStatus mengubah status tenant oleh admin platform dengan urutan
+// legal: active <-> suspended, active|suspended -> archived, archived -> active
+// (reactivasi eksplisit). Transisi lain ditolak.
+func (r *SchoolRepository) SetSchoolStatus(ctx context.Context, actorID, schoolID, status string) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var current string
+	err = tx.QueryRow(ctx, `SELECT status FROM schools WHERE id=$1 FOR UPDATE`, schoolID).Scan(&current)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.ErrSchoolNotFound
+	}
+	if err != nil {
+		return err
+	}
+	allowed := (current == "active" && (status == "suspended" || status == "archived")) ||
+		(current == "suspended" && (status == "active" || status == "archived")) ||
+		(current == "archived" && status == "active") ||
+		(current == status)
+	if !allowed {
+		return domain.ErrInvalidSchoolStatus
+	}
+	if current == status {
+		return tx.Commit(ctx)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE schools SET status=$1, updated_at=NOW() WHERE id=$2`, status, schoolID); err != nil {
+		return err
+	}
+	if err := insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_status_changed", "school", schoolID, map[string]string{
+		"previous_status": current, "status": status,
 	}); err != nil {
 		return err
 	}

@@ -29,7 +29,7 @@ func (r *SchoolRepository) ResolveBranding(ctx context.Context, hostname, slug, 
 	slug = strings.ToLower(strings.TrimSpace(slug))
 	if hostname != "" {
 		item, err := scanBranding(r.db.QueryRow(ctx, brandingColumns+`
-			FROM schools s JOIN school_domains d ON d.school_id = s.id WHERE d.domain = $1`, hostname), "domain")
+			FROM schools s JOIN school_domains d ON d.school_id = s.id WHERE d.domain = $1 AND s.status = 'active'`, hostname), "domain")
 		if err == nil {
 			return &item, nil
 		}
@@ -41,7 +41,7 @@ func (r *SchoolRepository) ResolveBranding(ctx context.Context, hostname, slug, 
 		return r.resolveSlug(ctx, slug)
 	}
 	if schoolID != "" {
-		item, err := scanBranding(r.db.QueryRow(ctx, brandingColumns+` FROM schools s WHERE s.id = $1`, schoolID), "id")
+		item, err := scanBranding(r.db.QueryRow(ctx, brandingColumns+` FROM schools s WHERE s.id = $1 AND s.status = 'active'`, schoolID), "id")
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
@@ -54,7 +54,7 @@ func (r *SchoolRepository) ResolveBranding(ctx context.Context, hostname, slug, 
 }
 
 func (r *SchoolRepository) resolveSlug(ctx context.Context, slug string) (*domain.SchoolBranding, error) {
-	item, err := scanBranding(r.db.QueryRow(ctx, brandingColumns+` FROM schools s WHERE LOWER(s.slug) = $1`, strings.ToLower(strings.TrimSpace(slug))), "slug")
+	item, err := scanBranding(r.db.QueryRow(ctx, brandingColumns+` FROM schools s WHERE LOWER(s.slug) = $1 AND s.status = 'active'`, strings.ToLower(strings.TrimSpace(slug))), "slug")
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}

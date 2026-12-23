@@ -185,7 +185,7 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 
 ### FR-02. Tenant dan membership
 
-- Platform admin dapat membuat, mengaktifkan, menangguhkan, dan mengarsipkan tenant.
+- Platform admin dapat membuat, mengaktifkan, menangguhkan, dan mengarsipkan tenant. Tenant nonaktif menolak seluruh akses area sekolah, penyertaan di daftar sekolah pengguna, dan branding portal; reaktivasi eksplisit mengembalikan akses. Perubahan status dicatat pada audit sekolah.
 - Admin instansi dapat mengundang guru dan siswa.
 - Pengguna dapat memiliki membership pada beberapa tenant.
 - Pengguna dapat memilih tenant aktif jika memiliki lebih dari satu membership.

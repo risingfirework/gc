@@ -66,7 +66,7 @@ func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]do
 		WHERE EXISTS (
 			SELECT 1 FROM school_memberships sm
 			WHERE sm.school_id = s.id AND sm.user_id = $1 AND sm.status = 'active'
-		)
+		) AND s.status = 'active'
 		ORDER BY s.name, s.id
 	`, userID)
 	if err != nil {
@@ -87,9 +87,10 @@ func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]do
 func (r *SchoolRepository) GetMembership(ctx context.Context, userID, schoolID string) (*domain.SchoolMembership, error) {
 	var membership domain.SchoolMembership
 	err := r.db.QueryRow(ctx, `
-		SELECT id, school_id, user_id, role, status, created_at
-		FROM school_memberships
-		WHERE user_id = $1 AND school_id = $2 AND status = 'active'
+		SELECT m.id, m.school_id, m.user_id, m.role, m.status, m.created_at
+		FROM school_memberships m
+		JOIN schools s ON s.id = m.school_id
+		WHERE m.user_id = $1 AND m.school_id = $2 AND m.status = 'active' AND s.status = 'active'
 	`, userID, schoolID).Scan(
 		&membership.ID, &membership.SchoolID, &membership.UserID,
 		&membership.Role, &membership.Status, &membership.CreatedAt,

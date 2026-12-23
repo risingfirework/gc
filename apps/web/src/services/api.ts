@@ -318,7 +318,7 @@ export type SchoolClassInput = Pick<SchoolClass, "academic_year_id" | "name" | "
 export type SchoolSubject = { id: string; school_id: string; code: string; name: string; is_active: boolean; created_at: string };
 export type SchoolSubjectInput = Pick<SchoolSubject, "code" | "name">;
 export type SchoolMember = { id: string; user_id: string; role: "operator" | "principal" | "teacher" | "student"; status: string; name?: string; email?: string };
-export type SchoolSubscription = { school_id: string; school_name: string; configured: boolean; plan_name: string; student_limit: number; teacher_limit: number; expires_at: string | null; students: number; teachers: number };
+export type SchoolSubscription = { school_id: string; school_name: string; status: string; configured: boolean; plan_name: string; student_limit: number; teacher_limit: number; expires_at: string | null; students: number; teachers: number };
 export type SchoolSubscriptionInput = { plan_name: string; student_limit: number; teacher_limit: number; expires_at: string };
 export type SchoolInvoice = { id: string; school_id: string; school_name: string; invoice_number: string; plan_name: string; student_limit: number; teacher_limit: number; amount_idr: number; period_end: string; status: "issued" | "paid" | "void"; payment_reference: string; note: string; issued_at: string; reconciled_at?: string | null };
 export type ClassAssignments = {
@@ -428,6 +428,9 @@ export const api = {
   },
   async setAdminSchoolSubscription(schoolID: string, input: SchoolSubscriptionInput) {
     await http.put(`/admin/school-subscriptions/${schoolID}`, input);
+  },
+  async setAdminSchoolStatus(schoolID: string, status: "active" | "suspended" | "archived") {
+    await http.patch(`/admin/schools/${schoolID}/status`, { status });
   },
   async adminSchoolInvoices(schoolID: string) {
     return (await http.get<{ invoices: SchoolInvoice[] | null }>("/admin/school-invoices", { params: { school_id: schoolID } })).data.invoices ?? [];

@@ -265,6 +265,15 @@ func (s *SchoolServiceImpl) SetSubscription(ctx context.Context, actorID, school
 	return s.repository.SetSubscription(ctx, actorID, schoolID, input)
 }
 
+func (s *SchoolServiceImpl) SetSchoolStatus(ctx context.Context, actorID, schoolID, status string) error {
+	status = strings.TrimSpace(strings.ToLower(status))
+	if !validUUID(actorID) || !validUUID(schoolID) ||
+		(status != "active" && status != "suspended" && status != "archived") {
+		return domain.ErrInvalidSchoolStatus
+	}
+	return s.repository.SetSchoolStatus(ctx, actorID, schoolID, status)
+}
+
 func (s *SchoolServiceImpl) ListInvoices(ctx context.Context, schoolID string) ([]domain.SchoolInvoice, error) {
 	if schoolID != "" && !validUUID(schoolID) {
 		return nil, domain.ErrInvalidSchoolInvoice

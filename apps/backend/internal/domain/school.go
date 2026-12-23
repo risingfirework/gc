@@ -35,6 +35,7 @@ var (
 	ErrSchoolInvoiceNotFound     = errors.New("invoice sekolah tidak ditemukan")
 	ErrSchoolInvoiceConflict     = errors.New("invoice sekolah belum selesai atau tidak dapat diubah")
 	ErrInvalidSchoolSlug         = errors.New("slug sekolah tidak valid atau sudah digunakan")
+	ErrInvalidSchoolStatus       = errors.New("status sekolah tidak valid")
 	ErrInvalidSchoolDomain       = errors.New("domain sekolah tidak valid atau sudah digunakan")
 	ErrSchoolDomainNotFound      = errors.New("domain sekolah tidak ditemukan")
 )
@@ -49,6 +50,7 @@ type School struct {
 	ID              string    `json:"id"`
 	Name            string    `json:"name"`
 	Slug            string    `json:"slug,omitempty"`
+	Status          string    `json:"status,omitempty"`
 	NPSN            string    `json:"npsn,omitempty"`
 	Address         string    `json:"address"`
 	Phone           string    `json:"phone"`
@@ -202,6 +204,7 @@ type AddSchoolMemberRequest struct {
 type SchoolSubscription struct {
 	SchoolID     string     `json:"school_id"`
 	SchoolName   string     `json:"school_name"`
+	Status       string     `json:"status"`
 	Configured   bool       `json:"configured"`
 	PlanName     string     `json:"plan_name"`
 	StudentLimit int        `json:"student_limit"`
@@ -273,6 +276,7 @@ type SchoolRepository interface {
 	CanManage(ctx context.Context, actorID, schoolID string) (bool, error)
 	ListSubscriptions(ctx context.Context) ([]SchoolSubscription, error)
 	SetSubscription(ctx context.Context, actorID, schoolID string, input SchoolSubscriptionInput) error
+	SetSchoolStatus(ctx context.Context, actorID, schoolID, status string) error
 	ListInvoices(ctx context.Context, schoolID string) ([]SchoolInvoice, error)
 	IssueInvoice(ctx context.Context, actorID, schoolID string, input IssueSchoolInvoiceInput) (*SchoolInvoice, error)
 	GetInvoice(ctx context.Context, invoiceID string) (*SchoolInvoice, error)
@@ -306,6 +310,7 @@ type SchoolService interface {
 	CanManage(ctx context.Context, actorID, schoolID string) (bool, error)
 	ListSubscriptions(ctx context.Context) ([]SchoolSubscription, error)
 	SetSubscription(ctx context.Context, actorID, schoolID string, input SchoolSubscriptionInput) error
+	SetSchoolStatus(ctx context.Context, actorID, schoolID, status string) error
 	ListInvoices(ctx context.Context, schoolID string) ([]SchoolInvoice, error)
 	IssueInvoice(ctx context.Context, actorID, schoolID string, input IssueSchoolInvoiceInput) (*SchoolInvoice, error)
 	ReconcileInvoice(ctx context.Context, actorID, invoiceID string, input ReconcileSchoolInvoiceInput) (*SchoolInvoice, error)

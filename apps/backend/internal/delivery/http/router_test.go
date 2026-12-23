@@ -151,6 +151,9 @@ func (schoolRouterStub) ListSubscriptions(context.Context) ([]domain.SchoolSubsc
 func (schoolRouterStub) SetSubscription(context.Context, string, string, domain.SchoolSubscriptionInput) error {
 	return nil
 }
+func (schoolRouterStub) SetSchoolStatus(context.Context, string, string, string) error {
+	return nil
+}
 func (schoolRouterStub) ListInvoices(context.Context, string) ([]domain.SchoolInvoice, error) {
 	return []domain.SchoolInvoice{}, nil
 }
@@ -358,6 +361,7 @@ func TestRouterSchoolSubscriptionAdminRoles(t *testing.T) {
 			ok                 int
 		}{
 			{http.MethodGet, "/api/v1/admin/school-invoices", "", http.StatusOK},
+			{http.MethodPatch, "/api/v1/admin/schools/9b1f8320-5743-4ab1-9913-19e50ffeea46/status", `{"status":"suspended"}`, http.StatusOK},
 			{http.MethodPost, "/api/v1/admin/schools/9b1f8320-5743-4ab1-9913-19e50ffeea46/invoices", `{"amount_idr":1000}`, http.StatusCreated},
 			{http.MethodPost, "/api/v1/admin/school-invoices/9b1f8320-5743-4ab1-9913-19e50ffeea46/reconcile", `{"status":"paid","payment_reference":"TRF-1"}`, http.StatusOK},
 			{http.MethodGet, "/api/v1/admin/school-invoices/9b1f8320-5743-4ab1-9913-19e50ffeea46/invoice.pdf", "", http.StatusOK},

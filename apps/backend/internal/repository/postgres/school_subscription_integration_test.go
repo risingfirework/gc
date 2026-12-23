@@ -287,6 +287,78 @@ func TestIntegrationSchoolDomainBranding(t *testing.T) {
 	}
 }
 
+func TestIntegrationSchoolTenantStatus(t *testing.T) {
+	pool := applyMigrations(t, assignmentTestDatabase(t))
+	ctx := context.Background()
+	users := NewUserRepository(pool)
+	operator := &domain.User{Email: "tenant-status@example.com", PasswordHash: "hash", Role: "student", SchoolLevel: "SMA"}
+	if err := users.Create(ctx, operator); err != nil {
+		t.Fatal(err)
+	}
+	student := &domain.User{Email: "tenant-student@example.com", PasswordHash: "hash", Role: "student", SchoolLevel: "SMA"}
+	if err := users.Create(ctx, student); err != nil {
+		t.Fatal(err)
+	}
+	schools := NewSchoolRepository(pool)
+	school, err := schools.Create(ctx, domain.CreateSchoolRequest{Name: "Tenant status"}, operator.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := schools.AddMember(ctx, operator.ID, school.ID, domain.AddSchoolMemberRequest{UserID: student.ID, Role: domain.SchoolRoleStudent}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := schools.GetMembership(ctx, operator.ID, school.ID); err != nil {
+		t.Fatalf("active tenant access: %v", err)
+	}
+	if err := schools.SetSchoolStatus(ctx, operator.ID, school.ID, "deleted"); !errors.Is(err, domain.ErrInvalidSchoolStatus) {
+		t.Fatalf("unknown status: %v", err)
+	}
+	if err := schools.SetSchoolStatus(ctx, operator.ID, school.ID, "archived"); err != nil {
+		t.Fatal(err)
+	}
+	if err := schools.SetSchoolStatus(ctx, operator.ID, school.ID, "suspended"); !errors.Is(err, domain.ErrInvalidSchoolStatus) {
+		t.Fatalf("archived -> suspended must be rejected: %v", err)
+	}
+	if _, err := schools.GetMembership(ctx, operator.ID, school.ID); !errors.Is(err, domain.ErrSchoolAccessDenied) {
+		t.Fatalf("archived tenant still grants membership: %v", err)
+	}
+	if branding, err := schools.ResolveBranding(ctx, "", "", school.ID); err != nil || branding != nil {
+		t.Fatalf("archived tenant must not resolve branding: %+v, %v", branding, err)
+	}
+	list, err := schools.ListForUser(ctx, operator.ID)
+	if err != nil || len(list) != 0 {
+		t.Fatalf("archived tenant must hide from list: %+v, %v", list, err)
+	}
+	if err := schools.SetSchoolStatus(ctx, operator.ID, school.ID, "active"); err != nil {
+		t.Fatal(err)
+	}
+	if err := schools.SetSchoolStatus(ctx, operator.ID, school.ID, "active"); err != nil {
+		t.Fatalf("idempotent status change: %v", err)
+	}
+	if _, err := schools.GetMembership(ctx, operator.ID, school.ID); err != nil {
+		t.Fatalf("reactivated tenant access: %v", err)
+	}
+	if err := schools.SetSchoolStatus(ctx, operator.ID, school.ID, "suspended"); err != nil {
+		t.Fatal(err)
+	}
+	if err := schools.SetSchoolStatus(ctx, operator.ID, school.ID, "archived"); err != nil {
+		t.Fatalf("suspended -> archived: %v", err)
+	}
+	logs, err := schools.ListAuditLogs(ctx, operator.ID, school.ID, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, entry := range logs {
+		if entry.Action == "school_status_changed" {
+			seen++
+		}
+	}
+	if seen < 3 {
+		t.Fatalf("expected status audit entries, got %d in %+v", seen, logs)
+	}
+}
+
 func TestIntegrationSchoolInvoiceReconciliation(t *testing.T) {
 	pool := applyMigrations(t, assignmentTestDatabase(t))
 	ctx := context.Background()

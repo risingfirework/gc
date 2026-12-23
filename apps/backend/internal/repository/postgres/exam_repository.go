@@ -223,7 +223,8 @@ func (r *ExamRepository) ValidateCBTSchoolContext(ctx context.Context, userID, e
 	}
 	var eligible bool
 	if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM school_memberships
-		WHERE school_id=$1 AND user_id=$2 AND role='student' AND status='active' AND created_at <= $3)`,
+		WHERE school_id=$1 AND user_id=$2 AND role='student' AND status='active' AND created_at <= $3
+		  AND EXISTS (SELECT 1 FROM schools WHERE id=$1 AND status='active'))`,
 		schoolContext, userID, now).Scan(&eligible); err != nil {
 		return err
 	}
