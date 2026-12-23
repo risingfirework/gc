@@ -260,6 +260,7 @@ services:
       - ./deploy/nginx/conf.d:/etc/nginx/conf.d:ro
       - ./deploy/nginx/includes:/etc/nginx/includes:ro
       - ./deploy/nginx/runtime:/etc/nginx/runtime:ro
+      - ./deploy/acme:/var/www/certbot:ro
       - ${TLS_CERT_FILE:-./deploy/nginx/certs/fullchain.pem}:/etc/nginx/tls/fullchain.pem:ro
       - ${TLS_KEY_FILE:-./deploy/nginx/certs/privkey.pem}:/etc/nginx/tls/privkey.pem:ro
     networks: [edge]

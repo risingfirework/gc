@@ -1,0 +1,4 @@
+# Folder tantangan ACME (webroot). Certbot di host menulis file verifikasi
+# ke sini; container nginx membacanya lewat mount /var/www/certbot.
+*
+!.gitignore

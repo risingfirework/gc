@@ -34,7 +34,7 @@ git fetch --force --prune origin
 git checkout main
 git pull --ff-only origin main
 
-mkdir -p secrets deploy/nginx/certs
+mkdir -p secrets deploy/nginx/certs deploy/acme
 
 if [ ! -s secrets/postgres_password.txt ]; then
   gen() { openssl rand -base64 48 | tr -d '\n'; }
@@ -62,6 +62,9 @@ if [ ! -f .env.production ]; then
 fi
 
 if [ ! -s deploy/nginx/certs/fullchain.pem ] || [ ! -s deploy/nginx/certs/privkey.pem ]; then
+  # Bootstrap pertama memakai standalone karena nginx production belum jalan.
+  # Perpanjangan berkala setelahnya memakai webroot deploy/acme (lihat
+  # docs/deploy-vps.md) agar tidak lagi berebut port 80 dengan nginx.
   LE_ARGS="certonly --standalone -d $APP_DOMAIN --agree-tos -m ${EMAIL:-admin@${APP_DOMAIN}}"
   # shellcheck disable=SC2086
   run $SUDO certbot $LE_ARGS

@@ -207,4 +207,10 @@ Pasang backup harian (opsional, lihat `scripts/backup-db.sh` dan
 - Restart nginx: `docker compose --env-file .env.production -f docker-compose.prod.yml restart nginx`
 - Log: `... logs -f backend|web|nginx`
 - Update kode: `git pull --ff-only origin main`, lalu ulangi Langkah 7.
-- Renew certbot: `sudo certbot renew` (atau pasang cron).
+- Perpanjangan sertifikat (webroot, nginx tidak perlu berhenti):
+  `sudo certbot renew --deploy-hook "cp /etc/letsencrypt/live/siap-siap.my.id/fullchain.pem ~/tka/deploy/nginx/certs/fullchain.pem && cp /etc/letsencrypt/live/siap-siap.my.id/privkey.pem ~/tka/deploy/nginx/certs/privkey.pem && docker compose --env-file ~/tka/.env.production -f ~/tka/docker-compose.prod.yml exec nginx nginx -s reload"`
+  Konfigurasi renewal memakai validator webroot dengan `--webroot -w ~/tka/deploy/acme`
+  (satu kali: `sudo certbot renew --cert-name siap-siap.my.id --force --deploy-hook ...`
+  setelah konfigurasi diperbarui ke webroot via `sudo certbot certonly --webroot -w ~/tka/deploy/acme -d siap-siap.my.id --force-renewal`).
+  Cron `certbot renew` bawaan tetap bekerja tanpa tabrakan port karena nginx
+  melayani `/.well-known/acme-challenge/` dari `deploy/acme`.
