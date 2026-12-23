@@ -46,6 +46,32 @@ func NewTeacherService(repository domain.TeacherRepository) *TeacherService {
 	return &TeacherService{repository: repository}
 }
 
+// tenantVisibilityResolver memberi mode bank soal sekolah guru. Opsional:
+// repository stub tanpa resolver memperlakukan semua paket sebagai platform.
+type tenantVisibilityResolver interface {
+	SchoolQuestionBankMode(ctx context.Context, publisherID string) (schoolID string, tenantOnly bool, err error)
+}
+
+// applyVisibility menandai paket tenant-only milik guru yang sekolahnya
+// mengaktifkan mode bank soal internal.
+func (s *TeacherService) applyVisibility(ctx context.Context, publisherID string, input *domain.AdminPackageRequest) error {
+	input.Visibility = "platform"
+	input.TenantSchoolID = ""
+	resolver, ok := s.repository.(tenantVisibilityResolver)
+	if !ok {
+		return nil
+	}
+	schoolID, tenantOnly, err := resolver.SchoolQuestionBankMode(ctx, publisherID)
+	if err != nil {
+		return err
+	}
+	if tenantOnly && schoolID != "" {
+		input.Visibility = "tenant"
+		input.TenantSchoolID = schoolID
+	}
+	return nil
+}
+
 // ConfigureCBTAccess memasang layanan kebijakan akses CBT guru. Bila tidak
 // dipasang (mis. pada unit test), pembuatan paket CBT berjalan tanpa gate.
 func (s *TeacherService) ConfigureCBTAccess(access domain.CBTAccessService) {
@@ -95,6 +121,9 @@ func (s *TeacherService) CreatePackage(ctx context.Context, publisherID string, 
 	input.Kode = strings.ToUpper(strings.TrimSpace(input.Kode))
 	input.Status = domain.StatusInactive
 	applyPackagePolicies(&input)
+	if err := s.applyVisibility(ctx, publisherID, &input); err != nil {
+		return nil, err
+	}
 	if input.ExamType == "cbt" {
 		input.Status = domain.StatusActive
 	}
@@ -144,6 +173,9 @@ func (s *TeacherService) UpdatePackage(ctx context.Context, publisherID, id stri
 	if input.ExamType == "cbt" {
 		input.Status = domain.StatusActive
 	}
+	if err := s.applyVisibility(ctx, publisherID, &input); err != nil {
+		return nil, err
+	}
 	if err := s.validateSellPackagePrice(ctx, input); err != nil {
 		return nil, err
 	}
@@ -176,6 +208,9 @@ func (s *TeacherService) CreatePackageBundle(ctx context.Context, publisherID st
 	applyPackagePolicies(&input.Package)
 	if input.Package.ExamType == "cbt" {
 		input.Package.Status = domain.StatusActive
+	}
+	if err := s.applyVisibility(ctx, publisherID, &input.Package); err != nil {
+		return nil, err
 	}
 	if err := s.validateSellPackagePrice(ctx, input.Package); err != nil {
 		return nil, err

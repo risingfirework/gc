@@ -60,6 +60,7 @@ func (r *SchoolRepository) Create(ctx context.Context, input domain.CreateSchool
 func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]domain.School, error) {
 	rows, err := r.db.Query(ctx, `
 		SELECT s.id, s.name, COALESCE(s.slug, ''), COALESCE(s.npsn, ''), s.address, s.phone, s.email, s.logo_url, s.primary_color, s.created_at, s.updated_at,
+		       s.question_bank_tenant_only, s.branding_locked,
 		       EXISTS (SELECT 1 FROM school_memberships sm WHERE sm.school_id=s.id AND sm.user_id=$1 AND sm.role='student' AND sm.status='active'),
 		       ARRAY(SELECT sm.role FROM school_memberships sm WHERE sm.school_id=s.id AND sm.user_id=$1 AND sm.status='active' ORDER BY sm.role)
 		FROM schools s
@@ -76,7 +77,7 @@ func (r *SchoolRepository) ListForUser(ctx context.Context, userID string) ([]do
 	schools := make([]domain.School, 0)
 	for rows.Next() {
 		var item domain.School
-		if err := rows.Scan(&item.ID, &item.Name, &item.Slug, &item.NPSN, &item.Address, &item.Phone, &item.Email, &item.LogoURL, &item.PrimaryColor, &item.CreatedAt, &item.UpdatedAt, &item.IsStudent, &item.MembershipRoles); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.Slug, &item.NPSN, &item.Address, &item.Phone, &item.Email, &item.LogoURL, &item.PrimaryColor, &item.CreatedAt, &item.UpdatedAt, &item.QuestionBankTenantOnly, &item.BrandingLocked, &item.IsStudent, &item.MembershipRoles); err != nil {
 			return nil, err
 		}
 		schools = append(schools, item)
@@ -421,7 +422,17 @@ func (r *SchoolRepository) UpdateBranding(ctx context.Context, actorID, schoolID
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// Nilai branding saat ini dibutuhkan untuk memulihkan elemen yang dikunci.
+	var beforeLogo, beforeColor string
+	err = tx.QueryRow(ctx, `SELECT logo_url, primary_color FROM schools WHERE id=$1`, schoolID).Scan(&beforeLogo, &beforeColor)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrSchoolNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
 	var school domain.School
+	var locked bool
 	err = tx.QueryRow(ctx, `
 		UPDATE schools s
 		SET name = $3, slug = NULLIF($4, ''), logo_url = $5, primary_color = $6
@@ -431,10 +442,10 @@ func (r *SchoolRepository) UpdateBranding(ctx context.Context, actorID, schoolID
 			  AND sm.role = 'operator' AND sm.status = 'active'
 		)
 		RETURNING s.id, s.name, COALESCE(s.slug, ''), COALESCE(s.npsn, ''), s.address, s.phone, s.email,
-		          s.logo_url, s.primary_color, s.created_at, s.updated_at
+		          s.logo_url, s.primary_color, s.created_at, s.updated_at, s.branding_locked
 	`, schoolID, actorID, input.Name, input.Slug, input.LogoURL, input.PrimaryColor).Scan(
 		&school.ID, &school.Name, &school.Slug, &school.NPSN, &school.Address, &school.Phone, &school.Email,
-		&school.LogoURL, &school.PrimaryColor, &school.CreatedAt, &school.UpdatedAt,
+		&school.LogoURL, &school.PrimaryColor, &school.CreatedAt, &school.UpdatedAt, &locked,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrSchoolAccessDenied
@@ -442,8 +453,17 @@ func (r *SchoolRepository) UpdateBranding(ctx context.Context, actorID, schoolID
 	if err != nil {
 		return nil, mapSchoolError(err)
 	}
-	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_branding_updated", "school", schoolID, map[string][]string{
-		"updated_fields": {"name", "slug", "logo_url", "primary_color"},
+	// Saat branding dikunci platform, operator tetap boleh mengganti nama/slug
+	// tetapi elemen visual (logo, warna) dipulihkan ke nilai sebelum perubahan.
+	if locked {
+		if _, err := tx.Exec(ctx, `UPDATE schools SET logo_url=$2, primary_color=$3 WHERE id=$1`, schoolID, beforeLogo, beforeColor); err != nil {
+			return nil, err
+		}
+		school.LogoURL = beforeLogo
+		school.PrimaryColor = beforeColor
+	}
+	if err = insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_branding_updated", "school", schoolID, map[string]any{
+		"updated_fields": []string{"name", "slug", "logo_url", "primary_color"}, "branding_locked": locked,
 	}); err != nil {
 		return nil, err
 	}
@@ -451,6 +471,50 @@ func (r *SchoolRepository) UpdateBranding(ctx context.Context, actorID, schoolID
 		return nil, err
 	}
 	return &school, nil
+}
+
+// SetSchoolBrandingLock mengunci/buka elemen branding wajib oleh admin platform.
+func (r *SchoolRepository) SetSchoolBrandingLock(ctx context.Context, actorID, schoolID string, locked bool) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	result, err := tx.Exec(ctx, `UPDATE schools SET branding_locked=$1, updated_at=NOW() WHERE id=$2`, locked, schoolID)
+	if err != nil {
+		return fmt.Errorf("set school branding lock: %w", err)
+	}
+	if result.RowsAffected() == 0 {
+		return domain.ErrSchoolNotFound
+	}
+	if err := insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_branding_lock_changed", "school", schoolID, map[string]bool{
+		"branding_locked": locked,
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// SetQuestionBankMode diatur operator: bank soal tenant hanya tampil internal
+// (tenantOnly) atau masuk katalog platform.
+func (r *SchoolRepository) SetQuestionBankMode(ctx context.Context, actorID, schoolID string, tenantOnly bool) error {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if err := requireSchoolOperator(ctx, tx, actorID, schoolID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE schools SET question_bank_tenant_only=$1, updated_at=NOW() WHERE id=$2`, tenantOnly, schoolID); err != nil {
+		return fmt.Errorf("set school question bank mode: %w", err)
+	}
+	if err := insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_question_bank_mode_changed", "school", schoolID, map[string]bool{
+		"question_bank_tenant_only": tenantOnly,
+	}); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (r *SchoolRepository) AddMember(ctx context.Context, actorID, schoolID string, input domain.AddSchoolMemberRequest) (*domain.SchoolMembership, error) {

@@ -1291,3 +1291,10 @@ func nullableKode(s string) any {
 	}
 	return s
 }
+
+func nullableUUID(s string) any {
+	if strings.TrimSpace(s) == "" {
+		return nil
+	}
+	return s
+}

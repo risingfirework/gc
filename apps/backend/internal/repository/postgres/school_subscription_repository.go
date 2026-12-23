@@ -45,7 +45,7 @@ func checkSchoolCapacity(ctx context.Context, tx pgx.Tx, schoolID, role string) 
 
 func (r *SchoolRepository) ListSubscriptions(ctx context.Context) ([]domain.SchoolSubscription, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT s.id, s.name, s.status, sub.school_id IS NOT NULL, COALESCE(sub.plan_name, ''),
+		SELECT s.id, s.name, s.status, s.branding_locked, sub.school_id IS NOT NULL, COALESCE(sub.plan_name, ''),
 		       COALESCE(sub.student_limit, 0), COALESCE(sub.teacher_limit, 0), sub.expires_at,
 		       COUNT(*) FILTER (WHERE m.role='student' AND m.status='active'),
 		       COUNT(*) FILTER (WHERE m.role='teacher' AND m.status='active')
@@ -61,7 +61,7 @@ func (r *SchoolRepository) ListSubscriptions(ctx context.Context) ([]domain.Scho
 	items := make([]domain.SchoolSubscription, 0)
 	for rows.Next() {
 		var item domain.SchoolSubscription
-		if err := rows.Scan(&item.SchoolID, &item.SchoolName, &item.Status, &item.Configured, &item.PlanName,
+		if err := rows.Scan(&item.SchoolID, &item.SchoolName, &item.Status, &item.BrandingLocked, &item.Configured, &item.PlanName,
 			&item.StudentLimit, &item.TeacherLimit, &item.ExpiresAt, &item.Students, &item.Teachers); err != nil {
 			return nil, fmt.Errorf("scan school subscription: %w", err)
 		}
@@ -96,6 +96,18 @@ func (r *SchoolRepository) SetSubscription(ctx context.Context, actorID, schoolI
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+// HasActivePlan melaporkan sekolah yang punya langganan belum kedaluwarsa.
+func (r *SchoolRepository) HasActivePlan(ctx context.Context, schoolID string) (bool, error) {
+	var active bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM school_subscriptions WHERE school_id=$1 AND expires_at > clock_timestamp())`,
+		schoolID).Scan(&active)
+	if err != nil {
+		return false, fmt.Errorf("check active school plan: %w", err)
+	}
+	return active, nil
 }
 
 // SetSchoolStatus mengubah status tenant oleh admin platform dengan urutan

@@ -39,14 +39,20 @@ func (r *PaymentRepository) InsertReferral(ctx context.Context, affiliateID, ref
 	return err
 }
 
-func (r *PaymentRepository) ListPackages(ctx context.Context, limit, offset int) ([]domain.Package, error) {
-	const query = `SELECT p.id, p.title, p.description, p.price, p.validity_days, p.status, COALESCE(p.kode,''), p.jenjang, p.exam_type, COALESCE(p.publisher_id::text,''), COALESCE(pu.email,''), p.created_at,
+func (r *PaymentRepository) ListPackages(ctx context.Context, limit, offset int, viewerID string) ([]domain.Package, error) {
+	const query = `SELECT p.id, p.title, p.description, p.price, p.validity_days, p.status, COALESCE(p.kode,''), p.jenjang, p.exam_type, COALESCE(p.visibility,'platform'), COALESCE(p.tenant_school_id::text,''), COALESCE(p.publisher_id::text,''), COALESCE(pu.email,''), p.created_at,
 		(SELECT COUNT(*) FROM exams e WHERE e.package_id = p.id AND e.status = 'active'),
 		(SELECT COUNT(*) FROM questions q JOIN exams e ON e.id = q.exam_id WHERE e.package_id = p.id AND e.status = 'active'),
 		(SELECT COUNT(*) FROM transactions t WHERE t.package_id=p.id AND t.payment_status='paid'),
 		(SELECT COUNT(*) FROM package_views pv WHERE pv.package_id=p.id)
-		FROM packages p LEFT JOIN users pu ON pu.id=p.publisher_id WHERE p.status = 'active' AND p.exam_type <> 'cbt' ORDER BY p.created_at DESC, p.id LIMIT $1 OFFSET $2`
-	rows, err := r.db.Query(ctx, query, limit, offset)
+		FROM packages p LEFT JOIN users pu ON pu.id=p.publisher_id
+		WHERE p.status = 'active' AND p.exam_type <> 'cbt'
+		  AND (p.visibility <> 'tenant' OR EXISTS (
+			SELECT 1 FROM school_memberships sm
+			WHERE sm.school_id = p.tenant_school_id AND sm.user_id = NULLIF($3,'')::uuid AND sm.status = 'active'
+			  AND EXISTS (SELECT 1 FROM schools ts WHERE ts.id = sm.school_id AND ts.status = 'active')))
+		ORDER BY p.created_at DESC, p.id LIMIT $1 OFFSET $2`
+	rows, err := r.db.Query(ctx, query, limit, offset, viewerID)
 	if err != nil {
 		return nil, fmt.Errorf("list packages: %w", err)
 	}
@@ -54,7 +60,7 @@ func (r *PaymentRepository) ListPackages(ctx context.Context, limit, offset int)
 	items := make([]domain.Package, 0, limit)
 	for rows.Next() {
 		var item domain.Package
-		if err := rows.Scan(&item.ID, &item.Title, &item.Description, &item.Price, &item.ValidityDays, &item.Status, &item.Kode, &item.Jenjang, &item.ExamType, &item.PublisherID, &item.PublisherEmail, &item.CreatedAt, &item.ExamCount, &item.QuestionCount, &item.SalesCount, &item.ViewCount); err != nil {
+		if err := rows.Scan(&item.ID, &item.Title, &item.Description, &item.Price, &item.ValidityDays, &item.Status, &item.Kode, &item.Jenjang, &item.ExamType, &item.Visibility, &item.TenantSchoolID, &item.PublisherID, &item.PublisherEmail, &item.CreatedAt, &item.ExamCount, &item.QuestionCount, &item.SalesCount, &item.ViewCount); err != nil {
 			return nil, fmt.Errorf("scan package: %w", err)
 		}
 		items = append(items, item)
@@ -63,6 +69,20 @@ func (r *PaymentRepository) ListPackages(ctx context.Context, limit, offset int)
 		return nil, fmt.Errorf("iterate packages: %w", err)
 	}
 	return items, nil
+}
+
+func (r *PaymentRepository) IsSchoolMember(ctx context.Context, schoolID, userID string) (bool, error) {
+	var member bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM school_memberships sm
+			JOIN schools s ON s.id = sm.school_id AND s.status = 'active'
+			WHERE sm.school_id = $1 AND sm.user_id = $2 AND sm.status = 'active'
+		)`, schoolID, userID).Scan(&member)
+	if err != nil {
+		return false, fmt.Errorf("check school membership: %w", err)
+	}
+	return member, nil
 }
 
 func (r *PaymentRepository) TrackPackageView(ctx context.Context, packageID, visitorKey string) (int64, error) {
@@ -84,9 +104,9 @@ func (r *PaymentRepository) TrackPackageView(ctx context.Context, packageID, vis
 }
 
 func (r *PaymentRepository) GetPackage(ctx context.Context, packageID string) (*domain.Package, error) {
-	const query = `SELECT p.id, p.title, p.description, p.price, p.validity_days, p.status, COALESCE(p.kode,''), p.jenjang, p.exam_type, COALESCE(p.publisher_id::text,''), COALESCE(pu.email,''), p.created_at FROM packages p LEFT JOIN users pu ON pu.id=p.publisher_id WHERE p.id = $1`
+	const query = `SELECT p.id, p.title, p.description, p.price, p.validity_days, p.status, COALESCE(p.kode,''), p.jenjang, p.exam_type, COALESCE(p.visibility,'platform'), COALESCE(p.tenant_school_id::text,''), COALESCE(p.publisher_id::text,''), COALESCE(pu.email,''), p.created_at FROM packages p LEFT JOIN users pu ON pu.id=p.publisher_id WHERE p.id = $1`
 	var item domain.Package
-	err := r.db.QueryRow(ctx, query, packageID).Scan(&item.ID, &item.Title, &item.Description, &item.Price, &item.ValidityDays, &item.Status, &item.Kode, &item.Jenjang, &item.ExamType, &item.PublisherID, &item.PublisherEmail, &item.CreatedAt)
+	err := r.db.QueryRow(ctx, query, packageID).Scan(&item.ID, &item.Title, &item.Description, &item.Price, &item.ValidityDays, &item.Status, &item.Kode, &item.Jenjang, &item.ExamType, &item.Visibility, &item.TenantSchoolID, &item.PublisherID, &item.PublisherEmail, &item.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrPackageNotFound
 	}

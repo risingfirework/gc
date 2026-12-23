@@ -190,12 +190,34 @@ func (s *SchoolServiceImpl) ListDomains(ctx context.Context, actorID, schoolID s
 	return s.repository.ListDomains(ctx, actorID, schoolID)
 }
 
+// AddDomain hanya untuk sekolah dengan langganan aktif sesuai BRD Fase 3.
 func (s *SchoolServiceImpl) AddDomain(ctx context.Context, actorID, schoolID, hostname string) (*domain.SchoolDomain, error) {
 	hostname = normalizeSchoolHostname(hostname)
 	if !validUUID(schoolID) || !schoolDomainPattern.MatchString(hostname) {
 		return nil, domain.ErrInvalidSchoolDomain
 	}
+	hasPlan, err := s.repository.HasActivePlan(ctx, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	if !hasPlan {
+		return nil, domain.ErrSchoolDomainPlanRequired
+	}
 	return s.repository.AddDomain(ctx, actorID, schoolID, hostname)
+}
+
+func (s *SchoolServiceImpl) SetSchoolBrandingLock(ctx context.Context, actorID, schoolID string, locked bool) error {
+	if !validUUID(schoolID) {
+		return domain.ErrInvalidSchoolRequest
+	}
+	return s.repository.SetSchoolBrandingLock(ctx, actorID, schoolID, locked)
+}
+
+func (s *SchoolServiceImpl) SetQuestionBankMode(ctx context.Context, actorID, schoolID string, tenantOnly bool) error {
+	if !validUUID(schoolID) {
+		return domain.ErrInvalidSchoolRequest
+	}
+	return s.repository.SetQuestionBankMode(ctx, actorID, schoolID, tenantOnly)
 }
 
 func (s *SchoolServiceImpl) RemoveDomain(ctx context.Context, actorID, domainID string) error {

@@ -15,6 +15,7 @@ type schoolRepositoryStub struct {
 	brandingInput domain.UpdateSchoolBrandingRequest
 	yearInput     domain.CreateAcademicYearRequest
 	canManageErr  error
+	activePlan    bool
 }
 
 func (s *schoolRepositoryStub) Create(_ context.Context, input domain.CreateSchoolRequest, _ string) (*domain.School, error) {
@@ -116,6 +117,15 @@ func (s *schoolRepositoryStub) SetSubscription(context.Context, string, string, 
 }
 func (s *schoolRepositoryStub) SetSchoolStatus(context.Context, string, string, string) error {
 	return nil
+}
+func (s *schoolRepositoryStub) SetSchoolBrandingLock(context.Context, string, string, bool) error {
+	return nil
+}
+func (s *schoolRepositoryStub) SetQuestionBankMode(context.Context, string, string, bool) error {
+	return nil
+}
+func (s *schoolRepositoryStub) HasActivePlan(context.Context, string) (bool, error) {
+	return s.activePlan, nil
 }
 func (s *schoolRepositoryStub) ListInvoices(context.Context, string) ([]domain.SchoolInvoice, error) {
 	return nil, nil
@@ -355,7 +365,7 @@ func TestSchoolInvoiceValidatesIssueAndReconciliation(t *testing.T) {
 }
 
 func TestSchoolBrandingAndDomainValidation(t *testing.T) {
-	s := NewSchoolService(&schoolRepositoryStub{})
+	s := NewSchoolService(&schoolRepositoryStub{activePlan: true})
 	const id = "75000000-0000-0000-0000-000000000001"
 	for _, invalid := range []string{"a", strings.Repeat("x", 64), "-lead", "trail-", "spa ce"} {
 		if _, err := s.UpdateBranding(context.Background(), id, id, domain.UpdateSchoolBrandingRequest{
@@ -401,5 +411,17 @@ func TestSchoolStatusValidation(t *testing.T) {
 	}
 	if err := s.SetSchoolStatus(context.Background(), id, id, "deleted"); !errors.Is(err, domain.ErrInvalidSchoolStatus) {
 		t.Fatalf("unknown status accepted: %v", err)
+	}
+}
+
+func TestSchoolDomainRequiresActivePlan(t *testing.T) {
+	const id = "75000000-0000-0000-0000-000000000001"
+	noPlan := NewSchoolService(&schoolRepositoryStub{})
+	if _, err := noPlan.AddDomain(context.Background(), id, id, "smp-sekolah.sch.id"); !errors.Is(err, domain.ErrSchoolDomainPlanRequired) {
+		t.Fatalf("domain without plan: %v", err)
+	}
+	withPlan := NewSchoolService(&schoolRepositoryStub{activePlan: true})
+	if _, err := withPlan.AddDomain(context.Background(), id, id, "smp-sekolah.sch.id"); err != nil {
+		t.Fatalf("domain with plan rejected: %v", err)
 	}
 }

@@ -154,6 +154,12 @@ func (schoolRouterStub) SetSubscription(context.Context, string, string, domain.
 func (schoolRouterStub) SetSchoolStatus(context.Context, string, string, string) error {
 	return nil
 }
+func (schoolRouterStub) SetSchoolBrandingLock(context.Context, string, string, bool) error {
+	return nil
+}
+func (schoolRouterStub) SetQuestionBankMode(context.Context, string, string, bool) error {
+	return nil
+}
 func (schoolRouterStub) ListInvoices(context.Context, string) ([]domain.SchoolInvoice, error) {
 	return []domain.SchoolInvoice{}, nil
 }

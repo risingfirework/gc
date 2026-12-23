@@ -32,6 +32,8 @@ type Package struct {
 	Status         string    `json:"status"`
 	Jenjang        string    `json:"jenjang"`
 	ExamType       string    `json:"exam_type"`
+	Visibility     string    `json:"visibility"`
+	TenantSchoolID string    `json:"tenant_school_id,omitempty"`
 	PublisherID    string    `json:"publisher_id,omitempty"`
 	PublisherEmail string    `json:"publisher_email,omitempty"`
 	ExamCount      int       `json:"exam_count"`
@@ -160,8 +162,9 @@ type Invoice struct {
 }
 
 type PaymentRepository interface {
-	ListPackages(ctx context.Context, limit, offset int) ([]Package, error)
+	ListPackages(ctx context.Context, limit, offset int, viewerID string) ([]Package, error)
 	GetPackage(ctx context.Context, packageID string) (*Package, error)
+	IsSchoolMember(ctx context.Context, schoolID, userID string) (bool, error)
 	ListMyPackages(ctx context.Context, userID string) ([]OwnedPackage, error)
 	ClaimFreePackage(ctx context.Context, userID, packageID string) (*OwnedPackage, error)
 	ReserveTransaction(ctx context.Context, transaction Transaction, idempotencyKey string) (*Transaction, bool, error)
@@ -260,7 +263,7 @@ type PaymentRefundService interface {
 }
 
 type PaymentService interface {
-	ListPackages(ctx context.Context, page, perPage int) ([]Package, error)
+	ListPackages(ctx context.Context, viewerID string, page, perPage int) ([]Package, error)
 	ListMyPackages(ctx context.Context, userID string) ([]OwnedPackage, error)
 	GetPricingPolicy(ctx context.Context, userID string) (*UserPricingPolicy, error)
 	ClaimFreePackage(ctx context.Context, userID, packageID string) (*OwnedPackage, error)

@@ -141,6 +141,24 @@ export default function SchoolSubscriptionAdminPanel() {
     }
   }
 
+  async function toggleBrandingLock(item: SchoolSubscription) {
+    if (saving) return;
+    const next = !item.branding_locked;
+    if (!window.confirm(next ? `Kunci branding ${item.school_name}? Operator tidak akan bisa mengubah logo dan warna.` : `Buka kunci branding ${item.school_name}?`)) return;
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await api.setAdminSchoolBrandingLock(item.school_id, next);
+      setMessage(next ? "Branding sekolah dikunci." : "Branding sekolah dibuka.");
+      setItems(await api.adminSchoolSubscriptions());
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Kunci branding gagal diubah.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function setSchoolStatus(item: SchoolSubscription, status: "active" | "suspended" | "archived") {
     if (saving) return;
     const label = status === "archived" ? "Arsipkan" : status === "suspended" ? "Tangguhkan" : "Aktifkan";
@@ -177,6 +195,7 @@ export default function SchoolSubscriptionAdminPanel() {
           {item.status !== "active" && <button className="table-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "active")}>Aktifkan</button>}
           {item.status === "active" && <button className="table-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "suspended")}>Tangguhkan</button>}
           {item.status !== "archived" && <button className="danger-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "archived")}>Arsipkan</button>}
+          <button className="table-action" type="button" disabled={saving} onClick={() => void toggleBrandingLock(item)}>{item.branding_locked ? "Buka kunci branding" : "Kunci branding"}</button>
         </td>
       </tr>)}</tbody>
     </table></div>{loading ? <p>Memuat...</p> : items.length === 0 && <p>Belum ada sekolah.</p>}</div>

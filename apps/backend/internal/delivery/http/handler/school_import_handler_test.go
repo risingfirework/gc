@@ -113,6 +113,12 @@ func (s *schoolImportServiceStub) SetSubscription(context.Context, string, strin
 func (s *schoolImportServiceStub) SetSchoolStatus(context.Context, string, string, string) error {
 	return nil
 }
+func (s *schoolImportServiceStub) SetSchoolBrandingLock(context.Context, string, string, bool) error {
+	return nil
+}
+func (s *schoolImportServiceStub) SetQuestionBankMode(context.Context, string, string, bool) error {
+	return nil
+}
 func (s *schoolImportServiceStub) ListInvoices(context.Context, string) ([]domain.SchoolInvoice, error) {
 	return nil, nil
 }

@@ -18,10 +18,19 @@ type fakePaymentRepo struct {
 	affiliates      map[string]string // code → affiliateID
 	inserted        [][2]string       // (affiliateID, referredUserID)
 	referralError   error
+	schoolMembers   [][2]string // (schoolID, userID) pasangan aktif
 }
 
-func (f *fakePaymentRepo) ListPackages(_ context.Context, _, _ int) ([]domain.Package, error) {
+func (f *fakePaymentRepo) ListPackages(_ context.Context, _, _ int, _ string) ([]domain.Package, error) {
 	return f.packages, nil
+}
+func (f *fakePaymentRepo) IsSchoolMember(_ context.Context, schoolID, userID string) (bool, error) {
+	for _, pair := range f.schoolMembers {
+		if pair == [2]string{schoolID, userID} {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 func (f *fakePaymentRepo) GetPackage(_ context.Context, packageID string) (*domain.Package, error) {
 	for _, p := range f.packages {
@@ -166,6 +175,24 @@ func TestCheckoutRejectsFreePackage(t *testing.T) {
 	_, err := svc.Checkout(context.Background(), "11111111-1111-1111-1111-111111111111", "test-idempotency-key-abc12345", domain.CheckoutRequest{PackageID: "22222222-2222-2222-2222-222222222222", PaymentMethod: "qris"})
 	if err != domain.ErrNotFreePackage {
 		t.Fatalf("expected ErrNotFreePackage, got %v", err)
+	}
+}
+
+func TestCheckoutRejectsTenantPackageOutsideSchool(t *testing.T) {
+	const user = "11111111-1111-1111-1111-111111111111"
+	const school = "55555555-5555-5555-5555-555555555555"
+	pkg := domain.Package{ID: "22222222-2222-2222-2222-222222222222", Price: 5000, Status: domain.StatusActive, Visibility: "tenant", TenantSchoolID: school}
+	svc := newCheckoutSvc(&fakePaymentRepo{packages: []domain.Package{pkg}})
+	if _, err := svc.Checkout(context.Background(), user, "test-idempotency-key-abc12345", domain.CheckoutRequest{PackageID: pkg.ID, PaymentMethod: "qris"}); err != domain.ErrPackageNotFound {
+		t.Fatalf("outsider checkout: %v, want ErrPackageNotFound", err)
+	}
+	if _, err := svc.ClaimFreePackage(context.Background(), user, pkg.ID); err != domain.ErrPackageNotFound {
+		t.Fatalf("outsider claim: %v, want ErrPackageNotFound", err)
+	}
+	repo := &fakePaymentRepo{packages: []domain.Package{pkg}, schoolMembers: [][2]string{{school, user}}}
+	svcMember := newCheckoutSvc(repo)
+	if _, err := svcMember.Checkout(context.Background(), user, "test-idempotency-key-abc12345", domain.CheckoutRequest{PackageID: pkg.ID, PaymentMethod: "qris"}); err != nil {
+		t.Fatalf("member checkout: %v", err)
 	}
 }
 

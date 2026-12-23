@@ -36,6 +36,8 @@ var (
 	ErrSchoolInvoiceConflict     = errors.New("invoice sekolah belum selesai atau tidak dapat diubah")
 	ErrInvalidSchoolSlug         = errors.New("slug sekolah tidak valid atau sudah digunakan")
 	ErrInvalidSchoolStatus       = errors.New("status sekolah tidak valid")
+	ErrSchoolDomainPlanRequired  = errors.New("domain kustom memerlukan langganan sekolah yang aktif")
+	ErrSchoolBrandingLocked      = errors.New("branding sekolah dikunci oleh platform")
 	ErrInvalidSchoolDomain       = errors.New("domain sekolah tidak valid atau sudah digunakan")
 	ErrSchoolDomainNotFound      = errors.New("domain sekolah tidak ditemukan")
 )
@@ -47,20 +49,22 @@ const (
 )
 
 type School struct {
-	ID              string    `json:"id"`
-	Name            string    `json:"name"`
-	Slug            string    `json:"slug,omitempty"`
-	Status          string    `json:"status,omitempty"`
-	NPSN            string    `json:"npsn,omitempty"`
-	Address         string    `json:"address"`
-	Phone           string    `json:"phone"`
-	Email           string    `json:"email"`
-	LogoURL         string    `json:"logo_url"`
-	PrimaryColor    string    `json:"primary_color"`
-	IsStudent       bool      `json:"is_student,omitempty"`
-	MembershipRoles []string  `json:"membership_roles,omitempty"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	ID                     string    `json:"id"`
+	Name                   string    `json:"name"`
+	Slug                   string    `json:"slug,omitempty"`
+	Status                 string    `json:"status,omitempty"`
+	QuestionBankTenantOnly bool      `json:"question_bank_tenant_only,omitempty"`
+	BrandingLocked         bool      `json:"branding_locked,omitempty"`
+	NPSN                   string    `json:"npsn,omitempty"`
+	Address                string    `json:"address"`
+	Phone                  string    `json:"phone"`
+	Email                  string    `json:"email"`
+	LogoURL                string    `json:"logo_url"`
+	PrimaryColor           string    `json:"primary_color"`
+	IsStudent              bool      `json:"is_student,omitempty"`
+	MembershipRoles        []string  `json:"membership_roles,omitempty"`
+	CreatedAt              time.Time `json:"created_at"`
+	UpdatedAt              time.Time `json:"updated_at"`
 }
 
 type SchoolMembership struct {
@@ -202,16 +206,17 @@ type AddSchoolMemberRequest struct {
 }
 
 type SchoolSubscription struct {
-	SchoolID     string     `json:"school_id"`
-	SchoolName   string     `json:"school_name"`
-	Status       string     `json:"status"`
-	Configured   bool       `json:"configured"`
-	PlanName     string     `json:"plan_name"`
-	StudentLimit int        `json:"student_limit"`
-	TeacherLimit int        `json:"teacher_limit"`
-	ExpiresAt    *time.Time `json:"expires_at"`
-	Students     int        `json:"students"`
-	Teachers     int        `json:"teachers"`
+	SchoolID       string     `json:"school_id"`
+	SchoolName     string     `json:"school_name"`
+	Status         string     `json:"status"`
+	BrandingLocked bool       `json:"branding_locked"`
+	Configured     bool       `json:"configured"`
+	PlanName       string     `json:"plan_name"`
+	StudentLimit   int        `json:"student_limit"`
+	TeacherLimit   int        `json:"teacher_limit"`
+	ExpiresAt      *time.Time `json:"expires_at"`
+	Students       int        `json:"students"`
+	Teachers       int        `json:"teachers"`
 }
 
 type SchoolSubscriptionInput struct {
@@ -277,6 +282,9 @@ type SchoolRepository interface {
 	ListSubscriptions(ctx context.Context) ([]SchoolSubscription, error)
 	SetSubscription(ctx context.Context, actorID, schoolID string, input SchoolSubscriptionInput) error
 	SetSchoolStatus(ctx context.Context, actorID, schoolID, status string) error
+	SetSchoolBrandingLock(ctx context.Context, actorID, schoolID string, locked bool) error
+	SetQuestionBankMode(ctx context.Context, actorID, schoolID string, tenantOnly bool) error
+	HasActivePlan(ctx context.Context, schoolID string) (bool, error)
 	ListInvoices(ctx context.Context, schoolID string) ([]SchoolInvoice, error)
 	IssueInvoice(ctx context.Context, actorID, schoolID string, input IssueSchoolInvoiceInput) (*SchoolInvoice, error)
 	GetInvoice(ctx context.Context, invoiceID string) (*SchoolInvoice, error)
@@ -311,6 +319,8 @@ type SchoolService interface {
 	ListSubscriptions(ctx context.Context) ([]SchoolSubscription, error)
 	SetSubscription(ctx context.Context, actorID, schoolID string, input SchoolSubscriptionInput) error
 	SetSchoolStatus(ctx context.Context, actorID, schoolID, status string) error
+	SetSchoolBrandingLock(ctx context.Context, actorID, schoolID string, locked bool) error
+	SetQuestionBankMode(ctx context.Context, actorID, schoolID string, tenantOnly bool) error
 	ListInvoices(ctx context.Context, schoolID string) ([]SchoolInvoice, error)
 	IssueInvoice(ctx context.Context, actorID, schoolID string, input IssueSchoolInvoiceInput) (*SchoolInvoice, error)
 	ReconcileInvoice(ctx context.Context, actorID, invoiceID string, input ReconcileSchoolInvoiceInput) (*SchoolInvoice, error)

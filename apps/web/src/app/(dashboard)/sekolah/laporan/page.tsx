@@ -15,7 +15,7 @@ const dimensions: { key: Dimension; label: string }[] = [
 
 type ExportRow = { period: string; exam?: string; class: string; subject: string; teacher: string; count: number; average: number };
 
-async function downloadExcel(filename: string, sheetName: string, rows: ExportRow[], includeExam: boolean) {
+async function downloadExcel(filename: string, sheetName: string, rows: ExportRow[], includeExam: boolean, school?: School) {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet(sheetName);
@@ -26,6 +26,16 @@ async function downloadExcel(filename: string, sheetName: string, rows: ExportRo
   ];
   if (includeExam) columns.splice(1, 0, { header: "Ujian", key: "exam", width: 28 });
   sheet.columns = columns;
+  if (school) {
+    // Kop bermerek: judul di atas tabel, diwarnai identitas sekolah.
+    sheet.insertRow(1, [`${school.name} — ${sheetName}`]);
+    sheet.mergeCells(1, 1, 1, columns.length);
+    const title = sheet.getCell(1, 1);
+    title.font = { bold: true, size: 14, color: { argb: `FF${(school.primary_color || "#00a894").replace("#", "").toUpperCase()}` } };
+    sheet.getRow(2).height = 6;
+    sheet.getRow(3).font = { bold: true };
+    sheet.getRow(3).eachCell((cell) => { cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF2F5F8" } }; });
+  }
   rows.forEach((row) => sheet.addRow(row));
   const buffer = await workbook.xlsx.writeBuffer();
   const url = URL.createObjectURL(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
@@ -36,7 +46,7 @@ async function downloadExcel(filename: string, sheetName: string, rows: ExportRo
   URL.revokeObjectURL(url);
 }
 
-function GradeReport({ schoolID }: { schoolID: string }) {
+function GradeReport({ schoolID, school }: { schoolID: string; school?: School }) {
   const [items, setItems] = useState<ReportGradeSummary[]>([]);
   const [filters, setFilters] = useState<Record<Dimension, string>>({ period: "", class: "", subject: "", teacher: "" });
   const [loading, setLoading] = useState(true);
@@ -58,7 +68,7 @@ function GradeReport({ schoolID }: { schoolID: string }) {
       await downloadExcel("rekap-e-rapor.xlsx", "Rekap e-Rapor", rows.map((row) => ({
         period: row.period_name, class: row.class_name, subject: row.subject_name,
         teacher: row.teacher_name, count: row.count, average: row.average_score,
-      })), false);
+      })), false, school);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Ekspor Excel gagal.");
     }
@@ -112,7 +122,7 @@ function GradeReport({ schoolID }: { schoolID: string }) {
     return key === "period" ? row.period : row[`${key}_name`];
   }
 
-  function CBTReport({ schoolID }: { schoolID: string }) {
+  function CBTReport({ schoolID, school }: { schoolID: string; school?: School }) {
     const [items, setItems] = useState<SchoolCBTSummary[]>([]);
     const [filters, setFilters] = useState<Record<CBTDimension, string>>({ period: "", class: "", subject: "", teacher: "", exam: "" });
     const [loading, setLoading] = useState(true);
@@ -134,7 +144,7 @@ function GradeReport({ schoolID }: { schoolID: string }) {
         await downloadExcel("rekap-cbt.xlsx", "Rekap CBT", rows.map((row) => ({
           period: row.period, exam: row.exam_name, class: row.class_name, subject: row.subject_name,
           teacher: row.teacher_name, count: row.count, average: row.average_score,
-        })), true);
+        })), true, school);
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : "Ekspor Excel gagal.");
       }
@@ -200,7 +210,7 @@ export default function SchoolReportsPage() {
         </select>
       </section>
       <SchoolIdentity school={schools.find((school) => school.id === schoolID)} />
-      {schoolID && <><GradeReport key={`rapor-${schoolID}`} schoolID={schoolID} /><CBTReport key={`cbt-${schoolID}`} schoolID={schoolID} /></>}
+      {schoolID && <><GradeReport key={`rapor-${schoolID}`} schoolID={schoolID} school={schools.find((school) => school.id === schoolID)} /><CBTReport key={`cbt-${schoolID}`} schoolID={schoolID} school={schools.find((school) => school.id === schoolID)} /></>}
     </div></main>
   );
 }

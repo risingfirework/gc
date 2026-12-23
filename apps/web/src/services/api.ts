@@ -306,7 +306,7 @@ export type CBTAccessPackageInput = Omit<CBTAccessPackage, "id">;
 export type TeacherCBTAccessRow = { user_id: string; email: string; name: string; verification_status: string; entitlement: TeacherCBTEntitlement; can_create_cbt: boolean; reason: string; message: string; has_pending_payment: boolean };
 export type CBTPaymentInput = { proof_image: string; note: string };
 export type CBTPaymentReviewInput = { period_start?: string; period_end?: string; note?: string; reason?: string };
-export type School = { id: string; name: string; slug?: string; npsn: string; address: string; phone: string; email: string; logo_url: string; primary_color: string; is_student?: boolean; membership_roles?: ("operator" | "principal" | "teacher" | "student")[]; created_at: string; updated_at: string };
+export type School = { id: string; name: string; slug?: string; status?: string; question_bank_tenant_only?: boolean; branding_locked?: boolean; npsn: string; address: string; phone: string; email: string; logo_url: string; primary_color: string; is_student?: boolean; membership_roles?: ("operator" | "principal" | "teacher" | "student")[]; created_at: string; updated_at: string };
 export type SchoolBrandingInput = { name: string; slug: string; logo_url: string; primary_color: string };
 export type SchoolDomain = { id: string; school_id: string; domain: string; created_at: string };
 export type PublicSchoolBranding = { id: string; name: string; slug: string; logo_url: string; primary_color: string; matched_by: string };
@@ -318,7 +318,7 @@ export type SchoolClassInput = Pick<SchoolClass, "academic_year_id" | "name" | "
 export type SchoolSubject = { id: string; school_id: string; code: string; name: string; is_active: boolean; created_at: string };
 export type SchoolSubjectInput = Pick<SchoolSubject, "code" | "name">;
 export type SchoolMember = { id: string; user_id: string; role: "operator" | "principal" | "teacher" | "student"; status: string; name?: string; email?: string };
-export type SchoolSubscription = { school_id: string; school_name: string; status: string; configured: boolean; plan_name: string; student_limit: number; teacher_limit: number; expires_at: string | null; students: number; teachers: number };
+export type SchoolSubscription = { school_id: string; school_name: string; status: string; branding_locked?: boolean; configured: boolean; plan_name: string; student_limit: number; teacher_limit: number; expires_at: string | null; students: number; teachers: number };
 export type SchoolSubscriptionInput = { plan_name: string; student_limit: number; teacher_limit: number; expires_at: string };
 export type SchoolInvoice = { id: string; school_id: string; school_name: string; invoice_number: string; plan_name: string; student_limit: number; teacher_limit: number; amount_idr: number; period_end: string; status: "issued" | "paid" | "void"; payment_reference: string; note: string; issued_at: string; reconciled_at?: string | null };
 export type ClassAssignments = {
@@ -468,6 +468,12 @@ export const api = {
   },
   async addSchoolDomain(schoolID: string, domain: string) {
     return (await http.post<{ domain: SchoolDomain }>(`/schools/${schoolID}/domains`, { domain })).data.domain;
+  },
+  async setSchoolQuestionBankMode(schoolID: string, tenantOnly: boolean) {
+    await http.put(`/schools/${schoolID}/question-bank-mode`, { tenant_only: tenantOnly });
+  },
+  async setAdminSchoolBrandingLock(schoolID: string, locked: boolean) {
+    await http.patch(`/admin/schools/${schoolID}/branding-lock`, { locked });
   },
   async removeSchoolDomain(schoolID: string, domainID: string) {
     await http.delete(`/schools/${schoolID}/domains/${domainID}`);

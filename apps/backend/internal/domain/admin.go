@@ -432,6 +432,10 @@ type AdminPackageRequest struct {
 	EndDate      string  `json:"end_date"`
 	KategoriID   string  `json:"kategori_id"`
 	KelasID      string  `json:"kelas_id"`
+	// Visibility: "platform" (default) atau "tenant". Tenant hanya untuk bank
+	// soal sekolah dengan mode tenant-only; dipetakan ke tenant_school_id.
+	Visibility     string `json:"visibility"`
+	TenantSchoolID string `json:"tenant_school_id"`
 }
 
 type AdminExamRequest struct {

@@ -153,7 +153,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 		if cbtAccessHandler != nil {
 			paymentHandler.ConfigureCBTAccess(opts.CBTAccess)
 		}
-		router.Get("/api/v1/packages", paymentHandler.ListPackages)
+		router.With(middleware.OptionalAuth(auth)).Get("/api/v1/packages", paymentHandler.ListPackages)
 		// Pembatasan per-IP mencegah penghitungan view katalog di-inflate
 		// dengan membuat visitor_key baru terus-menerus.
 		if opts.RateLimiter != nil {
@@ -226,6 +226,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 					router.Get("/school-subscriptions", schoolAdminHandler.ListSubscriptions)
 					router.Put("/school-subscriptions/{schoolID}", schoolAdminHandler.SetSubscription)
 					router.Patch("/schools/{schoolID}/status", schoolAdminHandler.SetSchoolStatus)
+					router.Patch("/schools/{schoolID}/branding-lock", schoolAdminHandler.SetSchoolBrandingLock)
 					router.Get("/school-invoices", schoolAdminHandler.ListInvoices)
 					router.Post("/schools/{schoolID}/invoices", schoolAdminHandler.IssueInvoice)
 					router.Post("/school-invoices/{invoiceID}/reconcile", schoolAdminHandler.ReconcileInvoice)
@@ -326,6 +327,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 			router.Route("/{schoolID}", func(router chi.Router) {
 				router.Use(middleware.RequireSchoolMembership(opts.School, logger))
 				router.Put("/branding", schoolHandler.UpdateBranding)
+				router.Put("/question-bank-mode", schoolHandler.SetQuestionBankMode)
 				router.Get("/domains", schoolHandler.ListDomains)
 				router.Get("/onboarding", schoolHandler.OnboardingStatus)
 				router.Post("/domains", schoolHandler.AddDomain)

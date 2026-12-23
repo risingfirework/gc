@@ -413,16 +413,35 @@ func (r *TeacherRepository) UpdatePayoutAccount(ctx context.Context, publisherID
 	return &item, nil
 }
 
+func (r *TeacherRepository) SchoolQuestionBankMode(ctx context.Context, publisherID string) (schoolID string, tenantOnly bool, err error) {
+	// Guru bisa tergabung di beberapa sekolah; aturan tenant-only memakai
+	// sekolah aktif pertama (urut UUID) sebagai penentu visibilitas bank soal.
+	err = r.db.QueryRow(ctx, `
+		SELECT sm.school_id::text, s.question_bank_tenant_only
+		FROM school_memberships sm
+		JOIN schools s ON s.id = sm.school_id AND s.status = 'active'
+		WHERE sm.user_id = $1 AND sm.role = 'teacher' AND sm.status = 'active'
+		ORDER BY sm.school_id
+		LIMIT 1`, publisherID).Scan(&schoolID, &tenantOnly)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("resolve teacher school question bank mode: %w", err)
+	}
+	return schoolID, tenantOnly, nil
+}
+
 func (r *TeacherRepository) CreatePackage(ctx context.Context, publisherID string, input domain.AdminPackageRequest) (*domain.AdminPackage, error) {
-	const query = `INSERT INTO packages(title,description,price,validity_days,status,publisher_id,kode,jenjang,exam_type,cbt_token,start_date,end_date,kategori_id,kelas_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::timestamptz,$12::timestamptz,$13::uuid,$14::uuid) RETURNING ` + adminPackageColumns
-	return r.adminPackageRow(ctx, query, input.Title, input.Description, input.Price, input.ValidityDays, input.Status, publisherID, nullableKode(input.Kode), input.Jenjang, input.ExamType, input.CBTToken, nullableTimestamptz(input.StartDate), nullableTimestamptz(input.EndDate), input.KategoriID, input.KelasID)
+	const query = `INSERT INTO packages(title,description,price,validity_days,status,publisher_id,kode,jenjang,exam_type,cbt_token,start_date,end_date,kategori_id,kelas_id,visibility,tenant_school_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::timestamptz,$12::timestamptz,$13::uuid,$14::uuid,$15,$16::uuid) RETURNING ` + adminPackageColumns
+	return r.adminPackageRow(ctx, query, input.Title, input.Description, input.Price, input.ValidityDays, input.Status, publisherID, nullableKode(input.Kode), input.Jenjang, input.ExamType, input.CBTToken, nullableTimestamptz(input.StartDate), nullableTimestamptz(input.EndDate), input.KategoriID, input.KelasID, input.Visibility, nullableUUID(input.TenantSchoolID))
 }
 func (r *TeacherRepository) GetPackage(ctx context.Context, publisherID, id string) (*domain.AdminPackage, error) {
 	return r.adminPackageRow(ctx, `SELECT `+adminPackageColumns+` FROM packages WHERE id=$1 AND publisher_id=$2`, id, publisherID)
 }
 func (r *TeacherRepository) UpdatePackage(ctx context.Context, publisherID, id string, input domain.AdminPackageRequest) (*domain.AdminPackage, error) {
-	const query = `UPDATE packages SET title=$3,description=$4,price=$5,validity_days=$6,kode=$7,jenjang=$8,exam_type=$9,cbt_token=$10,start_date=$11::timestamptz,end_date=$12::timestamptz,kategori_id=$13::uuid,kelas_id=$14::uuid WHERE id=$1 AND publisher_id=$2 RETURNING ` + adminPackageColumns
-	item, err := r.adminPackageRow(ctx, query, id, publisherID, input.Title, input.Description, input.Price, input.ValidityDays, input.Kode, input.Jenjang, input.ExamType, input.CBTToken, nullableTimestamptz(input.StartDate), nullableTimestamptz(input.EndDate), input.KategoriID, input.KelasID)
+	const query = `UPDATE packages SET title=$3,description=$4,price=$5,validity_days=$6,kode=$7,jenjang=$8,exam_type=$9,cbt_token=$10,start_date=$11::timestamptz,end_date=$12::timestamptz,kategori_id=$13::uuid,kelas_id=$14::uuid,visibility=$15,tenant_school_id=$16::uuid WHERE id=$1 AND publisher_id=$2 RETURNING ` + adminPackageColumns
+	item, err := r.adminPackageRow(ctx, query, id, publisherID, input.Title, input.Description, input.Price, input.ValidityDays, input.Kode, input.Jenjang, input.ExamType, input.CBTToken, nullableTimestamptz(input.StartDate), nullableTimestamptz(input.EndDate), input.KategoriID, input.KelasID, input.Visibility, nullableUUID(input.TenantSchoolID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrPackageNotFound
 	}

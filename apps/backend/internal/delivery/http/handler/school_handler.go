@@ -148,6 +148,8 @@ func (h *SchoolHandler) writeSchoolError(w http.ResponseWriter, r *http.Request,
 		writeError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, domain.ErrInvalidSchoolDomain):
 		writeError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, domain.ErrSchoolDomainPlanRequired):
+		writeError(w, http.StatusPaymentRequired, err.Error())
 	case errors.Is(err, domain.ErrSchoolDomainNotFound):
 		writeError(w, http.StatusNotFound, err.Error())
 	case errors.Is(err, domain.ErrSchoolAccessDenied):
@@ -281,6 +283,54 @@ func (h *SchoolHandler) SetSchoolStatus(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusNotFound, err.Error())
 	case err != nil:
 		h.logger.ErrorContext(r.Context(), "set school status", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+	default:
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	}
+}
+
+func (h *SchoolHandler) SetQuestionBankMode(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var input struct {
+		TenantOnly *bool `json:"tenant_only"`
+	}
+	if decodeJSON(w, r, &input) != nil || input.TenantOnly == nil {
+		writeError(w, http.StatusBadRequest, "tenant_only wajib diisi")
+		return
+	}
+	err := h.service.SetQuestionBankMode(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), *input.TenantOnly)
+	if err != nil {
+		h.writeSchoolError(w, r, "set school question bank mode", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (h *SchoolHandler) SetSchoolBrandingLock(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var input struct {
+		Locked *bool `json:"locked"`
+	}
+	if decodeJSON(w, r, &input) != nil || input.Locked == nil {
+		writeError(w, http.StatusBadRequest, "locked wajib diisi")
+		return
+	}
+	err := h.service.SetSchoolBrandingLock(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), *input.Locked)
+	switch {
+	case errors.Is(err, domain.ErrSchoolNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+	case errors.Is(err, domain.ErrInvalidSchoolRequest):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+	case err != nil:
+		h.logger.ErrorContext(r.Context(), "set school branding lock", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal server error")
 	default:
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})

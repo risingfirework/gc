@@ -59,6 +59,22 @@ export default function SchoolBrandingPage() {
     loadDomains(id);
   }
 
+  async function saveQuestionBankMode(tenantOnly: boolean) {
+    if (!schoolID || busy) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await api.setSchoolQuestionBankMode(schoolID, tenantOnly);
+      setSchools((current) => current.map((item) => item.id === schoolID ? { ...item, question_bank_tenant_only: tenantOnly } : item));
+      setMessage(tenantOnly ? "Bank soal kini hanya tampil di internal sekolah." : "Bank soal kembali tampil di katalog platform.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Mode bank soal gagal disimpan.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function saveBranding(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!schoolID || busy) return;
@@ -161,10 +177,19 @@ export default function SchoolBrandingPage() {
                 compact
               />
               <label htmlFor="primary-color">Warna utama</label>
-              <input id="primary-color" type="color" value={branding.primary_color} onChange={(event) => setBranding((current) => ({ ...current, primary_color: event.target.value }))} />
-              <p className="muted">Logo diunggah ke media aplikasi. Perubahan dapat dikelola oleh operator sekolah.</p>
+              <input id="primary-color" type="color" value={branding.primary_color} disabled={selectedSchool?.branding_locked} onChange={(event) => setBranding((current) => ({ ...current, primary_color: event.target.value }))} />
+              {selectedSchool?.branding_locked ? <p className="muted">Logo dan warna utama dikunci oleh platform. Nama dan slug tetap dapat diubah.</p> : <p className="muted">Logo diunggah ke media aplikasi. Perubahan dapat dikelola oleh operator sekolah.</p>}
               <button className="button" type="submit" disabled={busy || !schoolID}>{busy ? "Menyimpan..." : "Simpan identitas"}</button>
             </form>
+            {canEdit && <section className="card" style={{ marginTop: 16 }}>
+              <h2>Visibilitas bank soal</h2>
+              <p className="muted">Saat diaktifkan, bank soal guru sekolah ini hanya tampil untuk anggota sekolah dan tidak masuk katalog platform.</p>
+              <label style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input type="checkbox" checked={selectedSchool?.question_bank_tenant_only ?? false} disabled={busy}
+                  onChange={(event) => void saveQuestionBankMode(event.target.checked)} />
+                Bank soal hanya untuk internal sekolah
+              </label>
+            </section>}
             {canEdit && <section className="card" style={{ marginTop: 16 }}>
               <h2>Domain sendiri</h2>
               <p className="muted">Tambahkan domain khusus (misalnya belajar.sekolahmu.sch.id), lalu arahkan DNS domain tersebut ke server platform. Satu domain hanya dapat dipakai satu sekolah.</p>

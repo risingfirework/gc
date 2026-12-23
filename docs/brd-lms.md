@@ -201,8 +201,11 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 - Sistem harus mendukung subdomain tenant.
 - Sistem harus dapat dikembangkan untuk custom domain.
 - Branding tenant harus tampil pada halaman login, dashboard, email, dan laporan
-  sesuai paket.
+  sesuai paket. Ekspor Excel rekap e-Rapor dan CBT memakai kop nama sekolah
+  dengan warna utama sebagai judul lembar.
 - Platform owner dapat mengunci elemen branding yang bersifat wajib secara hukum.
+  Saat terkunci, operator masih dapat mengubah nama dan slug, tetapi logo dan
+  warna utama dipulihkan otomatis dan perubahan status kunci dicatat pada audit.
 
 ### FR-04. Manajemen pengguna dan kelas
 
@@ -241,7 +244,9 @@ ditentukan oleh membership dan tenant aktif, bukan hanya oleh role global.
 - Soal harus mendukung pilihan ganda, essay, kategori, media, pembahasan, dan
   metadata yang relevan.
 - Admin instansi dapat menentukan apakah bank soal hanya terlihat di tenant atau
-  dapat dipublikasikan ke katalog platform.
+  dapat dipublikasikan ke katalog platform. Mode internal menandai paket baru
+  milik guru sekolah tersebut sebagai `tenant`; paket semacam tidak tampil di
+  katalog dan tidak dapat dibeli atau diklaim oleh pengguna di luar sekolah.
 
 ### FR-06. Ujian dan CBT
 

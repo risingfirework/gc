@@ -30,7 +30,11 @@ func NewPaymentHandler(service domain.PaymentService, logger *slog.Logger) *Paym
 func (h *PaymentHandler) ListPackages(w http.ResponseWriter, r *http.Request) {
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	perPage, _ := strconv.Atoi(r.URL.Query().Get("per_page"))
-	items, err := h.service.ListPackages(r.Context(), page, perPage)
+	viewerID := ""
+	if claims, ok := middleware.ClaimsFromContext(r.Context()); ok {
+		viewerID = claims.UserID
+	}
+	items, err := h.service.ListPackages(r.Context(), viewerID, page, perPage)
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "list packages", "error", err)
 		writeError(w, http.StatusInternalServerError, "internal server error")

@@ -154,6 +154,25 @@ type PaymentService struct {
 	environment   string
 }
 
+// ensureTenantVisible menolak akses paket tenant-only bagi pengguna yang bukan
+// anggota sekolah aktif pemilik paket.
+func (s *PaymentService) ensureTenantVisible(ctx context.Context, userID string, item *domain.Package) error {
+	if item.Visibility != "tenant" {
+		return nil
+	}
+	if item.TenantSchoolID == "" {
+		return domain.ErrPackageNotFound
+	}
+	member, err := s.repository.IsSchoolMember(ctx, item.TenantSchoolID, userID)
+	if err != nil {
+		return err
+	}
+	if !member {
+		return domain.ErrPackageNotFound
+	}
+	return nil
+}
+
 func NewPaymentService(repository domain.PaymentRepository, gateway domain.PaymentGateway) *PaymentService {
 	return &PaymentService{repository: repository, gateway: newPaymentGatewayGate(gateway), now: time.Now}
 }
@@ -167,7 +186,7 @@ func (s *PaymentService) ConfigurePaymentSettings(store domain.PaymentSettingsSt
 	s.environment = environment
 }
 
-func (s *PaymentService) ListPackages(ctx context.Context, page, perPage int) ([]domain.Package, error) {
+func (s *PaymentService) ListPackages(ctx context.Context, viewerID string, page, perPage int) ([]domain.Package, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -177,7 +196,7 @@ func (s *PaymentService) ListPackages(ctx context.Context, page, perPage int) ([
 	if perPage > 100 {
 		perPage = 100
 	}
-	return s.repository.ListPackages(ctx, perPage, (page-1)*perPage)
+	return s.repository.ListPackages(ctx, perPage, (page-1)*perPage, viewerID)
 }
 
 func (s *PaymentService) TrackPackageView(ctx context.Context, packageID, visitorKey string) (int64, error) {
@@ -252,6 +271,9 @@ func (s *PaymentService) ClaimFreePackage(ctx context.Context, userID, packageID
 	if item.Status != domain.StatusActive {
 		return nil, domain.ErrPackageNotFound
 	}
+	if err := s.ensureTenantVisible(ctx, userID, item); err != nil {
+		return nil, err
+	}
 	if item.Price != 0 {
 		return nil, domain.ErrNotFreePackage
 	}
@@ -280,6 +302,9 @@ func (s *PaymentService) Checkout(ctx context.Context, userID, idempotencyKey st
 	}
 	if item.Price == 0 {
 		return nil, domain.ErrNotFreePackage
+	}
+	if err := s.ensureTenantVisible(ctx, userID, item); err != nil {
+		return nil, err
 	}
 	if err := s.ensurePackageNotOwned(ctx, userID, input.PackageID); err != nil {
 		return nil, err

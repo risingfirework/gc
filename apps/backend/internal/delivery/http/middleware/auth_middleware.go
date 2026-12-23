@@ -44,6 +44,28 @@ func ClaimsFromContext(ctx context.Context) (domain.AuthClaims, bool) {
 	return claims, ok
 }
 
+// OptionalAuth mengisi claims saat token valid, tetapi tidak menolak permintaan
+// anonim. Kegagalan token diperlakukan seperti tanpa login.
+func OptionalAuth(auth domain.AuthService) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			header := strings.TrimSpace(r.Header.Get("Authorization"))
+			parts := strings.Fields(header)
+			if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") || parts[1] == "" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			claims, err := auth.ValidateAccessToken(r.Context(), parts[1])
+			if err != nil || claims == nil {
+				next.ServeHTTP(w, r)
+				return
+			}
+			ctx := context.WithValue(r.Context(), claimsContextKey{}, *claims)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
 func RequireRoles(roles ...string) func(http.Handler) http.Handler {
 	allowed := make(map[string]struct{}, len(roles))
 	for _, role := range roles {
