@@ -228,6 +228,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 					router.Patch("/schools/{schoolID}/status", schoolAdminHandler.SetSchoolStatus)
 					router.Patch("/schools/{schoolID}/branding-lock", schoolAdminHandler.SetSchoolBrandingLock)
 					router.Get("/school-invoices", schoolAdminHandler.ListInvoices)
+					router.Get("/school-subscriptions/{schoolID}/history", schoolAdminHandler.ListSubscriptionEvents)
 					router.Post("/schools/{schoolID}/invoices", schoolAdminHandler.IssueInvoice)
 					router.Post("/school-invoices/{invoiceID}/reconcile", schoolAdminHandler.ReconcileInvoice)
 					router.Get("/school-invoices/{invoiceID}/invoice.pdf", schoolAdminHandler.InvoicePDF)

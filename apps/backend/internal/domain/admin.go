@@ -129,6 +129,7 @@ type SiteSettings struct {
 	LogoDataURL                string          `json:"logo_data_url"`
 	FaviconDataURL             string          `json:"favicon_data_url"`
 	SupportEmail               string          `json:"support_email"`
+	HelpContent                string          `json:"help_content"`
 	WhatsApp                   string          `json:"whatsapp"`
 	SupportPhone               string          `json:"support_phone"`
 	BusinessAddress            string          `json:"business_address"`

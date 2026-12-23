@@ -117,6 +117,9 @@ func (schoolRouterStub) UpdateBranding(_ context.Context, _, schoolID string, in
 func (schoolRouterStub) Branding(context.Context, string, string, string) (*domain.SchoolBranding, error) {
 	return &domain.SchoolBranding{ID: "school-1", Name: "SMA Contoh", Slug: "sma-contoh", MatchedBy: "slug"}, nil
 }
+func (schoolRouterStub) UserSchoolBranding(context.Context, string) (*domain.SchoolBranding, error) {
+	return &domain.SchoolBranding{ID: "school-1", Name: "SMA Contoh"}, nil
+}
 func (schoolRouterStub) ListDomains(context.Context, string, string) ([]domain.SchoolDomain, error) {
 	return []domain.SchoolDomain{}, nil
 }
@@ -159,6 +162,9 @@ func (schoolRouterStub) SetSchoolBrandingLock(context.Context, string, string, b
 }
 func (schoolRouterStub) SetQuestionBankMode(context.Context, string, string, bool) error {
 	return nil
+}
+func (schoolRouterStub) ListSubscriptionEvents(context.Context, string) ([]domain.SchoolSubscriptionEvent, error) {
+	return []domain.SchoolSubscriptionEvent{}, nil
 }
 func (schoolRouterStub) ListInvoices(context.Context, string) ([]domain.SchoolInvoice, error) {
 	return []domain.SchoolInvoice{}, nil

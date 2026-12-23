@@ -16,6 +16,8 @@ type schoolRepositoryStub struct {
 	yearInput     domain.CreateAcademicYearRequest
 	canManageErr  error
 	activePlan    bool
+	brandCalls    int
+	brandValue    *domain.SchoolBranding
 }
 
 func (s *schoolRepositoryStub) Create(_ context.Context, input domain.CreateSchoolRequest, _ string) (*domain.School, error) {
@@ -75,8 +77,13 @@ func (s *schoolRepositoryStub) UpdateBranding(_ context.Context, _, _ string, in
 	return &domain.School{Name: input.Name, LogoURL: input.LogoURL, PrimaryColor: input.PrimaryColor}, nil
 }
 func (s *schoolRepositoryStub) ResolveBranding(context.Context, string, string, string) (*domain.SchoolBranding, error) {
+	s.brandCalls++
+	return s.brandValue, nil
+}
+func (s *schoolRepositoryStub) UserSchoolBranding(context.Context, string) (*domain.SchoolBranding, error) {
 	return nil, nil
 }
+
 func (s *schoolRepositoryStub) ListDomains(context.Context, string, string) ([]domain.SchoolDomain, error) {
 	return nil, nil
 }
@@ -126,6 +133,9 @@ func (s *schoolRepositoryStub) SetQuestionBankMode(context.Context, string, stri
 }
 func (s *schoolRepositoryStub) HasActivePlan(context.Context, string) (bool, error) {
 	return s.activePlan, nil
+}
+func (s *schoolRepositoryStub) ListSubscriptionEvents(context.Context, string) ([]domain.SchoolSubscriptionEvent, error) {
+	return nil, nil
 }
 func (s *schoolRepositoryStub) ListInvoices(context.Context, string) ([]domain.SchoolInvoice, error) {
 	return nil, nil
@@ -395,6 +405,41 @@ func TestSchoolBrandingAndDomainValidation(t *testing.T) {
 	}
 	if _, err := s.Branding(context.Background(), "", "", "not-a-uuid"); err != nil {
 		t.Fatalf("invalid school id should be ignored: %v", err)
+	}
+}
+
+func TestSchoolBrandingCacheInvalidation(t *testing.T) {
+	repo := &schoolRepositoryStub{activePlan: true, brandValue: &domain.SchoolBranding{ID: "75000000-0000-0000-0000-000000000001", Name: "Awal"}}
+	s := NewSchoolService(repo)
+	const id = "75000000-0000-0000-0000-000000000001"
+	first, err := s.Branding(context.Background(), "", "sd-cached", "")
+	if err != nil || first == nil || first.Name != "Awal" {
+		t.Fatalf("first branding: %+v, %v", first, err)
+	}
+	second, err := s.Branding(context.Background(), "", "sd-cached", "")
+	if err != nil || second == nil {
+		t.Fatalf("cached branding: %+v, %v", second, err)
+	}
+	if repo.brandCalls != 1 {
+		t.Fatalf("expected repository call to be cached, got %d", repo.brandCalls)
+	}
+	repo.brandValue = &domain.SchoolBranding{ID: id, Name: "Ganti"}
+	if _, err := s.UpdateBranding(context.Background(), id, id, domain.UpdateSchoolBrandingRequest{Name: "Ganti", PrimaryColor: "#00a894"}); err != nil {
+		t.Fatal(err)
+	}
+	third, err := s.Branding(context.Background(), "", "sd-cached", "")
+	if err != nil || third == nil || third.Name != "Ganti" {
+		t.Fatalf("cache not invalidated after branding change: %+v, %v", third, err)
+	}
+	if _, err := s.AddDomain(context.Background(), id, id, "baru.sekolah.sch.id"); err != nil {
+		t.Fatal(err)
+	}
+	repo.brandValue = &domain.SchoolBranding{ID: id, Name: "Setelah domain"}
+	if _, err := s.Branding(context.Background(), "", "sd-cached", ""); err != nil {
+		t.Fatal(err)
+	}
+	if repo.brandCalls != 3 {
+		t.Fatalf("expected domain add to invalidate cache, got %d calls", repo.brandCalls)
 	}
 }
 

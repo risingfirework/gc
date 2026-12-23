@@ -191,6 +191,7 @@ func main() {
 	schoolRepository := postgresrepo.NewSchoolRepository(db)
 	schoolService := service.NewSchoolService(schoolRepository)
 	schoolService.ConfigurePlatformSettings(adminService)
+	authService.ConfigureSchools(schoolService)
 	schoolImportService := service.NewSchoolImportService(schoolRepository)
 	eReportService := service.NewEReportService(postgresrepo.NewEReportRepository(db))
 	eReportCardService := service.NewEReportCardService(postgresrepo.NewEReportCardRepository(db))

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { api, SchoolInvoice, SchoolSubscription } from "@/services/api";
+import { api, SchoolInvoice, SchoolSubscription, SchoolSubscriptionEvent } from "@/services/api";
 
 function localDateTime(value: string | null) {
   if (!value) return "";
@@ -20,6 +20,8 @@ export default function SchoolSubscriptionAdminPanel() {
   const [invoiceSchool, setInvoiceSchool] = useState<SchoolSubscription | null>(null);
   const [invoices, setInvoices] = useState<SchoolInvoice[]>([]);
   const [loadingInvoices, setLoadingInvoices] = useState(false);
+  const [historySchool, setHistorySchool] = useState<SchoolSubscription | null>(null);
+  const [history, setHistory] = useState<SchoolSubscriptionEvent[]>([]);
 
   useEffect(() => {
     let active = true;
@@ -28,6 +30,17 @@ export default function SchoolSubscriptionAdminPanel() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, []);
+
+  async function openHistory(item: SchoolSubscription) {
+    setHistorySchool(item);
+    setHistory([]);
+    setError("");
+    try {
+      setHistory(await api.adminSchoolSubscriptionHistory(item.school_id));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Riwayat langganan gagal dimuat.");
+    }
+  }
 
   async function openInvoices(item: SchoolSubscription) {
     setInvoiceSchool(item);
@@ -191,7 +204,7 @@ export default function SchoolSubscriptionAdminPanel() {
         <td>{item.students}{item.configured ? ` / ${item.student_limit}` : ""}</td>
         <td>{item.teachers}{item.configured ? ` / ${item.teacher_limit}` : ""}</td>
         <td>{item.expires_at ? new Date(item.expires_at).toLocaleString("id-ID") : "—"}</td>
-        <td><button className="table-action" type="button" onClick={() => { setSelected(item); setError(""); setMessage(""); }}>Atur</button> <button className="table-action" type="button" onClick={() => openInvoices(item)}>Invoice</button>
+        <td><button className="table-action" type="button" onClick={() => { setSelected(item); setError(""); setMessage(""); }}>Atur</button> <button className="table-action" type="button" onClick={() => openInvoices(item)}>Invoice</button> <button className="table-action" type="button" onClick={() => void openHistory(item)}>Riwayat</button>
           {item.status !== "active" && <button className="table-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "active")}>Aktifkan</button>}
           {item.status === "active" && <button className="table-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "suspended")}>Tangguhkan</button>}
           {item.status !== "archived" && <button className="danger-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "archived")}>Arsipkan</button>}
@@ -231,6 +244,22 @@ export default function SchoolSubscriptionAdminPanel() {
           </tr>)}</tbody>
         </table></div>}
       <button className="button secondary" type="button" onClick={() => setInvoiceSchool(null)}>Tutup</button>
+    </section>}
+    {historySchool && <section className="card" style={{ marginTop: 16 }}>
+      <h3>Riwayat langganan: {historySchool.school_name}</h3>
+      {history.length === 0 ? <p className="muted">Belum ada perubahan paket yang tercatat.</p> :
+        <div className="ranking-table-wrap"><table className="ranking-table">
+          <thead><tr><th>Waktu</th><th>Aksi</th><th>Paket</th><th>Siswa</th><th>Guru</th><th>Berlaku sampai</th></tr></thead>
+          <tbody>{history.map((event) => <tr key={event.id}>
+            <td>{new Date(event.changed_at).toLocaleString("id-ID")}</td>
+            <td>{event.action === "removed" ? "Dihapus/diarsipkan" : "Diatur"}</td>
+            <td>{event.plan_name || "—"}</td>
+            <td>{event.student_limit ?? "—"}</td>
+            <td>{event.teacher_limit ?? "—"}</td>
+            <td>{event.expires_at ? new Date(event.expires_at).toLocaleString("id-ID") : "—"}</td>
+          </tr>)}</tbody>
+        </table></div>}
+      <button className="button secondary" type="button" onClick={() => setHistorySchool(null)}>Tutup</button>
     </section>}
   </section>;
 }

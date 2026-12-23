@@ -5,6 +5,7 @@ import (
 	"net"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -37,6 +38,50 @@ func normalizeSchoolHostname(value string) string {
 type SchoolServiceImpl struct {
 	repository domain.SchoolRepository
 	platform   PlatformSettingsProvider
+	brandCache schoolBrandingCache
+}
+
+// schoolBrandingCache menyimpan hasil resolusi branding untuk sementara
+// (NFR-04) dan dibersihkan eksplisit saat branding/domain/status berubah.
+type schoolBrandingCache struct {
+	mu      sync.Mutex
+	entries map[string]cachedBranding
+	ttl     time.Duration
+	now     func() time.Time
+}
+
+type cachedBranding struct {
+	value   *domain.SchoolBranding
+	expires time.Time
+}
+
+func (c *schoolBrandingCache) get(key string) (*domain.SchoolBranding, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	item, ok := c.entries[key]
+	if !ok {
+		return nil, false
+	}
+	if c.now().After(item.expires) {
+		delete(c.entries, key)
+		return nil, false
+	}
+	return item.value, true
+}
+
+func (c *schoolBrandingCache) set(key string, value *domain.SchoolBranding) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[string]cachedBranding)
+	}
+	c.entries[key] = cachedBranding{value: value, expires: c.now().Add(c.ttl)}
+}
+
+func (c *schoolBrandingCache) clear() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.entries = nil
 }
 
 // PlatformSettingsProvider memberi nama platform untuk dokumen invoice sekolah.
@@ -45,7 +90,10 @@ type PlatformSettingsProvider interface {
 }
 
 func NewSchoolService(repository domain.SchoolRepository) *SchoolServiceImpl {
-	return &SchoolServiceImpl{repository: repository}
+	return &SchoolServiceImpl{
+		repository: repository,
+		brandCache: schoolBrandingCache{ttl: 60 * time.Second, now: time.Now},
+	}
 }
 
 func (s *SchoolServiceImpl) ConfigurePlatformSettings(provider PlatformSettingsProvider) {
@@ -171,8 +219,15 @@ func (s *SchoolServiceImpl) UpdateBranding(ctx context.Context, actorID, schoolI
 		!schoolPrimaryColorPattern.MatchString(input.PrimaryColor) || strings.TrimSpace(schoolID) == "" {
 		return nil, domain.ErrInvalidSchoolRequest
 	}
-	return s.repository.UpdateBranding(ctx, actorID, schoolID, input)
+	result, err := s.repository.UpdateBranding(ctx, actorID, schoolID, input)
+	if err == nil {
+		s.invalidateBrandCache()
+	}
+	return result, err
 }
+
+// invalidateBrandCache dipanggil setelah data yang memengaruhi branding berubah.
+func (s *SchoolServiceImpl) invalidateBrandCache() { s.brandCache.clear() }
 
 func (s *SchoolServiceImpl) Branding(ctx context.Context, hostname, slug, schoolID string) (*domain.SchoolBranding, error) {
 	hostname = normalizeSchoolHostname(hostname)
@@ -180,7 +235,26 @@ func (s *SchoolServiceImpl) Branding(ctx context.Context, hostname, slug, school
 	if schoolID != "" && !validUUID(schoolID) {
 		return nil, nil
 	}
-	return s.repository.ResolveBranding(ctx, hostname, slug, schoolID)
+	key := hostname + "\x00" + slug + "\x00" + schoolID
+	if hostname == "" && slug == "" && schoolID == "" {
+		return nil, nil
+	}
+	if cached, ok := s.brandCache.get(key); ok {
+		return cached, nil
+	}
+	branding, err := s.repository.ResolveBranding(ctx, hostname, slug, schoolID)
+	if err != nil {
+		return nil, err
+	}
+	s.brandCache.set(key, branding)
+	return branding, nil
+}
+
+func (s *SchoolServiceImpl) UserSchoolBranding(ctx context.Context, userID string) (*domain.SchoolBranding, error) {
+	if !validUUID(userID) {
+		return nil, nil
+	}
+	return s.repository.UserSchoolBranding(ctx, userID)
 }
 
 func (s *SchoolServiceImpl) ListDomains(ctx context.Context, actorID, schoolID string) ([]domain.SchoolDomain, error) {
@@ -203,7 +277,11 @@ func (s *SchoolServiceImpl) AddDomain(ctx context.Context, actorID, schoolID, ho
 	if !hasPlan {
 		return nil, domain.ErrSchoolDomainPlanRequired
 	}
-	return s.repository.AddDomain(ctx, actorID, schoolID, hostname)
+	result, err := s.repository.AddDomain(ctx, actorID, schoolID, hostname)
+	if err == nil {
+		s.invalidateBrandCache()
+	}
+	return result, err
 }
 
 func (s *SchoolServiceImpl) SetSchoolBrandingLock(ctx context.Context, actorID, schoolID string, locked bool) error {
@@ -224,7 +302,11 @@ func (s *SchoolServiceImpl) RemoveDomain(ctx context.Context, actorID, domainID 
 	if !validUUID(domainID) {
 		return domain.ErrSchoolDomainNotFound
 	}
-	return s.repository.RemoveDomain(ctx, actorID, domainID)
+	err := s.repository.RemoveDomain(ctx, actorID, domainID)
+	if err == nil {
+		s.invalidateBrandCache()
+	}
+	return err
 }
 
 func (s *SchoolServiceImpl) OnboardingStatus(ctx context.Context, actorID, schoolID string) (*domain.SchoolOnboarding, error) {
@@ -293,7 +375,18 @@ func (s *SchoolServiceImpl) SetSchoolStatus(ctx context.Context, actorID, school
 		(status != "active" && status != "suspended" && status != "archived") {
 		return domain.ErrInvalidSchoolStatus
 	}
-	return s.repository.SetSchoolStatus(ctx, actorID, schoolID, status)
+	err := s.repository.SetSchoolStatus(ctx, actorID, schoolID, status)
+	if err == nil {
+		s.invalidateBrandCache()
+	}
+	return err
+}
+
+func (s *SchoolServiceImpl) ListSubscriptionEvents(ctx context.Context, schoolID string) ([]domain.SchoolSubscriptionEvent, error) {
+	if !validUUID(schoolID) {
+		return nil, domain.ErrInvalidSchoolRequest
+	}
+	return s.repository.ListSubscriptionEvents(ctx, schoolID)
 }
 
 func (s *SchoolServiceImpl) ListInvoices(ctx context.Context, schoolID string) ([]domain.SchoolInvoice, error) {

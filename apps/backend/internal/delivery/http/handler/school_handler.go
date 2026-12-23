@@ -337,6 +337,15 @@ func (h *SchoolHandler) SetSchoolBrandingLock(w http.ResponseWriter, r *http.Req
 	}
 }
 
+func (h *SchoolHandler) ListSubscriptionEvents(w http.ResponseWriter, r *http.Request) {
+	result, err := h.service.ListSubscriptionEvents(r.Context(), chi.URLParam(r, "schoolID"))
+	if err != nil {
+		h.writeSchoolError(w, r, "list subscription events", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"events": result})
+}
+
 func (h *SchoolHandler) ListInvoices(w http.ResponseWriter, r *http.Request) {
 	result, err := h.service.ListInvoices(r.Context(), r.URL.Query().Get("school_id"))
 	if errors.Is(err, domain.ErrInvalidSchoolInvoice) {

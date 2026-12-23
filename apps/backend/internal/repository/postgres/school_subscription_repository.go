@@ -89,6 +89,13 @@ func (r *SchoolRepository) SetSubscription(ctx context.Context, actorID, schoolI
 	if err != nil {
 		return fmt.Errorf("set school subscription: %w", err)
 	}
+	// Simpan jejak perubahan paket (Aturan Bisnis #10): nilai baru setelah upsert.
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO school_subscription_events (school_id, action, plan_name, student_limit, teacher_limit, expires_at, changed_by)
+		VALUES ($1, 'configured', $2, $3, $4, $5, $6)`,
+		schoolID, input.PlanName, input.StudentLimit, input.TeacherLimit, input.ExpiresAt, actorID); err != nil {
+		return fmt.Errorf("record subscription event: %w", err)
+	}
 	if err := insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_subscription_updated", "school_subscription", schoolID, map[string]any{
 		"plan_name": input.PlanName, "student_limit": *input.StudentLimit,
 		"teacher_limit": *input.TeacherLimit, "expires_at": input.ExpiresAt,
@@ -140,12 +147,37 @@ func (r *SchoolRepository) SetSchoolStatus(ctx context.Context, actorID, schoolI
 	if _, err := tx.Exec(ctx, `UPDATE schools SET status=$1, updated_at=NOW() WHERE id=$2`, status, schoolID); err != nil {
 		return err
 	}
+	if status == "archived" {
+		if _, err := tx.Exec(ctx, `INSERT INTO school_subscription_events (school_id, action, changed_by) VALUES ($1,'removed',$2)`, schoolID, actorID); err != nil {
+			return fmt.Errorf("record subscription removal: %w", err)
+		}
+	}
 	if err := insertTenantAuditLog(ctx, tx, schoolID, actorID, "school_status_changed", "school", schoolID, map[string]string{
 		"previous_status": current, "status": status,
 	}); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
+}
+
+func (r *SchoolRepository) ListSubscriptionEvents(ctx context.Context, schoolID string) ([]domain.SchoolSubscriptionEvent, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT id::text, school_id::text, action, plan_name, student_limit, teacher_limit, expires_at, changed_at
+		FROM school_subscription_events WHERE school_id=$1
+		ORDER BY changed_at DESC, id DESC LIMIT 100`, schoolID)
+	if err != nil {
+		return nil, fmt.Errorf("list subscription events: %w", err)
+	}
+	defer rows.Close()
+	items := make([]domain.SchoolSubscriptionEvent, 0)
+	for rows.Next() {
+		var item domain.SchoolSubscriptionEvent
+		if err := rows.Scan(&item.ID, &item.SchoolID, &item.Action, &item.PlanName, &item.StudentLimit, &item.TeacherLimit, &item.ExpiresAt, &item.ChangedAt); err != nil {
+			return nil, fmt.Errorf("scan subscription event: %w", err)
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
 }
 
 func (r *SchoolRepository) ListInvoices(ctx context.Context, schoolID string) ([]domain.SchoolInvoice, error) {

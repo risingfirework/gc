@@ -226,6 +226,18 @@ type SchoolSubscriptionInput struct {
 	ExpiresAt    time.Time `json:"expires_at"`
 }
 
+// SchoolSubscriptionEvent mencatat perubahan paket/kapasitas per sekolah.
+type SchoolSubscriptionEvent struct {
+	ID           string     `json:"id"`
+	SchoolID     string     `json:"school_id"`
+	Action       string     `json:"action"`
+	PlanName     string     `json:"plan_name"`
+	StudentLimit *int       `json:"student_limit"`
+	TeacherLimit *int       `json:"teacher_limit"`
+	ExpiresAt    *time.Time `json:"expires_at"`
+	ChangedAt    time.Time  `json:"changed_at"`
+}
+
 type SchoolInvoice struct {
 	ID               string     `json:"id"`
 	SchoolID         string     `json:"school_id"`
@@ -270,6 +282,7 @@ type SchoolRepository interface {
 	AssignClassTeacher(ctx context.Context, actorID, schoolID, classID, userID, subjectID string) error
 	UpdateBranding(ctx context.Context, actorID, schoolID string, input UpdateSchoolBrandingRequest) (*School, error)
 	ResolveBranding(ctx context.Context, hostname, slug, schoolID string) (*SchoolBranding, error)
+	UserSchoolBranding(ctx context.Context, userID string) (*SchoolBranding, error)
 	ListDomains(ctx context.Context, actorID, schoolID string) ([]SchoolDomain, error)
 	AddDomain(ctx context.Context, actorID, schoolID, hostname string) (*SchoolDomain, error)
 	RemoveDomain(ctx context.Context, actorID, domainID string) error
@@ -285,6 +298,7 @@ type SchoolRepository interface {
 	SetSchoolBrandingLock(ctx context.Context, actorID, schoolID string, locked bool) error
 	SetQuestionBankMode(ctx context.Context, actorID, schoolID string, tenantOnly bool) error
 	HasActivePlan(ctx context.Context, schoolID string) (bool, error)
+	ListSubscriptionEvents(ctx context.Context, schoolID string) ([]SchoolSubscriptionEvent, error)
 	ListInvoices(ctx context.Context, schoolID string) ([]SchoolInvoice, error)
 	IssueInvoice(ctx context.Context, actorID, schoolID string, input IssueSchoolInvoiceInput) (*SchoolInvoice, error)
 	GetInvoice(ctx context.Context, invoiceID string) (*SchoolInvoice, error)
@@ -307,6 +321,7 @@ type SchoolService interface {
 	AssignClassTeacher(ctx context.Context, actorID, schoolID, classID, userID, subjectID string) error
 	UpdateBranding(ctx context.Context, actorID, schoolID string, input UpdateSchoolBrandingRequest) (*School, error)
 	Branding(ctx context.Context, hostname, slug, schoolID string) (*SchoolBranding, error)
+	UserSchoolBranding(ctx context.Context, userID string) (*SchoolBranding, error)
 	ListDomains(ctx context.Context, actorID, schoolID string) ([]SchoolDomain, error)
 	AddDomain(ctx context.Context, actorID, schoolID, hostname string) (*SchoolDomain, error)
 	RemoveDomain(ctx context.Context, actorID, domainID string) error
@@ -321,6 +336,7 @@ type SchoolService interface {
 	SetSchoolStatus(ctx context.Context, actorID, schoolID, status string) error
 	SetSchoolBrandingLock(ctx context.Context, actorID, schoolID string, locked bool) error
 	SetQuestionBankMode(ctx context.Context, actorID, schoolID string, tenantOnly bool) error
+	ListSubscriptionEvents(ctx context.Context, schoolID string) ([]SchoolSubscriptionEvent, error)
 	ListInvoices(ctx context.Context, schoolID string) ([]SchoolInvoice, error)
 	IssueInvoice(ctx context.Context, actorID, schoolID string, input IssueSchoolInvoiceInput) (*SchoolInvoice, error)
 	ReconcileInvoice(ctx context.Context, actorID, invoiceID string, input ReconcileSchoolInvoiceInput) (*SchoolInvoice, error)

@@ -20,8 +20,10 @@ type EmailMessage struct {
 	Subject string
 	Text    string
 	HTML    string
-	// SchoolName opsional; bila diisi, header email memakai nama sekolah.
-	SchoolName string
+	// SchoolName dan AccentColor opsional; bila diisi, header email memakai
+	// identitas sekolah penerima alih-alih nama platform.
+	SchoolName  string
+	AccentColor string
 }
 
 // Mailer adalah pengirim email transaksional. Available dipakai untuk

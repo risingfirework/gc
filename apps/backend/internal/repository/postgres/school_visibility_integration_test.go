@@ -5,9 +5,69 @@ package postgres
 import (
 	"context"
 	"testing"
+	"time"
 
 	"tka/apps/backend/internal/domain"
 )
+
+func TestIntegrationSubscriptionHistoryAndHelp(t *testing.T) {
+	pool := applyMigrations(t, assignmentTestDatabase(t))
+	ctx := context.Background()
+	users := NewUserRepository(pool)
+	operator := &domain.User{Email: "history-operator@example.com", PasswordHash: "hash", Role: "student", SchoolLevel: "SMA"}
+	if err := users.Create(ctx, operator); err != nil {
+		t.Fatal(err)
+	}
+	schools := NewSchoolRepository(pool)
+	school, err := schools.Create(ctx, domain.CreateSchoolRequest{Name: "History school"}, operator.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	one, two := 10, 20
+	if err := schools.SetSubscription(ctx, operator.ID, school.ID, domain.SchoolSubscriptionInput{
+		PlanName: "Pilot", StudentLimit: &one, TeacherLimit: &two, ExpiresAt: time.Now().Add(24 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	events, err := schools.ListSubscriptionEvents(ctx, school.ID)
+	if err != nil || len(events) != 1 || events[0].Action != "configured" || events[0].PlanName != "Pilot" ||
+		events[0].StudentLimit == nil || *events[0].StudentLimit != 10 {
+		t.Fatalf("configured event: %+v, %v", events, err)
+	}
+	if err := schools.SetSubscription(ctx, operator.ID, school.ID, domain.SchoolSubscriptionInput{
+		PlanName: "Pilot 2", StudentLimit: &two, TeacherLimit: &two, ExpiresAt: time.Now().Add(48 * time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := schools.SetSchoolStatus(ctx, operator.ID, school.ID, "archived"); err != nil {
+		t.Fatal(err)
+	}
+	events, err = schools.ListSubscriptionEvents(ctx, school.ID)
+	if err != nil || len(events) != 3 || events[0].Action != "removed" {
+		t.Fatalf("removal event: %+v, %v", events, err)
+	}
+
+	admin := NewAdminRepository(pool)
+	settings, err := admin.GetSiteSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.HelpContent = "## Cara masuk\nBuka portal sekolah."
+	saved, err := admin.UpdateSiteSettings(ctx, *settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.HelpContent != settings.HelpContent {
+		t.Fatalf("help content not persisted: %q", saved.HelpContent)
+	}
+	reloaded, err := admin.GetSiteSettings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reloaded.HelpContent != settings.HelpContent {
+		t.Fatalf("help content reload mismatch: %q", reloaded.HelpContent)
+	}
+}
 
 func TestIntegrationTenantPackageVisibility(t *testing.T) {
 	pool := applyMigrations(t, assignmentTestDatabase(t))

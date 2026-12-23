@@ -72,6 +72,16 @@ func (s *schoolImportServiceStub) UpdateBranding(context.Context, string, string
 func (s *schoolImportServiceStub) Branding(context.Context, string, string, string) (*domain.SchoolBranding, error) {
 	return nil, nil
 }
+func (s *schoolImportServiceStub) UserSchoolBranding(context.Context, string) (*domain.SchoolBranding, error) {
+	return nil, nil
+}
+func (s *schoolImportServiceStub) ListSubscriptionEvents(context.Context, string) ([]domain.SchoolSubscriptionEvent, error) {
+	return nil, nil
+}
+
+func (s *schoolImportServiceStub) HasActivePlan(context.Context, string) (bool, error) {
+	return false, nil
+}
 func (s *schoolImportServiceStub) ListDomains(context.Context, string, string) ([]domain.SchoolDomain, error) {
 	return nil, nil
 }

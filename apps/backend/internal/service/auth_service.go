@@ -63,8 +63,15 @@ type AuthService struct {
 	resetBaseURL string
 	environment  string
 	mailer       domain.Mailer
+	schools      schoolBrandingResolver
 	refreshes    domain.RefreshTokenRepository
 	refreshTTL   time.Duration
+}
+
+// schoolBrandingResolver memberi identitas sekolah aktif pengguna agar email
+// transaksional bermerek. Opsional; tanpa resolver email memakai platform.
+type schoolBrandingResolver interface {
+	UserSchoolBranding(ctx context.Context, userID string) (*domain.SchoolBranding, error)
 }
 
 type accessTokenClaims struct {
@@ -103,6 +110,63 @@ func (s *AuthService) ConfigureRefreshTokens(refreshes domain.RefreshTokenReposi
 }
 func (s *AuthService) ConfigureExams(exams domain.ExamRepository) {
 	s.exams = exams
+}
+
+// ConfigureSchools memasang resolver branding sekolah untuk email bermerek.
+func (s *AuthService) ConfigureSchools(resolver schoolBrandingResolver) {
+	s.schools = resolver
+}
+
+// userSchoolByEmail mencari branding sekolah dari email; kegagalan diabaikan
+// agar pengiriman email tidak pernah diblokir oleh masalah branding.
+func (s *AuthService) userSchoolByEmail(ctx context.Context, email string) *domain.SchoolBranding {
+	if s.schools == nil {
+		return nil
+	}
+	user, err := s.users.FindByEmail(ctx, email)
+	if err != nil || user == nil {
+		return nil
+	}
+	return s.userSchoolByID(ctx, user.ID)
+}
+
+func (s *AuthService) userSchoolByID(ctx context.Context, userID string) *domain.SchoolBranding {
+	if s.schools == nil {
+		return nil
+	}
+	branding, err := s.schools.UserSchoolBranding(ctx, userID)
+	if err != nil {
+		return nil
+	}
+	return branding
+}
+
+func brandingName(branding *domain.SchoolBranding) string {
+	if branding == nil {
+		return ""
+	}
+	return branding.Name
+}
+
+func brandingColor(branding *domain.SchoolBranding) string {
+	if branding == nil {
+		return ""
+	}
+	return branding.PrimaryColor
+}
+
+func verificationSubject(branding *domain.SchoolBranding) string {
+	if name := brandingName(branding); name != "" {
+		return "Verifikasi email akun " + name
+	}
+	return "Verifikasi email akun SIAP SIAP LMS"
+}
+
+func passwordResetSubject(branding *domain.SchoolBranding) string {
+	if name := brandingName(branding); name != "" {
+		return "Reset kata sandi " + name
+	}
+	return "Reset kata sandi SIAP SIAP LMS"
 }
 
 func (s *AuthService) ConfigureEmail(baseURL, environment string, mailer domain.Mailer) {
@@ -144,11 +208,14 @@ func (s *AuthService) ForgotPassword(ctx context.Context, input domain.ForgotPas
 		return response, nil
 	}
 	resetURL := s.resetBaseURL + "/reset-password?token=" + url.QueryEscape(token)
+	branding := s.userSchoolByEmail(ctx, email)
 	if s.mailer != nil {
 		if err := s.mailer.Send(ctx, domain.EmailMessage{
-			To:      email,
-			Subject: "Reset kata sandi platform Tryout TKA",
-			Text:    passwordResetText(resetURL),
+			To:          email,
+			Subject:     passwordResetSubject(branding),
+			Text:        passwordResetText(resetURL),
+			SchoolName:  brandingName(branding),
+			AccentColor: brandingColor(branding),
 		}); err != nil {
 			return nil, fmt.Errorf("%w: %v", domain.ErrPasswordResetDelivery, err)
 		}
@@ -215,10 +282,13 @@ func (s *AuthService) sendVerificationEmail(ctx context.Context, user domain.Use
 		return fmt.Errorf("create verification token: %w", err)
 	}
 	verifyURL := s.resetBaseURL + "/verify-email?token=" + url.QueryEscape(token)
+	branding := s.userSchoolByID(ctx, user.ID)
 	if err := s.mailer.Send(ctx, domain.EmailMessage{
-		To:      user.Email,
-		Subject: "Verifikasi email akun SIAP TKA",
-		Text:    verificationEmailText(user.Name, verifyURL),
+		To:          user.Email,
+		Subject:     verificationSubject(branding),
+		Text:        verificationEmailText(user.Name, verifyURL),
+		SchoolName:  brandingName(branding),
+		AccentColor: brandingColor(branding),
 	}); err != nil {
 		return err
 	}

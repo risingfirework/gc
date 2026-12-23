@@ -480,6 +480,7 @@ export default function MetroDashboard() {
       <footer className={styles.footer}>
         <span>© {now ? now.getFullYear() : new Date().getFullYear()} {platformName}. Semua hak dilindungi.</span>
         <div className={styles.footerLinks}>
+          <Link href="/bantuan">Pusat Bantuan</Link>
           <Link href="/terms">Syarat Penggunaan</Link>
           <Link href="/privacy">Kebijakan Privasi</Link>
           {settings?.support_email && <a href={`mailto:${settings.support_email}`}>{settings.support_email}</a>}

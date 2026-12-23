@@ -51,6 +51,20 @@ export default function LoginPage() {
   const brandName=school?.name ?? settings?.platform_name ?? "";
   const accentColor=school?.primary_color;
 
+  // Favicon portal: logo sekolah bila branding ter-resolve, selain itu ikut TitleSync platform.
+  useEffect(()=>{
+    const href=school?.logo_url;
+    if(!href) return;
+    const link=document.querySelector<HTMLLinkElement>("link[rel='icon']") ?? (()=>{
+      const created=document.createElement("link");
+      created.rel="icon";
+      document.head.appendChild(created);
+      return created;
+    })();
+    link.href=href;
+    link.type="image/png";
+  },[school?.logo_url]);
+
   async function loginWithGoogle(idToken:string, schoolLevel?:User["school_level"]) {
     setLoading(true); setError("");
     try { await api.loginWithGoogle(idToken,schoolLevel); router.replace("/dashboard"); }

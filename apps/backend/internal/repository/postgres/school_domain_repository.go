@@ -64,6 +64,24 @@ func (r *SchoolRepository) resolveSlug(ctx context.Context, slug string) (*domai
 	return &item, nil
 }
 
+// UserSchoolBranding mengembalikan identitas sekolah aktif pertama milik
+// pengguna (urut sekolah terbaru bergabung) untuk konteks email transaksional.
+func (r *SchoolRepository) UserSchoolBranding(ctx context.Context, userID string) (*domain.SchoolBranding, error) {
+	item, err := scanBranding(r.db.QueryRow(ctx, brandingColumns+`
+		FROM schools s
+		JOIN school_memberships sm ON sm.school_id = s.id AND sm.user_id = $1 AND sm.status = 'active'
+		WHERE s.status = 'active'
+		ORDER BY sm.created_at DESC, s.id
+		LIMIT 1`, userID), "membership")
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("resolve user school branding: %w", err)
+	}
+	return &item, nil
+}
+
 func (r *SchoolRepository) ListDomains(ctx context.Context, actorID, schoolID string) ([]domain.SchoolDomain, error) {
 	canManage, err := r.isOperatorOrPrincipal(ctx, actorID, schoolID)
 	if err != nil {

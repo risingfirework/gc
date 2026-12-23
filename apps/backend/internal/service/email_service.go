@@ -382,7 +382,10 @@ func (s *EmailService) Send(ctx context.Context, message domain.EmailMessage) er
 		return fmt.Errorf("%w: subjek email kosong", domain.ErrEmailDelivery)
 	}
 	if message.HTML == "" {
-		message.HTML = renderBrandedEmailHTML(s.branding(ctx), message.Subject, message.Text)
+		branding := s.branding(ctx)
+		branding.SchoolName = message.SchoolName
+		branding.AccentColor = message.AccentColor
+		message.HTML = renderBrandedEmailHTML(branding, message.Subject, message.Text)
 	}
 	switch cfg.provider {
 	case "smtp":

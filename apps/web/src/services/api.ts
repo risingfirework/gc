@@ -185,7 +185,7 @@ export type SubmitExamResponse = { user_exam_id: string; exam_id: string; status
 export type Package = { id: string; title: string; kode: string; description: string; price: number; validity_days: number; status: Status; jenjang: string; exam_type: "sell" | "cbt"; publisher_email?: string; sales_count:number; view_count:number; exam_count:number; question_count:number; created_at: string };
 export type HeroSlide = { id:string; image_data_url:string; title:string };
 export type YouTubeVideo = { id:string; title:string; url:string };
-export type SiteSettings = { platform_name:string; platform_tagline:string; logo_data_url:string; favicon_data_url:string; support_email:string; whatsapp:string; support_phone:string; business_address:string; instagram_url:string; youtube_url:string; youtube_videos:YouTubeVideo[]; hero_interval_ms:number; catalog_interval_ms:number; default_package_validity_days:number; default_exam_duration_minutes:number; default_exam_total_questions:number; default_passing_score:number; minimum_sell_package_price:number; hero_slides:HeroSlide[]; score_categories:ScoreCategory[]; updated_at?:string };
+export type SiteSettings = { platform_name:string; platform_tagline:string; logo_data_url:string; favicon_data_url:string; support_email:string; help_content:string; whatsapp:string; support_phone:string; business_address:string; instagram_url:string; youtube_url:string; youtube_videos:YouTubeVideo[]; hero_interval_ms:number; catalog_interval_ms:number; default_package_validity_days:number; default_exam_duration_minutes:number; default_exam_total_questions:number; default_passing_score:number; minimum_sell_package_price:number; hero_slides:HeroSlide[]; score_categories:ScoreCategory[]; updated_at?:string };
 export type OwnedPackage = Package & { expired_at: string; paid_at: string };
 export type PackageExam = {
   id: string;
@@ -320,6 +320,7 @@ export type SchoolSubjectInput = Pick<SchoolSubject, "code" | "name">;
 export type SchoolMember = { id: string; user_id: string; role: "operator" | "principal" | "teacher" | "student"; status: string; name?: string; email?: string };
 export type SchoolSubscription = { school_id: string; school_name: string; status: string; branding_locked?: boolean; configured: boolean; plan_name: string; student_limit: number; teacher_limit: number; expires_at: string | null; students: number; teachers: number };
 export type SchoolSubscriptionInput = { plan_name: string; student_limit: number; teacher_limit: number; expires_at: string };
+export type SchoolSubscriptionEvent = { id: string; school_id: string; action: "configured" | "removed"; plan_name: string; student_limit: number | null; teacher_limit: number | null; expires_at: string | null; changed_at: string };
 export type SchoolInvoice = { id: string; school_id: string; school_name: string; invoice_number: string; plan_name: string; student_limit: number; teacher_limit: number; amount_idr: number; period_end: string; status: "issued" | "paid" | "void"; payment_reference: string; note: string; issued_at: string; reconciled_at?: string | null };
 export type ClassAssignments = {
   students: { id: string; user_id: string; name: string; email: string; status: string }[];
@@ -434,6 +435,9 @@ export const api = {
   },
   async adminSchoolInvoices(schoolID: string) {
     return (await http.get<{ invoices: SchoolInvoice[] | null }>("/admin/school-invoices", { params: { school_id: schoolID } })).data.invoices ?? [];
+  },
+  async adminSchoolSubscriptionHistory(schoolID: string) {
+    return (await http.get<{ events: SchoolSubscriptionEvent[] }>(`/admin/school-subscriptions/${schoolID}/history`)).data.events ?? [];
   },
   async issueSchoolInvoice(schoolID: string, amountIDR: number, note: string) {
     return (await http.post<{ invoice: SchoolInvoice }>(`/admin/schools/${schoolID}/invoices`, { amount_idr: amountIDR, note })).data.invoice;
