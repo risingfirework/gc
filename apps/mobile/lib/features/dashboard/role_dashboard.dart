@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../auth/login_screen.dart';
+import '../school/school_admin_screens.dart';
 import '../teacher/teacher_screens.dart';
 import 'student_dashboard.dart';
 
@@ -231,16 +232,76 @@ class _StaffDashboardState extends State<_StaffDashboard> {
             const SizedBox(height: 8),
             Text('Peran sekolah: ${school.roles.map(_roleLabel).join(', ')}'),
             const SizedBox(height: 12),
-            for (final section in _SchoolSection.values)
-              if (section != _SchoolSection.members || isManager)
-                _DashboardTile(
-                  title: section.title,
-                  subtitle: 'Lihat data ${school.name}',
-                  icon: section.icon,
-                  screen: _SchoolListScreen(school: school, section: section),
+            _DashboardTile(
+              title: 'Tahun ajaran',
+              subtitle: isManager
+                  ? 'Buat dan tetapkan tahun ajaran aktif'
+                  : 'Lihat tahun ajaran ${school.name}',
+              icon: Icons.calendar_month,
+              screen: AcademicYearsScreen(
+                schoolId: school.id,
+                canManage: isManager,
+              ),
+            ),
+            _DashboardTile(
+              title: 'Kelas / rombel',
+              subtitle: isManager
+                  ? 'Buat kelas dan kelola penugasan'
+                  : 'Lihat daftar kelas',
+              icon: Icons.groups_outlined,
+              screen: SchoolClassesScreen(
+                schoolId: school.id,
+                canManage: isManager,
+              ),
+            ),
+            _DashboardTile(
+              title: 'Mata pelajaran',
+              subtitle: isManager
+                  ? 'Lihat dan tambah mata pelajaran'
+                  : 'Lihat mata pelajaran',
+              icon: Icons.subject,
+              screen: SchoolSubjectsScreen(
+                schoolId: school.id,
+                canManage: isManager,
+              ),
+            ),
+            if (isManager)
+              _DashboardTile(
+                title: 'Anggota sekolah',
+                subtitle: 'Cari, saring, tangguhkan, atau aktifkan',
+                icon: Icons.people_outline,
+                screen: SchoolMembersScreen(
+                  schoolId: school.id,
+                  canManage: school.roles.contains('operator'),
                 ),
+              ),
+            if (isManager)
+              _DashboardTile(
+                title: 'Panduan mulai',
+                subtitle: 'Daftar periksa kesiapan sekolah',
+                icon: Icons.task_alt,
+                screen: SchoolOnboardingScreen(schoolId: school.id),
+              ),
+            if (isManager)
+              _DashboardTile(
+                title: 'Identitas & domain',
+                subtitle: 'Nama, slug, warna, domain, bank soal',
+                icon: Icons.palette_outlined,
+                screen: SchoolBrandingScreen(
+                  schoolId: school.id,
+                  schoolName: school.name,
+                  canManage: school.roles.contains('operator'),
+                ),
+              ),
+            if (isManager)
+              _DashboardTile(
+                title: 'Audit log',
+                subtitle: 'Riwayat perubahan sekolah',
+                icon: Icons.fact_check_outlined,
+                screen: SchoolAuditScreen(schoolId: school.id),
+              ),
             const Text(
-              'Untuk menambah atau mengubah data sekolah, gunakan web.',
+              'Impor massal, laporan Excel, dan e-Rapor lengkap tersedia di web.',
             ),
           ] else if (widget.account.role != 'teacher') ...[
             const Text(
@@ -302,95 +363,6 @@ class _DashboardTile extends StatelessWidget {
         context,
         MaterialPageRoute<void>(builder: (_) => screen),
       ),
-    ),
-  );
-}
-
-enum _SchoolSection {
-  years(
-    'Tahun ajaran',
-    'academic-years',
-    'academic_years',
-    Icons.calendar_month,
-  ),
-  classes('Kelas / rombel', 'classes', 'classes', Icons.groups_outlined),
-  subjects('Mata pelajaran', 'subjects', 'subjects', Icons.subject),
-  members('Anggota sekolah', 'members', 'members', Icons.people_outline);
-
-  const _SchoolSection(this.title, this.path, this.key, this.icon);
-  final String title;
-  final String path;
-  final String key;
-  final IconData icon;
-}
-
-class _SchoolListScreen extends ConsumerStatefulWidget {
-  const _SchoolListScreen({required this.school, required this.section});
-  final SchoolAccess school;
-  final _SchoolSection section;
-
-  @override
-  ConsumerState<_SchoolListScreen> createState() => _SchoolListScreenState();
-}
-
-class _SchoolListScreenState extends ConsumerState<_SchoolListScreen> {
-  late Future<List<Map<String, dynamic>>> items;
-
-  @override
-  void initState() {
-    super.initState();
-    _reload();
-  }
-
-  void _reload() {
-    items = _load();
-  }
-
-  Future<List<Map<String, dynamic>>> _load() async {
-    final result = await ref
-        .read(apiClientProvider)
-        .get('/schools/${widget.school.id}/${widget.section.path}');
-    return (result[widget.section.key] as List<dynamic>)
-        .cast<Map<String, dynamic>>();
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(widget.section.title)),
-    body: FutureBuilder<List<Map<String, dynamic>>>(
-      future: items,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        if (snapshot.hasError) {
-          return _Retry(
-            message: 'Data gagal dimuat: ${snapshot.error}',
-            retry: () => setState(_reload),
-          );
-        }
-        final data = snapshot.requireData;
-        if (data.isEmpty) return const Center(child: Text('Belum ada data.'));
-        return ListView.builder(
-          itemCount: data.length,
-          itemBuilder: (context, index) {
-            final item = data[index];
-            final subtitle = switch (widget.section) {
-              _SchoolSection.years =>
-                '${item['starts_on']} – ${item['ends_on']}${item['is_current'] == true ? ' · Aktif' : ''}',
-              _SchoolSection.classes => 'Tingkat ${item['grade_level']}',
-              _SchoolSection.subjects =>
-                '${item['code']} · ${item['is_active'] == true ? 'Aktif' : 'Tidak aktif'}',
-              _SchoolSection.members =>
-                '${_roleLabel(item['role'] as String)} · ${item['email']}',
-            };
-            return ListTile(
-              title: Text(item['name'] as String),
-              subtitle: Text(subtitle),
-            );
-          },
-        );
-      },
     ),
   );
 }

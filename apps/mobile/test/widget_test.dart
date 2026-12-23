@@ -44,7 +44,23 @@ class FakeRoleApi extends ApiClient {
       case '/schools/school-2/classes':
         return {
           'classes': [
-            {'name': 'Kelas B', 'grade_level': '12'},
+            {
+              'name': 'Kelas B',
+              'grade_level': '12',
+              'academic_year_id': 'year-2',
+            },
+          ],
+        };
+      case '/schools/school-2/academic-years':
+        return {
+          'academic_years': [
+            {
+              'id': 'year-2',
+              'name': '2026/2027',
+              'starts_on': '2026-07-01',
+              'ends_on': '2027-06-30',
+              'is_current': true,
+            },
           ],
         };
       case '/teacher/dashboard':
@@ -258,6 +274,9 @@ void main() {
   testWidgets('operator memilih sekolah dan melihat data sesuai peran', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(1080, 3200);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     final api = FakeRoleApi('student', [
       {
         'id': 'school-1',
@@ -278,7 +297,6 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Peran sekolah: Operator, Siswa'), findsOneWidget);
-    expect(find.text('Menu siswa'), findsOneWidget);
     await tester.tap(find.text('Anggota sekolah'));
     await tester.pumpAndSettle();
     expect(find.text('Guru Contoh'), findsOneWidget);
