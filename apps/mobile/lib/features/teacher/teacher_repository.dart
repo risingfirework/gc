@@ -100,6 +100,7 @@ class TeacherQuestion {
     required this.correctAnswer,
     required this.explanationText,
     required this.status,
+    this.imageUrl = '',
   });
 
   final String id;
@@ -111,6 +112,7 @@ class TeacherQuestion {
   final String correctAnswer;
   final String explanationText;
   final String status;
+  final String imageUrl;
 
   factory TeacherQuestion.fromJson(Map<String, dynamic> json) =>
       TeacherQuestion(
@@ -126,6 +128,7 @@ class TeacherQuestion {
         correctAnswer: _asString(json['correct_answer']),
         explanationText: _asString(json['explanation_text']),
         status: _asString(json['status']),
+        imageUrl: _asString(json['question_image_url']),
       );
 }
 

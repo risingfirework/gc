@@ -178,9 +178,79 @@ class IssuedDocument {
   );
 }
 
+class ReportGradeSummaryRow {
+  const ReportGradeSummaryRow({
+    required this.className,
+    required this.subjectName,
+    required this.teacherName,
+    required this.count,
+    required this.averageScore,
+  });
+  final String className;
+  final String subjectName;
+  final String teacherName;
+  final int count;
+  final double averageScore;
+
+  factory ReportGradeSummaryRow.fromJson(Map<String, dynamic> json) =>
+      ReportGradeSummaryRow(
+        className: _s(json['class_name']),
+        subjectName: _s(json['subject_name']),
+        teacherName: _s(json['teacher_name']),
+        count: _i(json['count']),
+        averageScore: _dOpt(json['average_score']) ?? 0,
+      );
+}
+
+class CBTSummaryRow {
+  const CBTSummaryRow({
+    required this.examName,
+    required this.className,
+    required this.subjectName,
+    required this.teacherName,
+    required this.count,
+    required this.averageScore,
+  });
+  final String examName;
+  final String className;
+  final String subjectName;
+  final String teacherName;
+  final int count;
+  final double averageScore;
+
+  factory CBTSummaryRow.fromJson(Map<String, dynamic> json) => CBTSummaryRow(
+    examName: _s(json['exam_name']),
+    className: _s(json['class_name']),
+    subjectName: _s(json['subject_name']),
+    teacherName: _s(json['teacher_name']),
+    count: _i(json['count']),
+    averageScore: _dOpt(json['average_score']) ?? 0,
+  );
+}
+
 class EReportRepository {
   const EReportRepository(this._api);
   final ApiClient _api;
+
+  Future<List<ReportGradeSummaryRow>> gradeSummary(
+    String schoolId,
+    String periodId,
+  ) async {
+    final data = await _api.get(
+      '/schools/$schoolId/report-cards/summary',
+      query: periodId.isEmpty ? null : {'period_id': periodId},
+    );
+    return _list(data['summary'])
+        .map((e) => ReportGradeSummaryRow.fromJson(e as Map<String, dynamic>))
+        .toList(growable: false);
+  }
+
+  Future<List<CBTSummaryRow>> cbtSummary(String schoolId) async {
+    final data = await _api.get('/schools/$schoolId/report-cards/cbt-summary');
+    return _list(data['summary'])
+        .map((e) => CBTSummaryRow.fromJson(e as Map<String, dynamic>))
+        .toList(growable: false);
+  }
 
   Future<List<ReportPeriod>> periods(String schoolId) async {
     final data = await _api.get('/schools/$schoolId/report-periods');

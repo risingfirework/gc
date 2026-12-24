@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../common/async_ui.dart';
+import '../common/image_picker_helper.dart';
 import 'teacher_repository.dart';
 
 /// State loader seragam: muat ulang, error dengan tombol coba lagi.
@@ -874,6 +876,15 @@ class _QuestionFormState extends ConsumerState<_QuestionForm> {
 
   late String _examId = widget.existing?.examId ?? widget.exams.first.id;
   late String _correct = widget.existing?.correctAnswer ?? 'A';
+
+  @override
+  void initState() {
+    super.initState();
+    _imageUrl = widget.existing?.imageUrl ?? '';
+  }
+
+  String _imageUrl = '';
+  bool _uploading = false;
   String? _error;
   bool _saving = false;
 
@@ -886,6 +897,31 @@ class _QuestionFormState extends ConsumerState<_QuestionForm> {
       controller.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _pickImage() async {
+    final file = await pickImageFromGallery();
+    if (file == null) return;
+    setState(() {
+      _uploading = true;
+      _error = null;
+    });
+    try {
+      final url = await ref.read(apiClientProvider).uploadMedia(file.path);
+      if (mounted) {
+        setState(() {
+          _uploading = false;
+          _imageUrl = url;
+        });
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() {
+          _uploading = false;
+          _error = apiMessage(error);
+        });
+      }
+    }
   }
 
   Future<void> _submit() async {
@@ -932,6 +968,7 @@ class _QuestionFormState extends ConsumerState<_QuestionForm> {
               'correct_answer': _correct,
               'score_weight': 1,
               'explanation_text': _explanation.text.trim(),
+              'question_image_url': _imageUrl,
               'status': 'active',
               'question_type': 'single_choice',
             },
@@ -987,6 +1024,38 @@ class _QuestionFormState extends ConsumerState<_QuestionForm> {
           ),
           _Field(label: 'Mapel / bab (opsional)', controller: _subject),
           _Field(label: 'Teks soal', controller: _content, maxLines: 4),
+          const SizedBox(height: 4),
+          if (_imageUrl.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Image.network(
+                      _imageUrl,
+                      height: 120,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) =>
+                          const Text('Pratinjau gambar tidak dimuat.'),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Hapus gambar',
+                    onPressed: _uploading
+                        ? null
+                        : () => setState(() => _imageUrl = ''),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+          OutlinedButton.icon(
+            onPressed: _uploading ? null : _pickImage,
+            icon: const Icon(Icons.add_photo_alternate_outlined),
+            label: Text(
+              _uploading ? 'Mengunggah...' : 'Gambar soal (opsional)',
+            ),
+          ),
           const SizedBox(height: 8),
           const Text('Opsi jawaban (pilih kunci)'),
           RadioGroup<String>(

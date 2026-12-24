@@ -146,6 +146,49 @@ class ApiClient {
   Future<Map<String, dynamic>> delete(String path) async =>
       _request(() => _dio.delete<Map<String, dynamic>>(path));
 
+  /// Mengunggah berkas multipart (mis. gambar ke /media). [fields] ikut
+  /// dikirim sebagai form field teks.
+  Future<Map<String, dynamic>> postMultipartFile(
+    String path, {
+    required String fileField,
+    required String filePath,
+    Map<String, dynamic> fields = const {},
+  }) async {
+    try {
+      final form = FormData.fromMap({
+        ...fields,
+        fileField: await MultipartFile.fromFile(filePath),
+      });
+      final response = await _dio.post<Map<String, dynamic>>(path, data: form);
+      return response.data ?? <String, dynamic>{};
+    } on DioException catch (error) {
+      final data = error.response?.data;
+      final message = data is Map
+          ? (data['message'] ?? data['error'])?.toString()
+          : null;
+      throw ApiFailure(
+        message ?? 'Unggahan gagal.',
+        statusCode: error.response?.statusCode,
+      );
+    }
+  }
+
+  /// Unggah berkas ke endpoint media dan kembalikan URL asetnya.
+  Future<String> uploadMedia(String filePath, {String kind = 'image'}) async {
+    final data = await postMultipartFile(
+      '/media',
+      fileField: 'file',
+      filePath: filePath,
+      fields: {'kind': kind},
+    );
+    final asset = data['asset'];
+    final url = asset is Map ? asset['url']?.toString() : null;
+    if (url == null || url.isEmpty) {
+      throw const ApiFailure('Server tidak mengembalikan URL media.');
+    }
+    return url;
+  }
+
   /// Mengunduh konten biner (mis. PDF faktur) memakai header autorisasi yang sama.
   Future<List<int>> getBytes(String path) async {
     try {

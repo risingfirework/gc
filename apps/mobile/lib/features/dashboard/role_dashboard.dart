@@ -5,10 +5,12 @@ import '../../core/network/api_client.dart';
 import '../auth/login_screen.dart';
 import '../notifications/notifications_button.dart';
 import '../eraport/eraport_screens.dart';
+import '../eraport/school_report_screen.dart';
 import '../school/school_admin_screens.dart';
 import '../school/school_import_screen.dart';
 import '../teacher/cbt_access_screen.dart';
 import '../teacher/teacher_screens.dart';
+import '../teacher/teacher_verification_screen.dart';
 import 'student_dashboard.dart';
 
 class SchoolAccess {
@@ -155,6 +157,7 @@ class _StaffDashboard extends StatefulWidget {
 class _StaffDashboardState extends State<_StaffDashboard> {
   late List<SchoolAccess> schools;
   SchoolAccess? selected;
+  int _tab = 0;
 
   @override
   void initState() {
@@ -176,183 +179,287 @@ class _StaffDashboardState extends State<_StaffDashboard> {
         school != null &&
         (school.roles.contains('operator') ||
             school.roles.contains('principal'));
+    final isTeacher = widget.account.role == 'teacher';
+    // Tab konsisten lintas peran: Sekolah, Guru (bila guru), Akun.
+    final tabs = <_NavTab>[
+      if (school != null)
+        _NavTab(
+          label: 'Sekolah',
+          icon: Icons.account_balance_outlined,
+          body: _SchoolTab(
+            schools: schools,
+            selected: school,
+            isManager: isManager,
+            onSelect: (id) => setState(
+              () => selected = schools.firstWhere((item) => item.id == id),
+            ),
+          ),
+        ),
+      if (isTeacher)
+        _NavTab(
+          label: 'Guru',
+          icon: Icons.cast_for_education_outlined,
+          body: const _TeacherTab(),
+        ),
+      _NavTab(
+        label: 'Akun',
+        icon: Icons.person_outline,
+        body: _AccountTab(
+          canLearn: widget.account.canLearn,
+          hint: school == null
+              ? (isTeacher
+                    ? 'Belum ada keanggotaan sekolah aktif sebagai guru atau '
+                          'pengelola.'
+                    : 'Menu untuk peran akun ini belum tersedia di Android. '
+                          'Gunakan web.')
+              : null,
+        ),
+      ),
+    ];
+    final index = _tab.clamp(0, tabs.length - 1);
     return Scaffold(
       appBar: AppBar(
         title: const Text('SIAP SIAP LMS'),
         actions: const [NotificationsButton()],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Text(
-            'Beranda akun',
-            style: Theme.of(context).textTheme.headlineSmall,
-          ),
-          const SizedBox(height: 12),
-          if (widget.account.role == 'teacher') ...[
-            _DashboardTile(
-              title: 'Ringkasan guru',
-              subtitle: 'Paket, ujian, soal, dan penjualan',
-              icon: Icons.insights_outlined,
-              screen: const _TeacherOverviewScreen(),
-            ),
-            _DashboardTile(
-              title: 'Kelola paket',
-              subtitle: 'Buat, ubah, aktifkan, dan hapus paket',
-              icon: Icons.inventory_2_outlined,
-              screen: const TeacherPackagesScreen(),
-            ),
-            _DashboardTile(
-              title: 'Kelola ujian',
-              subtitle: 'Atur ujian, durasi, dan ambang lulus',
-              icon: Icons.event_note_outlined,
-              screen: const TeacherExamsScreen(),
-            ),
-            _DashboardTile(
-              title: 'Bank soal',
-              subtitle: 'Tambah dan sunting soal pilihan ganda',
-              icon: Icons.help_outline,
-              screen: const TeacherQuestionsScreen(),
-            ),
-            _DashboardTile(
-              title: 'Pemantauan CBT',
-              subtitle: 'Peserta, pembahasan, dan reset perangkat',
-              icon: Icons.visibility_outlined,
-              screen: const TeacherCBTMonitorScreen(),
-            ),
-            _DashboardTile(
-              title: 'Akses CBT saya',
-              subtitle: 'Paket, pembayaran, dan riwayat verifikasi',
-              icon: Icons.workspace_premium_outlined,
-              screen: const TeacherCBTAccessScreen(),
-            ),
-          ],
-          if (school != null) ...[
-            DropdownButtonFormField<String>(
-              initialValue: school.id,
-              decoration: const InputDecoration(labelText: 'Sekolah'),
-              items: [
-                for (final item in schools)
-                  DropdownMenuItem(
-                    value: item.id,
-                    child: Text(item.name, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: (id) => setState(
-                () => selected = schools.firstWhere((item) => item.id == id),
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text('Peran sekolah: ${school.roles.map(_roleLabel).join(', ')}'),
-            const SizedBox(height: 12),
-            _DashboardTile(
-              title: 'Tahun ajaran',
-              subtitle: isManager
-                  ? 'Buat dan tetapkan tahun ajaran aktif'
-                  : 'Lihat tahun ajaran ${school.name}',
-              icon: Icons.calendar_month,
-              screen: AcademicYearsScreen(
-                schoolId: school.id,
-                canManage: isManager,
-              ),
-            ),
-            _DashboardTile(
-              title: 'Kelas / rombel',
-              subtitle: isManager
-                  ? 'Buat kelas dan kelola penugasan'
-                  : 'Lihat daftar kelas',
-              icon: Icons.groups_outlined,
-              screen: SchoolClassesScreen(
-                schoolId: school.id,
-                canManage: isManager,
-              ),
-            ),
-            _DashboardTile(
-              title: 'Mata pelajaran',
-              subtitle: isManager
-                  ? 'Lihat dan tambah mata pelajaran'
-                  : 'Lihat mata pelajaran',
-              icon: Icons.subject,
-              screen: SchoolSubjectsScreen(
-                schoolId: school.id,
-                canManage: isManager,
-              ),
-            ),
-            if (isManager)
-              _DashboardTile(
-                title: 'Anggota sekolah',
-                subtitle: 'Cari, saring, tangguhkan, atau aktifkan',
-                icon: Icons.people_outline,
-                screen: SchoolMembersScreen(
-                  schoolId: school.id,
-                  canManage: school.roles.contains('operator'),
-                ),
-              ),
-            if (isManager)
-              _DashboardTile(
-                title: 'Panduan mulai',
-                subtitle: 'Daftar periksa kesiapan sekolah',
-                icon: Icons.task_alt,
-                screen: SchoolOnboardingScreen(schoolId: school.id),
-              ),
-            if (isManager)
-              _DashboardTile(
-                title: 'Identitas & domain',
-                subtitle: 'Nama, slug, warna, domain, bank soal',
-                icon: Icons.palette_outlined,
-                screen: SchoolBrandingScreen(
-                  schoolId: school.id,
-                  schoolName: school.name,
-                  canManage: school.roles.contains('operator'),
-                ),
-              ),
-            if (isManager)
-              _DashboardTile(
-                title: 'Audit log',
-                subtitle: 'Riwayat perubahan sekolah',
-                icon: Icons.fact_check_outlined,
-                screen: SchoolAuditScreen(schoolId: school.id),
-              ),
-            _DashboardTile(
-              title: 'e-Rapor',
-              subtitle: 'Periode, nilai, persetujuan, terbitkan rapor',
-              icon: Icons.school_outlined,
-              screen: ReportPeriodsScreen(schoolId: school.id),
-            ),
-            if (school.roles.contains('operator'))
-              _DashboardTile(
-                title: 'Impor siswa & guru',
-                subtitle: 'Validasi CSV sebelum impor massal',
-                icon: Icons.upload_file_outlined,
-                screen: SchoolImportScreen(schoolId: school.id),
-              ),
-            const Text('Ekspor laporan Excel tersedia di web.'),
-          ] else if (widget.account.role != 'teacher') ...[
-            const Text(
-              'Menu untuk peran akun ini belum tersedia di Android. Gunakan web.',
-            ),
-          ] else ...[
-            const Text(
-              'Belum ada keanggotaan sekolah aktif sebagai guru atau pengelola.',
-            ),
-          ],
-          if (widget.account.canLearn)
-            const _DashboardTile(
-              title: 'Menu siswa',
-              subtitle: 'Belajar dan ujian',
-              icon: Icons.menu_book_outlined,
-              screen: StudentDashboard(),
-            ),
-          const _DashboardTile(
-            title: 'Profil',
-            subtitle: 'Kelola akun dan keluar',
-            icon: Icons.person_outline,
-            screen: StudentProfileScreen(),
-          ),
+      body: IndexedStack(
+        index: index,
+        children: [for (final t in tabs) t.body],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: index,
+        onDestinationSelected: (value) => setState(() => _tab = value),
+        destinations: [
+          for (final t in tabs)
+            NavigationDestination(icon: Icon(t.icon), label: t.label),
         ],
       ),
     );
   }
+}
+
+class _NavTab {
+  const _NavTab({required this.label, required this.icon, required this.body});
+  final String label;
+  final IconData icon;
+  final Widget body;
+}
+
+class _TeacherTab extends StatelessWidget {
+  const _TeacherTab();
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(20),
+    children: const [
+      Text('Menu guru', style: TextStyle(fontSize: 18)),
+      SizedBox(height: 12),
+      _DashboardTile(
+        title: 'Ringkasan guru',
+        subtitle: 'Paket, ujian, soal, dan penjualan',
+        icon: Icons.insights_outlined,
+        screen: _TeacherOverviewScreen(),
+      ),
+      _DashboardTile(
+        title: 'Kelola paket',
+        subtitle: 'Buat, ubah, aktifkan, dan hapus paket',
+        icon: Icons.inventory_2_outlined,
+        screen: TeacherPackagesScreen(),
+      ),
+      _DashboardTile(
+        title: 'Kelola ujian',
+        subtitle: 'Atur ujian, durasi, dan ambang lulus',
+        icon: Icons.event_note_outlined,
+        screen: TeacherExamsScreen(),
+      ),
+      _DashboardTile(
+        title: 'Bank soal',
+        subtitle: 'Tambah dan sunting soal pilihan ganda',
+        icon: Icons.help_outline,
+        screen: TeacherQuestionsScreen(),
+      ),
+      _DashboardTile(
+        title: 'Pemantauan CBT',
+        subtitle: 'Peserta, pembahasan, dan reset perangkat',
+        icon: Icons.visibility_outlined,
+        screen: TeacherCBTMonitorScreen(),
+      ),
+      _DashboardTile(
+        title: 'Akses CBT saya',
+        subtitle: 'Paket, pembayaran, dan riwayat verifikasi',
+        icon: Icons.workspace_premium_outlined,
+        screen: TeacherCBTAccessScreen(),
+      ),
+      _DashboardTile(
+        title: 'Verifikasi guru',
+        subtitle: 'Status akun dan ajukan sanggahan',
+        icon: Icons.badge_outlined,
+        screen: TeacherVerificationScreen(),
+      ),
+    ],
+  );
+}
+
+class _SchoolTab extends StatelessWidget {
+  const _SchoolTab({
+    required this.schools,
+    required this.selected,
+    required this.isManager,
+    required this.onSelect,
+  });
+
+  final List<SchoolAccess> schools;
+  final SchoolAccess selected;
+  final bool isManager;
+  final void Function(String id) onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final school = selected;
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        DropdownButtonFormField<String>(
+          initialValue: school.id,
+          decoration: const InputDecoration(labelText: 'Sekolah'),
+          items: [
+            for (final item in schools)
+              DropdownMenuItem(
+                value: item.id,
+                child: Text(item.name, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (id) {
+            if (id != null) onSelect(id);
+          },
+        ),
+        const SizedBox(height: 8),
+        Text('Peran sekolah: ${school.roles.map(_roleLabel).join(', ')}'),
+        const SizedBox(height: 12),
+        _DashboardTile(
+          title: 'Tahun ajaran',
+          subtitle: isManager
+              ? 'Buat dan tetapkan tahun ajaran aktif'
+              : 'Lihat tahun ajaran ${school.name}',
+          icon: Icons.calendar_month,
+          screen: AcademicYearsScreen(
+            schoolId: school.id,
+            canManage: isManager,
+          ),
+        ),
+        _DashboardTile(
+          title: 'Kelas / rombel',
+          subtitle: isManager
+              ? 'Buat kelas dan kelola penugasan'
+              : 'Lihat daftar kelas',
+          icon: Icons.groups_outlined,
+          screen: SchoolClassesScreen(
+            schoolId: school.id,
+            canManage: isManager,
+          ),
+        ),
+        _DashboardTile(
+          title: 'Mata pelajaran',
+          subtitle: isManager
+              ? 'Lihat dan tambah mata pelajaran'
+              : 'Lihat mata pelajaran',
+          icon: Icons.subject,
+          screen: SchoolSubjectsScreen(
+            schoolId: school.id,
+            canManage: isManager,
+          ),
+        ),
+        if (isManager)
+          _DashboardTile(
+            title: 'Anggota sekolah',
+            subtitle: 'Cari, saring, tangguhkan, atau aktifkan',
+            icon: Icons.people_outline,
+            screen: SchoolMembersScreen(
+              schoolId: school.id,
+              canManage: school.roles.contains('operator'),
+            ),
+          ),
+        if (isManager)
+          _DashboardTile(
+            title: 'Panduan mulai',
+            subtitle: 'Daftar periksa kesiapan sekolah',
+            icon: Icons.task_alt,
+            screen: SchoolOnboardingScreen(schoolId: school.id),
+          ),
+        if (isManager)
+          _DashboardTile(
+            title: 'Identitas & domain',
+            subtitle: 'Nama, slug, warna, domain, bank soal',
+            icon: Icons.palette_outlined,
+            screen: SchoolBrandingScreen(
+              schoolId: school.id,
+              schoolName: school.name,
+              canManage: school.roles.contains('operator'),
+            ),
+          ),
+        if (isManager)
+          _DashboardTile(
+            title: 'Audit log',
+            subtitle: 'Riwayat perubahan sekolah',
+            icon: Icons.fact_check_outlined,
+            screen: SchoolAuditScreen(schoolId: school.id),
+          ),
+        _DashboardTile(
+          title: 'e-Rapor',
+          subtitle: 'Periode, nilai, persetujuan, terbitkan rapor',
+          icon: Icons.school_outlined,
+          screen: ReportPeriodsScreen(schoolId: school.id),
+        ),
+        _DashboardTile(
+          title: 'Laporan sekolah',
+          subtitle: 'Rekap nilai rapor dan hasil CBT',
+          icon: Icons.summarize_outlined,
+          screen: SchoolReportScreen(schoolId: school.id),
+        ),
+        if (school.roles.contains('operator'))
+          _DashboardTile(
+            title: 'Impor siswa & guru',
+            subtitle: 'Validasi CSV sebelum impor massal',
+            icon: Icons.upload_file_outlined,
+            screen: SchoolImportScreen(schoolId: school.id),
+          ),
+        const Text('Ekspor laporan Excel tersedia di web.'),
+      ],
+    );
+  }
+}
+
+class _AccountTab extends StatelessWidget {
+  const _AccountTab({required this.canLearn, this.hint});
+  final bool canLearn;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(20),
+    children: [
+      const Text('Akun', style: TextStyle(fontSize: 18)),
+      if (hint != null)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text(hint!),
+        ),
+      const SizedBox(height: 12),
+      if (canLearn)
+        const _DashboardTile(
+          title: 'Menu siswa',
+          subtitle: 'Belajar dan ujian',
+          icon: Icons.menu_book_outlined,
+          screen: StudentDashboard(),
+        ),
+      const _DashboardTile(
+        title: 'Profil',
+        subtitle: 'Kelola akun dan keluar',
+        icon: Icons.person_outline,
+        screen: StudentProfileScreen(),
+      ),
+    ],
+  );
 }
 
 String _roleLabel(String role) => switch (role) {
