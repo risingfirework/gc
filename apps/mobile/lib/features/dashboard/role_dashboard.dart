@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../auth/login_screen.dart';
 import '../notifications/notifications_button.dart';
+import '../eraport/eraport_screens.dart';
 import '../school/school_admin_screens.dart';
+import '../school/school_import_screen.dart';
 import '../teacher/cbt_access_screen.dart';
 import '../teacher/teacher_screens.dart';
 import 'student_dashboard.dart';
@@ -311,9 +313,20 @@ class _StaffDashboardState extends State<_StaffDashboard> {
                 icon: Icons.fact_check_outlined,
                 screen: SchoolAuditScreen(schoolId: school.id),
               ),
-            const Text(
-              'Impor massal, laporan Excel, dan e-Rapor lengkap tersedia di web.',
+            _DashboardTile(
+              title: 'e-Rapor',
+              subtitle: 'Periode, nilai, persetujuan, terbitkan rapor',
+              icon: Icons.school_outlined,
+              screen: ReportPeriodsScreen(schoolId: school.id),
             ),
+            if (school.roles.contains('operator'))
+              _DashboardTile(
+                title: 'Impor siswa & guru',
+                subtitle: 'Validasi CSV sebelum impor massal',
+                icon: Icons.upload_file_outlined,
+                screen: SchoolImportScreen(schoolId: school.id),
+              ),
+            const Text('Ekspor laporan Excel tersedia di web.'),
           ] else if (widget.account.role != 'teacher') ...[
             const Text(
               'Menu untuk peran akun ini belum tersedia di Android. Gunakan web.',
