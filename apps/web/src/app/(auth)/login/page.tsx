@@ -156,6 +156,7 @@ export default function LoginPage() {
           <button className="button full auth-submit" disabled={loading}>{loading?"Memproses...":mode==="login"?"Masuk ke dashboard":"Buat akun"}</button>
         </form></>}
         <p className="auth-legal">Dengan melanjutkan, Anda menyetujui penggunaan akun sesuai kebijakan layanan{settings?.platform_name?` ${settings.platform_name}`:""}.</p>
+        <p className="auth-hint" style={{textAlign:"center"}}>Sekolah ingin punya portal belajar sendiri? <Link href="/daftar-sekolah" style={{fontWeight:600}}>Daftar Sekolah &rarr;</Link></p>
       </div>
     </section>
   </main>;
