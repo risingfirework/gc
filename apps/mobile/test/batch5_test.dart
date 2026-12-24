@@ -195,6 +195,46 @@ void main() {
     expect(info.emailVerified, isFalse);
     expect(info.statusLabel, 'Menunggu pemeriksaan');
   });
+  testWidgets('staf tanpa sekolah & bukan guru tidak crash bottom-nav', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 3200);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _wrap(const RoleDashboard(), _FakeOwnerNoSchoolApi()),
+    );
+    await tester.pumpAndSettle();
+    // NavigationBar butuh >=2 destination; satu tab harus tanpa bottom-nav.
+    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.text('Akun'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+}
+
+/// Owner platform tanpa keanggotaan sekolah apa pun dan bukan guru.
+class _FakeOwnerNoSchoolApi extends ApiClient {
+  @override
+  Future<Map<String, dynamic>> get(
+    String path, {
+    Map<String, dynamic>? query,
+    Map<String, dynamic>? headers,
+  }) async {
+    if (path == '/auth/me') {
+      return {
+        'user': {
+          'id': 'u-9',
+          'name': 'Owner',
+          'email': 'owner@example.test',
+          'role': 'owner',
+          'email_verified': true,
+        },
+      };
+    }
+    if (path == '/schools') return {'schools': const []};
+    if (path == '/notifications/unread-count') return {'unread_count': 0};
+    throw StateError('Unexpected GET $path');
+  }
 }
 
 /// Memberi akun guru dengan satu keanggotaan sekolah (teacher+operator)

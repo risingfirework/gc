@@ -226,14 +226,18 @@ class _StaffDashboardState extends State<_StaffDashboard> {
         index: index,
         children: [for (final t in tabs) t.body],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: index,
-        onDestinationSelected: (value) => setState(() => _tab = value),
-        destinations: [
-          for (final t in tabs)
-            NavigationDestination(icon: Icon(t.icon), label: t.label),
-        ],
-      ),
+      // NavigationBar Flutter mewajibkan minimal 2 destination; bila hanya
+      // satu tab (mis. owner tanpa sekolah & bukan guru), sembunyikan navigasi.
+      bottomNavigationBar: tabs.length >= 2
+          ? NavigationBar(
+              selectedIndex: index,
+              onDestinationSelected: (value) => setState(() => _tab = value),
+              destinations: [
+                for (final t in tabs)
+                  NavigationDestination(icon: Icon(t.icon), label: t.label),
+              ],
+            )
+          : null,
     );
   }
 }
