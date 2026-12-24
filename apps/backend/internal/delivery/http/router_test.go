@@ -154,6 +154,9 @@ func (schoolRouterStub) CanManage(context.Context, string, string) (bool, error)
 func (schoolRouterStub) ListSubscriptions(context.Context) ([]domain.SchoolSubscription, error) {
 	return nil, nil
 }
+func (schoolRouterStub) ListRegistrations(context.Context) ([]domain.SchoolRegistrationEntry, error) {
+	return nil, nil
+}
 func (schoolRouterStub) SetSubscription(context.Context, string, string, domain.SchoolSubscriptionInput) error {
 	return nil
 }

@@ -70,6 +70,45 @@ func (r *SchoolRepository) ListSubscriptions(ctx context.Context) ([]domain.Scho
 	return items, rows.Err()
 }
 
+func (r *SchoolRepository) ListRegistrations(ctx context.Context) ([]domain.SchoolRegistrationEntry, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT s.id, s.name, COALESCE(s.npsn, ''), COALESCE(s.slug, ''), s.address, s.phone, s.email,
+		       COALESCE(op.school_level, ''), s.status, s.created_at,
+		       COALESCE(op.id::text, ''), COALESCE(op.name, ''), COALESCE(op.email, ''), COALESCE(op.phone, ''),
+		       COUNT(DISTINCT m.id) FILTER (WHERE m.role='student' AND m.status='active'),
+		       COUNT(DISTINCT m.id) FILTER (WHERE m.role='teacher' AND m.status='active'),
+		       sub.school_id IS NOT NULL
+		FROM schools s
+		LEFT JOIN LATERAL (
+			SELECT u.id, u.name, u.email, u.phone, u.school_level
+			FROM school_memberships sm
+			JOIN users u ON u.id = sm.user_id
+			WHERE sm.school_id = s.id AND sm.role = 'operator' AND sm.status = 'active'
+			ORDER BY sm.created_at
+			LIMIT 1
+		) op ON TRUE
+		LEFT JOIN school_memberships m ON m.school_id = s.id
+		LEFT JOIN school_subscriptions sub ON sub.school_id = s.id
+		GROUP BY s.id, op.id, op.name, op.email, op.phone, op.school_level, sub.school_id
+		ORDER BY s.created_at DESC, s.name, s.id`)
+	if err != nil {
+		return nil, fmt.Errorf("list school registrations: %w", err)
+	}
+	defer rows.Close()
+	items := make([]domain.SchoolRegistrationEntry, 0)
+	for rows.Next() {
+		var item domain.SchoolRegistrationEntry
+		if err := rows.Scan(&item.SchoolID, &item.SchoolName, &item.NPSN, &item.Slug, &item.Address,
+			&item.Phone, &item.SchoolEmail, &item.SchoolLevel, &item.Status, &item.CreatedAt,
+			&item.OperatorID, &item.OperatorName, &item.OperatorEmail, &item.OperatorPhone,
+			&item.Students, &item.Teachers, &item.SubscriptionOn); err != nil {
+			return nil, fmt.Errorf("scan school registration: %w", err)
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 func (r *SchoolRepository) SetSubscription(ctx context.Context, actorID, schoolID string, input domain.SchoolSubscriptionInput) error {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {

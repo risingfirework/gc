@@ -125,6 +125,9 @@ func (s *schoolRepositoryStub) CanManage(context.Context, string, string) (bool,
 func (s *schoolRepositoryStub) ListSubscriptions(context.Context) ([]domain.SchoolSubscription, error) {
 	return nil, nil
 }
+func (s *schoolRepositoryStub) ListRegistrations(context.Context) ([]domain.SchoolRegistrationEntry, error) {
+	return nil, nil
+}
 func (s *schoolRepositoryStub) SetSubscription(context.Context, string, string, domain.SchoolSubscriptionInput) error {
 	return nil
 }

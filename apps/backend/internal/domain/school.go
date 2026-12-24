@@ -240,6 +240,28 @@ type SchoolRegistrationResult struct {
 	Status   string `json:"status"`
 }
 
+// SchoolRegistrationEntry adalah baris antrean pendaftaran sekolah untuk
+// panel admin: identitas sekolah, pengelola, dan isi saat ini.
+type SchoolRegistrationEntry struct {
+	SchoolID       string    `json:"school_id"`
+	SchoolName     string    `json:"school_name"`
+	NPSN           string    `json:"npsn"`
+	Slug           string    `json:"slug"`
+	Address        string    `json:"address"`
+	Phone          string    `json:"phone"`
+	SchoolEmail    string    `json:"school_email"`
+	SchoolLevel    string    `json:"school_level"`
+	Status         string    `json:"status"`
+	CreatedAt      time.Time `json:"created_at"`
+	OperatorID     string    `json:"operator_id"`
+	OperatorName   string    `json:"operator_name"`
+	OperatorEmail  string    `json:"operator_email"`
+	OperatorPhone  string    `json:"operator_phone"`
+	Students       int       `json:"students"`
+	Teachers       int       `json:"teachers"`
+	SubscriptionOn bool      `json:"subscription_configured"`
+}
+
 type SchoolSubscription struct {
 	SchoolID       string     `json:"school_id"`
 	SchoolName     string     `json:"school_name"`
@@ -329,6 +351,7 @@ type SchoolRepository interface {
 	ListAuditLogs(ctx context.Context, actorID, schoolID string, limit int) ([]AuditLogEntry, error)
 	CanManage(ctx context.Context, actorID, schoolID string) (bool, error)
 	ListSubscriptions(ctx context.Context) ([]SchoolSubscription, error)
+	ListRegistrations(ctx context.Context) ([]SchoolRegistrationEntry, error)
 	SetSubscription(ctx context.Context, actorID, schoolID string, input SchoolSubscriptionInput) error
 	SetSchoolStatus(ctx context.Context, actorID, schoolID, status string) error
 	SetSchoolBrandingLock(ctx context.Context, actorID, schoolID string, locked bool) error
@@ -369,6 +392,7 @@ type SchoolService interface {
 	ListAuditLogs(ctx context.Context, actorID, schoolID string, limit int) ([]AuditLogEntry, error)
 	CanManage(ctx context.Context, actorID, schoolID string) (bool, error)
 	ListSubscriptions(ctx context.Context) ([]SchoolSubscription, error)
+	ListRegistrations(ctx context.Context) ([]SchoolRegistrationEntry, error)
 	SetSubscription(ctx context.Context, actorID, schoolID string, input SchoolSubscriptionInput) error
 	SetSchoolStatus(ctx context.Context, actorID, schoolID, status string) error
 	SetSchoolBrandingLock(ctx context.Context, actorID, schoolID string, locked bool) error

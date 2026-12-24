@@ -259,6 +259,16 @@ func (h *SchoolHandler) ListSubscriptions(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, map[string]any{"subscriptions": result})
 }
 
+func (h *SchoolHandler) ListRegistrations(w http.ResponseWriter, r *http.Request) {
+	result, err := h.service.ListRegistrations(r.Context())
+	if err != nil {
+		h.logger.ErrorContext(r.Context(), "list school registrations", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"registrations": result})
+}
+
 func (h *SchoolHandler) SetSubscription(w http.ResponseWriter, r *http.Request) {
 	claims, ok := middleware.ClaimsFromContext(r.Context())
 	if !ok {

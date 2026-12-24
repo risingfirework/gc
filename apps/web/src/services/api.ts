@@ -319,6 +319,7 @@ export type SchoolSubject = { id: string; school_id: string; code: string; name:
 export type SchoolSubjectInput = Pick<SchoolSubject, "code" | "name">;
 export type SchoolMember = { id: string; user_id: string; role: "operator" | "principal" | "teacher" | "student"; status: string; name?: string; email?: string };
 export type SchoolSubscription = { school_id: string; school_name: string; status: string; branding_locked?: boolean; configured: boolean; plan_name: string; student_limit: number; teacher_limit: number; expires_at: string | null; students: number; teachers: number };
+export type SchoolRegistrationEntry = { school_id: string; school_name: string; npsn: string; slug: string; address: string; phone: string; school_email: string; school_level: string; status: string; created_at: string; operator_id: string; operator_name: string; operator_email: string; operator_phone: string; students: number; teachers: number; subscription_configured: boolean };
 export type SchoolSubscriptionInput = { plan_name: string; student_limit: number; teacher_limit: number; expires_at: string };
 export type SchoolSubscriptionEvent = { id: string; school_id: string; action: "configured" | "removed"; plan_name: string; student_limit: number | null; teacher_limit: number | null; expires_at: string | null; changed_at: string };
 export type SchoolInvoice = { id: string; school_id: string; school_name: string; invoice_number: string; plan_name: string; student_limit: number; teacher_limit: number; amount_idr: number; period_end: string; status: "issued" | "paid" | "void"; payment_reference: string; note: string; issued_at: string; reconciled_at?: string | null };
@@ -429,6 +430,9 @@ export const api = {
   },
   async adminSchoolSubscriptions() {
     return (await http.get<{ subscriptions: SchoolSubscription[] }>("/admin/school-subscriptions")).data.subscriptions;
+  },
+  async adminSchoolRegistrations() {
+    return (await http.get<{ registrations: SchoolRegistrationEntry[] }>("/admin/school-registrations")).data.registrations ?? [];
   },
   async setAdminSchoolSubscription(schoolID: string, input: SchoolSubscriptionInput) {
     await http.put(`/admin/school-subscriptions/${schoolID}`, input);

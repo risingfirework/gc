@@ -21,11 +21,12 @@ import ConfirmModal from "./ConfirmModal";
 import CBTSettingsPanel from "./CBTSettingsPanel";
 import CBTAccessAdminPanel from "./CBTAccessAdminPanel";
 import SchoolSubscriptionAdminPanel from "./SchoolSubscriptionAdminPanel";
+import SchoolRegistrationAdminPanel from "./SchoolRegistrationAdminPanel";
 import BrandLogo from "./BrandLogo";
 import QuestionBankTools from "./QuestionBankTools";
 import QuestionShuffleSettings from "./QuestionShuffleSettings";
 
-type AdminView = "ringkasan" | "users" | "katalog" | "cbt" | "cbt-pengaturan" | "cbt-guru" | "langganan-sekolah" | "finance" | "pembayaran" | "email" | "backup" | "transaksi" | "ranking" | "master" | "testimoni" | "video" | "setting" | "audit" | "verifikasi" | "profil" | "monitoring";
+type AdminView = "ringkasan" | "users" | "katalog" | "cbt" | "cbt-pengaturan" | "cbt-guru" | "sekolah" | "langganan-sekolah" | "finance" | "pembayaran" | "email" | "backup" | "transaksi" | "ranking" | "master" | "testimoni" | "video" | "setting" | "audit" | "verifikasi" | "profil" | "monitoring";
 type Dialog = { kind: "user"; item?: User } | { kind: "package"; item?: AdminPackage; defaultExamType?: "sell" | "cbt" } | { kind: "question"; item?: AdminQuestion } | { kind: "master"; category: MasterCategory; item?: MasterItem } | null;
 type DialogSubmit = { form: FormData } | { bundle: PackageBundleCreate } | { update: { form: FormData; exam: ExamEntry } };
 const money = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
@@ -60,11 +61,11 @@ const masterCategories: MasterCategory[] = ["mapel", "jenjang", "tahun-ajaran", 
 
 const statusLabel = (status: Status) => (status === "active" ? "Aktif" : "Nonaktif");
 const userRoleLabel = (role: User["role"]) => role === "student" ? "Siswa" : role === "teacher" ? "Guru" : role === "owner" ? "Pemilik" : role === "finance" ? "Finance" : role === "affiliate" ? "Affiliate" : "Operator";
-const adminViewLabels: Record<AdminView, string> = { ringkasan:"Ringkasan", users:"Kelola User", katalog:"Katalog Paket Soal", cbt:"Bank Soal CBT", "cbt-pengaturan":"Pengaturan CBT", "cbt-guru":"CBT Guru", "langganan-sekolah":"Langganan Sekolah", finance:"Finance", pembayaran:"Integrasi Pembayaran", email:"Pengaturan Email", backup:"Backup & Restore", setting:"Pengaturan Sistem", master:"Master Data", transaksi:"Transaksi", ranking:"Ranking", testimoni:"Testimoni", video:"Menu Video", audit:"Audit Log", verifikasi:"Verifikasi Guru", profil:"Profil", monitoring:"Monitoring" };
+const adminViewLabels: Record<AdminView, string> = { ringkasan:"Ringkasan", users:"Kelola User", katalog:"Katalog Paket Soal", cbt:"Bank Soal CBT", "cbt-pengaturan":"Pengaturan CBT", "cbt-guru":"CBT Guru", sekolah:"Kelola Sekolah", "langganan-sekolah":"Langganan Sekolah", finance:"Finance", pembayaran:"Integrasi Pembayaran", email:"Pengaturan Email", backup:"Backup & Restore", setting:"Pengaturan Sistem", master:"Master Data", transaksi:"Transaksi", ranking:"Ranking", testimoni:"Testimoni", video:"Menu Video", audit:"Audit Log", verifikasi:"Verifikasi Guru", profil:"Profil", monitoring:"Monitoring" };
 const sidebarGroups: Array<{ name: string; views: AdminView[] }> = [
   { name: "Konten", views: ["katalog", "cbt", "cbt-pengaturan", "master"] },
   { name: "Interaksi", views: ["ranking", "testimoni", "video"] },
-  { name: "Pengguna", views: ["users", "verifikasi", "cbt-guru", "langganan-sekolah"] },
+  { name: "Pengguna", views: ["users", "verifikasi", "cbt-guru", "sekolah", "langganan-sekolah"] },
   { name: "Keuangan", views: ["finance", "transaksi", "pembayaran"] },
   { name: "Sistem", views: ["setting", "email", "backup", "audit", "monitoring"] },
 ];
@@ -99,10 +100,10 @@ function EyeOffIcon() {
 export default function AdminDashboard({ user, onLogout, loggingOut, onUserUpdate }: { user: User; onLogout: () => void; loggingOut: boolean; onUserUpdate?: (u: User) => void }) {
   const role = user.role;
   const allowedViews: AdminView[] = role === "owner"
-    ? ["ringkasan", "users", "katalog", "cbt", "cbt-pengaturan", "cbt-guru", "langganan-sekolah", "finance", "pembayaran", "email", "backup", "master", "transaksi", "ranking", "testimoni", "video", "setting", "audit", "verifikasi", "profil", "monitoring"]
+    ? ["ringkasan", "users", "katalog", "cbt", "cbt-pengaturan", "cbt-guru", "sekolah", "langganan-sekolah", "finance", "pembayaran", "email", "backup", "master", "transaksi", "ranking", "testimoni", "video", "setting", "audit", "verifikasi", "profil", "monitoring"]
     : role === "finance"
       ? ["finance", "transaksi", "profil"]
-      : ["ringkasan", "katalog", "cbt", "cbt-pengaturan", "cbt-guru", "langganan-sekolah", "master", "transaksi", "ranking", "testimoni", "video", "setting", "verifikasi", "profil", "monitoring"];
+      : ["ringkasan", "katalog", "cbt", "cbt-pengaturan", "cbt-guru", "sekolah", "langganan-sekolah", "master", "transaksi", "ranking", "testimoni", "video", "setting", "verifikasi", "profil", "monitoring"];
   const [view, setView] = useState<AdminView>(allowedViews[0]);
   useEffect(() => {
     if (view !== "monitoring") return;
@@ -652,6 +653,7 @@ Masukkan alasan refund (wajib):`, "");
         <div className="pagination-row"><button className="table-action" disabled={verifications.page<=1||saving!==""} onClick={()=>setVerifPage((p)=>Math.max(1,p-1))}>‹ Sebelumnya</button><span className="muted">Hal {verifications.page} · {verifications.total} guru</span><button className="table-action" disabled={verifications.page*verifications.count>=verifications.total||saving!==""} onClick={()=>setVerifPage((p)=>p+1)}>Berikutnya ›</button></div>
       </section>}
       {effectiveView==="cbt-guru" && <CBTAccessAdminPanel/>}
+      {effectiveView==="sekolah" && <SchoolRegistrationAdminPanel onViewSubscriptions={()=>setView("langganan-sekolah")}/>}
       {effectiveView==="langganan-sekolah" && <SchoolSubscriptionAdminPanel/>}
       {effectiveView==="monitoring" && <section className="admin-view"><div className="admin-view-header"><div><p className="eyebrow">Monitoring</p><h2>Status server & aplikasi</h2><p className="muted">Data diperbarui tiap 10 detik dari backend.</p></div></div><div className="admin-stats"><Stat label="Total request" value={Number(monitoringData?.requests_total ?? 0)} /><Stat label="Error 5xx" value={Number(monitoringData?.errors_5xx_total ?? 0)} /><Stat label="In-flight" value={Number(monitoringData?.in_flight ?? 0)} /><Stat label="Goroutine" value={Number(monitoringData?.goroutines ?? 0)} /></div><div className="card"><p className="muted">Memori sistem: {monitoringData?.sys_memory_used_bytes ? `${(Number(monitoringData.sys_memory_used_bytes)/1024/1024/1024).toFixed(2)} GB terpakai / ${(Number(monitoringData.sys_memory_total_bytes)/1024/1024/1024).toFixed(2)} GB total (bebas ${(Number(monitoringData.sys_memory_free_bytes)/1024/1024/1024).toFixed(2)} GB)` : "-"} · Memori backend: {monitoringData?.memory_bytes ? `${(Number(monitoringData.memory_bytes)/1024/1024).toFixed(1)} MB` : "-"}</p><p className="muted">CPU total: {monitoringData?.cpu_seconds_total ? Number(monitoringData.cpu_seconds_total).toFixed(1) : "-"}s · Goroutine: {String(monitoringData?.goroutines ?? "-")}</p><p className="muted">DB: {Number(monitoringData?.db_acquired_conns ?? 0)}/{Number(monitoringData?.db_max_conns ?? 0)} koneksi aktif (idle {Number(monitoringData?.db_idle_conns ?? 0)}) · Redis: {String(monitoringData?.redis_ping ?? "-")}</p><p className="muted">Disk: {monitoringData?.disk_free_bytes ? `${(Number(monitoringData.disk_free_bytes)/1024/1024/1024).toFixed(2)} GB bebas` : "-"}</p><p className="muted">Untuk grafik detail, gunakan Grafana (stack observability).</p>{process.env.NEXT_PUBLIC_GRAFANA_URL && <iframe src={`${process.env.NEXT_PUBLIC_GRAFANA_URL}/d/tka-monitoring/tka-monitoring-ujian?orgId=1&kiosk`} title="Grafana" style={{width:"100%",height:600,border:0,borderRadius:12,marginTop:12}}/>}</div></section>}
       {effectiveView==="profil" && <section className="admin-view"><div className="admin-view-header"><div><p className="eyebrow">Profil</p><h2>Informasi akun</h2></div></div><ProfileEditor user={user} onUpdated={onUserUpdate} /></section>}

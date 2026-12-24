@@ -417,6 +417,10 @@ func (s *SchoolServiceImpl) ListSubscriptions(ctx context.Context) ([]domain.Sch
 	return s.repository.ListSubscriptions(ctx)
 }
 
+func (s *SchoolServiceImpl) ListRegistrations(ctx context.Context) ([]domain.SchoolRegistrationEntry, error) {
+	return s.repository.ListRegistrations(ctx)
+}
+
 func (s *SchoolServiceImpl) SetSubscription(ctx context.Context, actorID, schoolID string, input domain.SchoolSubscriptionInput) error {
 	input.PlanName = strings.TrimSpace(input.PlanName)
 	if !validUUID(schoolID) || input.PlanName == "" || utf8.RuneCountInString(input.PlanName) > 120 ||

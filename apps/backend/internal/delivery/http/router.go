@@ -224,6 +224,7 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 				if opts.School != nil {
 					schoolAdminHandler := handler.NewSchoolHandler(opts.School, logger)
 					router.Get("/school-subscriptions", schoolAdminHandler.ListSubscriptions)
+					router.Get("/school-registrations", schoolAdminHandler.ListRegistrations)
 					router.Put("/school-subscriptions/{schoolID}", schoolAdminHandler.SetSubscription)
 					router.Patch("/schools/{schoolID}/status", schoolAdminHandler.SetSchoolStatus)
 					router.Patch("/schools/{schoolID}/branding-lock", schoolAdminHandler.SetSchoolBrandingLock)
