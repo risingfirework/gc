@@ -341,6 +341,7 @@ class _InlineFormSheetState extends ConsumerState<InlineFormSheet> {
     error: _error,
     saving: _saving,
     onSubmit: _submit,
+    submitLabel: widget.submitLabel,
     children: [
       if (widget.note != null) ...[
         Text(widget.note!),

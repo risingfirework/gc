@@ -195,14 +195,14 @@ void main() {
     expect(info.emailVerified, isFalse);
     expect(info.statusLabel, 'Menunggu pemeriksaan');
   });
-  testWidgets('staf tanpa sekolah & bukan guru tidak crash bottom-nav', (
+  testWidgets('staf tanpa akses apa pun tidak crash bottom-nav', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1080, 3200);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      _wrap(const RoleDashboard(), _FakeOwnerNoSchoolApi()),
+      _wrap(const RoleDashboard(), _FakeOwnerNoSchoolApi(role: 'affiliate')),
     );
     await tester.pumpAndSettle();
     // NavigationBar butuh >=2 destination; satu tab harus tanpa bottom-nav.
@@ -210,10 +210,27 @@ void main() {
     expect(find.text('Akun'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('owner dapat tab Admin walau tanpa sekolah', (tester) async {
+    tester.view.physicalSize = const Size(1080, 3200);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _wrap(const RoleDashboard(), _FakeOwnerNoSchoolApi()),
+    );
+    await tester.pumpAndSettle();
+    // Owner kini punya dua tab: Admin + Akun (tidak crash).
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Admin'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
 }
 
-/// Owner platform tanpa keanggotaan sekolah apa pun dan bukan guru.
+/// Akun platform tanpa keanggotaan sekolah apa pun dan bukan guru.
 class _FakeOwnerNoSchoolApi extends ApiClient {
+  _FakeOwnerNoSchoolApi({this.role = 'owner'});
+  final String role;
+
   @override
   Future<Map<String, dynamic>> get(
     String path, {
@@ -226,13 +243,25 @@ class _FakeOwnerNoSchoolApi extends ApiClient {
           'id': 'u-9',
           'name': 'Owner',
           'email': 'owner@example.test',
-          'role': 'owner',
+          'role': role,
           'email_verified': true,
         },
       };
     }
     if (path == '/schools') return {'schools': const []};
     if (path == '/notifications/unread-count') return {'unread_count': 0};
+    if (path == '/admin/dashboard') {
+      return {
+        'overview': {
+          'total_users': 1,
+          'total_students': 0,
+          'total_packages': 0,
+          'total_exams': 0,
+          'total_transactions': 0,
+          'paid_transactions': 0,
+        },
+      };
+    }
     throw StateError('Unexpected GET $path');
   }
 }

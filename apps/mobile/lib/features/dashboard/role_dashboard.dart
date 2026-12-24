@@ -6,6 +6,8 @@ import '../auth/login_screen.dart';
 import '../notifications/notifications_button.dart';
 import '../eraport/eraport_screens.dart';
 import '../eraport/school_report_screen.dart';
+import '../platform/platform_repository.dart';
+import '../platform/platform_screens.dart';
 import '../school/school_admin_screens.dart';
 import '../school/school_import_screen.dart';
 import '../teacher/cbt_access_screen.dart';
@@ -201,6 +203,12 @@ class _StaffDashboardState extends State<_StaffDashboard> {
           icon: Icons.cast_for_education_outlined,
           body: const _TeacherTab(),
         ),
+      if (platformAdminRoles.contains(widget.account.role))
+        _NavTab(
+          label: 'Admin',
+          icon: Icons.shield_outlined,
+          body: PlatformAdminScreen(role: widget.account.role),
+        ),
       _NavTab(
         label: 'Akun',
         icon: Icons.person_outline,
@@ -210,6 +218,9 @@ class _StaffDashboardState extends State<_StaffDashboard> {
               ? (isTeacher
                     ? 'Belum ada keanggotaan sekolah aktif sebagai guru atau '
                           'pengelola.'
+                    : platformAdminRoles.contains(widget.account.role)
+                    ? 'Kelola platform lewat tab Admin; sebagian menu lain '
+                          'tersedia di web.'
                     : 'Menu untuk peran akun ini belum tersedia di Android. '
                           'Gunakan web.')
               : null,

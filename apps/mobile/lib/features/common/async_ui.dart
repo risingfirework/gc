@@ -124,6 +124,7 @@ class FormSheet extends StatelessWidget {
     required this.saving,
     required this.children,
     this.onSubmit,
+    this.submitLabel = 'Simpan',
   });
 
   final String title;
@@ -131,6 +132,7 @@ class FormSheet extends StatelessWidget {
   final bool saving;
   final List<Widget> children;
   final VoidCallback? onSubmit;
+  final String submitLabel;
 
   @override
   Widget build(BuildContext context) => SafeArea(
@@ -154,7 +156,7 @@ class FormSheet extends StatelessWidget {
             const SizedBox(height: 12),
             FilledButton(
               onPressed: saving ? null : onSubmit,
-              child: Text(saving ? 'Menyimpan...' : 'Simpan'),
+              child: Text(saving ? 'Menyimpan...' : submitLabel),
             ),
           ],
         ],
