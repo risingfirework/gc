@@ -2,12 +2,15 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"golang.org/x/crypto/bcrypt"
 
 	"tka/apps/backend/internal/domain"
 )
@@ -18,6 +21,7 @@ var (
 	schoolSubjectCodePattern  = regexp.MustCompile(`^[A-Z0-9_-]+$`)
 	schoolSlugPattern         = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$`)
 	schoolDomainPattern       = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
+	schoolNPSNPattern         = regexp.MustCompile(`^[0-9]{6,10}$`)
 )
 
 // normalizeSchoolHostname membuang port dan scheme dari nilai Host.
@@ -110,6 +114,60 @@ func (s *SchoolServiceImpl) Create(ctx context.Context, actorID string, input do
 		return nil, domain.ErrInvalidSchoolRequest
 	}
 	return s.repository.Create(ctx, input, actorID)
+}
+
+func (s *SchoolServiceImpl) RegisterSchool(ctx context.Context, input domain.SchoolRegistrationRequest) (*domain.SchoolRegistrationResult, error) {
+	schoolName := strings.TrimSpace(input.SchoolName)
+	if schoolName == "" || len(schoolName) > 200 {
+		return nil, domain.ErrInvalidSchoolRequest
+	}
+	npsn := strings.TrimSpace(input.NPSN)
+	if npsn != "" && !schoolNPSNPattern.MatchString(npsn) {
+		return nil, domain.ErrInvalidSchoolRequest
+	}
+	contactName := strings.TrimSpace(input.ContactName)
+	if contactName == "" || len(contactName) > 120 {
+		return nil, domain.ErrInvalidSchoolRequest
+	}
+	email, err := normalizeEmail(input.Email)
+	if err != nil {
+		return nil, domain.ErrInvalidSchoolRequest
+	}
+	if err := validatePasswordForEmail(input.Password, email); err != nil {
+		return nil, err
+	}
+	level, err := normalizeSchoolLevel(input.SchoolLevel)
+	if err != nil {
+		return nil, domain.ErrInvalidSchoolRequest
+	}
+	schoolEmail := ""
+	if raw := strings.TrimSpace(input.SchoolEmail); raw != "" {
+		schoolEmail, err = normalizeEmail(raw)
+		if err != nil {
+			return nil, domain.ErrInvalidSchoolRequest
+		}
+	} else {
+		schoolEmail = email
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(input.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, fmt.Errorf("hash password: %w", err)
+	}
+	school, err := s.repository.RegisterSchool(ctx, domain.SchoolRegistrationRecord{
+		SchoolName:   schoolName,
+		NPSN:         npsn,
+		Address:      strings.TrimSpace(input.Address),
+		Phone:        strings.TrimSpace(input.Phone),
+		SchoolEmail:  schoolEmail,
+		ContactName:  contactName,
+		Email:        email,
+		PasswordHash: string(hash),
+		SchoolLevel:  level,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &domain.SchoolRegistrationResult{SchoolID: school.ID, Status: school.Status}, nil
 }
 
 func (s *SchoolServiceImpl) List(ctx context.Context, actorID string) ([]domain.School, error) {

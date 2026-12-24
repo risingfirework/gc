@@ -20,6 +20,31 @@ func NewSchoolHandler(service domain.SchoolService, logger *slog.Logger) *School
 	return &SchoolHandler{service: service, logger: logger}
 }
 
+// Register menangani pendaftaran sekolah mandiri (self-service, publik).
+// Akun kontak dibuat sebagai guru sekaligus operator sekolah berstatus
+// "pending"; akses area sekolah baru terbuka setelah owner menyetujui.
+func (h *SchoolHandler) Register(w http.ResponseWriter, r *http.Request) {
+	var input domain.SchoolRegistrationRequest
+	if decodeJSON(w, r, &input) != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	result, err := h.service.RegisterSchool(r.Context(), input)
+	switch {
+	case errors.Is(err, domain.ErrInvalidSchoolRequest), errors.Is(err, domain.ErrInvalidInput):
+		writeError(w, http.StatusUnprocessableEntity, "periksa kembali isian formulir")
+	case errors.Is(err, domain.ErrEmailAlreadyExists):
+		writeError(w, http.StatusConflict, "email sudah terdaftar, gunakan email lain atau masuk lalu hubungi kami")
+	case errors.Is(err, domain.ErrSchoolExists):
+		writeError(w, http.StatusConflict, "NPSN sudah terdaftar")
+	case err != nil:
+		h.logger.ErrorContext(r.Context(), "register school", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+	default:
+		writeJSON(w, http.StatusCreated, map[string]any{"registration": result})
+	}
+}
+
 func (h *SchoolHandler) Create(w http.ResponseWriter, r *http.Request) {
 	var input domain.CreateSchoolRequest
 	if decodeJSON(w, r, &input) != nil {

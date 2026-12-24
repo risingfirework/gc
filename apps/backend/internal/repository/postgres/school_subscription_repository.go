@@ -137,6 +137,7 @@ func (r *SchoolRepository) SetSchoolStatus(ctx context.Context, actorID, schoolI
 	allowed := (current == "active" && (status == "suspended" || status == "archived")) ||
 		(current == "suspended" && (status == "active" || status == "archived")) ||
 		(current == "archived" && status == "active") ||
+		(current == "pending" && (status == "active" || status == "archived")) ||
 		(current == status)
 	if !allowed {
 		return domain.ErrInvalidSchoolStatus

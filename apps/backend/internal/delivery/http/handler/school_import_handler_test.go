@@ -20,6 +20,10 @@ func (s *schoolImportServiceStub) Create(context.Context, string, domain.CreateS
 	return nil, nil
 }
 
+func (s *schoolImportServiceStub) RegisterSchool(context.Context, domain.SchoolRegistrationRequest) (*domain.SchoolRegistrationResult, error) {
+	return nil, nil
+}
+
 func (s *schoolImportServiceStub) List(context.Context, string) ([]domain.School, error) {
 	return nil, nil
 }

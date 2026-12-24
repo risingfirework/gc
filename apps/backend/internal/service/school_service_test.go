@@ -11,18 +11,24 @@ import (
 )
 
 type schoolRepositoryStub struct {
-	createInput   domain.CreateSchoolRequest
-	brandingInput domain.UpdateSchoolBrandingRequest
-	yearInput     domain.CreateAcademicYearRequest
-	canManageErr  error
-	activePlan    bool
-	brandCalls    int
-	brandValue    *domain.SchoolBranding
+	createInput    domain.CreateSchoolRequest
+	registerRecord domain.SchoolRegistrationRecord
+	brandingInput  domain.UpdateSchoolBrandingRequest
+	yearInput      domain.CreateAcademicYearRequest
+	canManageErr   error
+	activePlan     bool
+	brandCalls     int
+	brandValue     *domain.SchoolBranding
 }
 
 func (s *schoolRepositoryStub) Create(_ context.Context, input domain.CreateSchoolRequest, _ string) (*domain.School, error) {
 	s.createInput = input
 	return &domain.School{Name: input.Name}, nil
+}
+
+func (s *schoolRepositoryStub) RegisterSchool(_ context.Context, record domain.SchoolRegistrationRecord) (*domain.School, error) {
+	s.registerRecord = record
+	return &domain.School{ID: "school-new", Name: record.SchoolName, Status: "pending"}, nil
 }
 
 func (s *schoolRepositoryStub) ListForUser(context.Context, string) ([]domain.School, error) {
@@ -194,6 +200,51 @@ func TestSchoolServiceUpdateBrandingNormalizesAndValidatesInput(t *testing.T) {
 		if _, err := service.UpdateBranding(context.Background(), "operator-id", "school-id", invalid); err != domain.ErrInvalidSchoolRequest {
 			t.Errorf("UpdateBranding(%+v) error = %v, want %v", invalid, err, domain.ErrInvalidSchoolRequest)
 		}
+	}
+}
+
+func TestSchoolServiceRegisterSchoolValidatesAndNormalizes(t *testing.T) {
+	repository := &schoolRepositoryStub{}
+	service := NewSchoolService(repository)
+
+	result, err := service.RegisterSchool(context.Background(), domain.SchoolRegistrationRequest{
+		SchoolName:  "  SMAN 1 Contoh  ",
+		NPSN:        " 20100001 ",
+		Email:       " PJK@Contoh.Test ",
+		Password:    "KataSandiKuat123",
+		SchoolLevel: "sma",
+		ContactName: "  Budi  ",
+	})
+	if err != nil {
+		t.Fatalf("RegisterSchool() error = %v", err)
+	}
+	if result.Status != "pending" {
+		t.Fatalf("registration status = %q, want pending", result.Status)
+	}
+	record := repository.registerRecord
+	if record.SchoolName != "SMAN 1 Contoh" || record.NPSN != "20100001" ||
+		record.Email != "pjk@contoh.test" || record.ContactName != "Budi" ||
+		record.SchoolLevel != "SMA" {
+		t.Fatalf("record not normalized: %+v", record)
+	}
+	if record.PasswordHash == "" || record.PasswordHash == "KataSandiKuat123" {
+		t.Fatalf("password hash missing or plaintext: %q", record.PasswordHash)
+	}
+	if record.SchoolEmail != "pjk@contoh.test" {
+		t.Fatalf("school email fallback = %q, want contact email", record.SchoolEmail)
+	}
+
+	if _, err := service.RegisterSchool(context.Background(), domain.SchoolRegistrationRequest{
+		SchoolName: "X", Email: "a@b.test", Password: "KataSandiKuat123",
+		SchoolLevel: "SMA", ContactName: "Y", NPSN: "12ab",
+	}); !errors.Is(err, domain.ErrInvalidSchoolRequest) {
+		t.Fatalf("invalid NPSN error = %v, want ErrInvalidSchoolRequest", err)
+	}
+	if _, err := service.RegisterSchool(context.Background(), domain.SchoolRegistrationRequest{
+		SchoolName: "X", Email: "b@b.test", Password: "pendek",
+		SchoolLevel: "SMA", ContactName: "Y",
+	}); !errors.Is(err, domain.ErrInvalidInput) {
+		t.Fatalf("weak password error = %v, want ErrInvalidInput", err)
 	}
 }
 

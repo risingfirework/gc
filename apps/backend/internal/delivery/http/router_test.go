@@ -63,6 +63,9 @@ func (deniedSchoolRouterStub) GetMembership(context.Context, string, string) (*d
 func (schoolRouterStub) Create(context.Context, string, domain.CreateSchoolRequest) (*domain.School, error) {
 	return nil, nil
 }
+func (schoolRouterStub) RegisterSchool(context.Context, domain.SchoolRegistrationRequest) (*domain.SchoolRegistrationResult, error) {
+	return nil, nil
+}
 func (schoolRouterStub) List(context.Context, string) ([]domain.School, error) {
 	return nil, nil
 }

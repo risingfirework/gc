@@ -313,6 +313,13 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 	if opts.School != nil {
 		schoolHandler := handler.NewSchoolHandler(opts.School, logger)
 		router.Get("/api/v1/school-branding", schoolHandler.PublicBranding)
+		// Pendaftaran sekolah mandiri (publik): dibatasi per IP memakai
+		// jendela rate limit registrasi agar tidak dapat dibanjiri.
+		registrationLimit := func(next http.Handler) http.Handler { return next }
+		if opts.RateLimiter != nil {
+			registrationLimit = middleware.RateLimit(opts.RateLimiter, defaultInt(opts.RegisterRateLimit, defaultInt(opts.LoginRateLimit, 10)), positiveWindow(opts.RegisterRateWindow, positiveWindow(opts.LoginRateWindow, 15*time.Minute)), logger, opts.TrustProxy)
+		}
+		router.With(registrationLimit).Post("/api/v1/school-registration", schoolHandler.Register)
 		academicYearHandler := handler.NewSchoolAcademicYearHandler(opts.School, logger)
 		schoolClassHandler := handler.NewSchoolClassHandler(opts.School, logger)
 		schoolSubjectHandler := handler.NewSchoolSubjectHandler(opts.School, logger)

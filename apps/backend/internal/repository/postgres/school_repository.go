@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -47,6 +48,58 @@ func (r *SchoolRepository) Create(ctx context.Context, input domain.CreateSchool
 		return nil, mapSchoolError(err)
 	}
 	if err = insertTenantAuditLog(ctx, tx, school.ID, operatorID, "school_created", "school", school.ID, map[string]string{
+		"name": school.Name,
+	}); err != nil {
+		return nil, err
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return &school, nil
+}
+
+func (r *SchoolRepository) RegisterSchool(ctx context.Context, record domain.SchoolRegistrationRecord) (*domain.School, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var userID string
+	err = tx.QueryRow(ctx, `
+		INSERT INTO users (email, password_hash, role, school_level, name)
+		VALUES ($1, $2, 'teacher', $3, $4)
+		RETURNING id
+	`, record.Email, record.PasswordHash, record.SchoolLevel, record.ContactName).Scan(&userID)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" &&
+			(pgErr.ConstraintName == "users_email_lower_uidx" ||
+				strings.Contains(pgErr.Message, "users_email_lower_uidx")) {
+			return nil, domain.ErrEmailAlreadyExists
+		}
+		return nil, fmt.Errorf("register school operator: %w", err)
+	}
+
+	var school domain.School
+	err = tx.QueryRow(ctx, `
+		INSERT INTO schools (name, npsn, address, phone, email, status)
+		VALUES ($1, NULLIF($2, ''), $3, $4, $5, 'pending')
+		RETURNING id, name, COALESCE(slug, ''), COALESCE(npsn, ''), address, phone, email, logo_url, primary_color, status, created_at, updated_at
+	`, record.SchoolName, record.NPSN, record.Address, record.Phone, record.SchoolEmail).Scan(
+		&school.ID, &school.Name, &school.Slug, &school.NPSN, &school.Address,
+		&school.Phone, &school.Email, &school.LogoURL, &school.PrimaryColor, &school.Status, &school.CreatedAt, &school.UpdatedAt,
+	)
+	if err != nil {
+		return nil, mapSchoolError(err)
+	}
+	if _, err = tx.Exec(ctx, `
+		INSERT INTO school_memberships (school_id, user_id, role)
+		VALUES ($1, $2, 'operator')
+	`, school.ID, userID); err != nil {
+		return nil, mapSchoolError(err)
+	}
+	if err = insertTenantAuditLog(ctx, tx, school.ID, userID, "school_registered", "school", school.ID, map[string]string{
 		"name": school.Name,
 	}); err != nil {
 		return nil, err

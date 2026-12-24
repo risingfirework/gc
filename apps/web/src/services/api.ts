@@ -384,6 +384,9 @@ export const api = {
   async twoFactorEnable(code: string, password: string) { return (await http.post<{ totp_enabled: boolean }>("/auth/2fa/enable", { code, password })).data; },
   async twoFactorDisable(code: string, password: string) { return (await http.post<{ totp_enabled: boolean }>("/auth/2fa/disable", { code, password })).data; },
   async forgotPassword(email:string) { return (await http.post<{message:string;reset_url?:string}>("/auth/forgot-password", {email})).data; },
+  async registerSchool(input: { school_name: string; npsn: string; address: string; phone: string; school_email: string; contact_name: string; email: string; password: string; school_level: User["school_level"] }) {
+    return (await http.post<{ registration: { school_id: string; status: string } }>("/school-registration", input)).data.registration;
+  },
   async resetPassword(token:string,newPassword:string) { return (await http.post<{message:string}>("/auth/reset-password", {token,new_password:newPassword})).data; },
   async loginWithGoogle(idToken: string, schoolLevel?: User["school_level"]) {
     const response = (await http.post<LoginResponse>("/auth/google", { id_token: idToken, school_level: schoolLevel, device_id: getDeviceID() })).data;

@@ -205,6 +205,41 @@ type AddSchoolMemberRequest struct {
 	Role   string `json:"role"`
 }
 
+// SchoolRegistrationRequest adalah isian formulir pendaftaran sekolah mandiri
+// (self-service). Sekolah dibuat berstatus "pending" sampai disetujui owner.
+type SchoolRegistrationRequest struct {
+	SchoolName  string `json:"school_name"`
+	NPSN        string `json:"npsn"`
+	Address     string `json:"address"`
+	Phone       string `json:"phone"`
+	SchoolEmail string `json:"school_email"`
+	ContactName string `json:"contact_name"`
+	Email       string `json:"email"`
+	Password    string `json:"password"`
+	SchoolLevel string `json:"school_level"`
+}
+
+// SchoolRegistrationRecord adalah hasil validasi + hash kata sandi yang
+// siap dieksekusi repository dalam satu transaksi.
+type SchoolRegistrationRecord struct {
+	SchoolName   string
+	NPSN         string
+	Address      string
+	Phone        string
+	SchoolEmail  string
+	ContactName  string
+	Email        string
+	PasswordHash string
+	SchoolLevel  string
+}
+
+// SchoolRegistrationResult menandai keberhasilan pendaftaran yang menunggu
+// persetujuan operator platform.
+type SchoolRegistrationResult struct {
+	SchoolID string `json:"school_id"`
+	Status   string `json:"status"`
+}
+
 type SchoolSubscription struct {
 	SchoolID       string     `json:"school_id"`
 	SchoolName     string     `json:"school_name"`
@@ -268,6 +303,7 @@ type ReconcileSchoolInvoiceInput struct {
 
 type SchoolRepository interface {
 	Create(ctx context.Context, input CreateSchoolRequest, operatorID string) (*School, error)
+	RegisterSchool(ctx context.Context, record SchoolRegistrationRecord) (*School, error)
 	ListForUser(ctx context.Context, userID string) ([]School, error)
 	GetMembership(ctx context.Context, userID, schoolID string) (*SchoolMembership, error)
 	ListAcademicYears(ctx context.Context, actorID, schoolID string) ([]AcademicYear, error)
@@ -307,6 +343,7 @@ type SchoolRepository interface {
 
 type SchoolService interface {
 	Create(ctx context.Context, actorID string, input CreateSchoolRequest) (*School, error)
+	RegisterSchool(ctx context.Context, input SchoolRegistrationRequest) (*SchoolRegistrationResult, error)
 	List(ctx context.Context, actorID string) ([]School, error)
 	GetMembership(ctx context.Context, actorID, schoolID string) (*SchoolMembership, error)
 	ListAcademicYears(ctx context.Context, actorID, schoolID string) ([]AcademicYear, error)

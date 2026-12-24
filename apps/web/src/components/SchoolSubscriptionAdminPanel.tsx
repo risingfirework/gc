@@ -199,15 +199,17 @@ export default function SchoolSubscriptionAdminPanel() {
       <thead><tr><th>Sekolah</th><th>Status</th><th>Paket</th><th>Siswa aktif</th><th>Guru aktif</th><th>Berakhir</th><th>Aksi</th></tr></thead>
       <tbody>{items.map((item) => <tr key={item.school_id}>
         <td>{item.school_name}</td>
-        <td>{item.status === "active" ? "Aktif" : item.status === "suspended" ? "Ditangguhkan" : "Diarsipkan"}</td>
+        <td>{item.status === "active" ? "Aktif" : item.status === "pending" ? "Menunggu persetujuan" : item.status === "suspended" ? "Ditangguhkan" : "Diarsipkan"}</td>
         <td>{item.configured ? item.plan_name : "Tanpa batas"}</td>
         <td>{item.students}{item.configured ? ` / ${item.student_limit}` : ""}</td>
         <td>{item.teachers}{item.configured ? ` / ${item.teacher_limit}` : ""}</td>
         <td>{item.expires_at ? new Date(item.expires_at).toLocaleString("id-ID") : "—"}</td>
         <td><button className="table-action" type="button" onClick={() => { setSelected(item); setError(""); setMessage(""); }}>Atur</button> <button className="table-action" type="button" onClick={() => openInvoices(item)}>Invoice</button> <button className="table-action" type="button" onClick={() => void openHistory(item)}>Riwayat</button>
-          {item.status !== "active" && <button className="table-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "active")}>Aktifkan</button>}
+          {item.status === "pending" && <button className="table-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "active")}>Setujui</button>}
+          {item.status === "pending" && <button className="danger-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "archived")}>Tolak</button>}
+          {item.status !== "active" && item.status !== "pending" && <button className="table-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "active")}>Aktifkan</button>}
           {item.status === "active" && <button className="table-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "suspended")}>Tangguhkan</button>}
-          {item.status !== "archived" && <button className="danger-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "archived")}>Arsipkan</button>}
+          {item.status !== "archived" && item.status !== "pending" && <button className="danger-action" type="button" disabled={saving} onClick={() => void setSchoolStatus(item, "archived")}>Arsipkan</button>}
           <button className="table-action" type="button" disabled={saving} onClick={() => void toggleBrandingLock(item)}>{item.branding_locked ? "Buka kunci branding" : "Kunci branding"}</button>
         </td>
       </tr>)}</tbody>

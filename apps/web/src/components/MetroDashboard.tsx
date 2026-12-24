@@ -30,7 +30,8 @@ type IconName =
   | "phone"
   | "map"
   | "instagram"
-  | "youtube";
+  | "youtube"
+  | "school";
 
 const iconPaths: Record<IconName, ReactNode> = {
   rocket: <><path d="M5 15c-1.5 1.5-2 5-2 5s3.5-.5 5-2c.8-.8.8-2.2 0-3-.8-.8-2.2-.8-3 0Z" /><path d="M14.5 4.5C17 2 20 2.5 20 2.5s.5 3-2 5.5l-6.5 6.5-3.5-3.5 6.5-6.5Z" /><path d="m9 15-1.5 1.5M13 6l5 5" /></>,
@@ -55,6 +56,7 @@ const iconPaths: Record<IconName, ReactNode> = {
   map: <><path d="M12 21s7-5.4 7-11a7 7 0 1 0-14 0c0 5.6 7 11 7 11Z" /><circle cx="12" cy="10" r="2.5" /></>,
   instagram: <><rect x="3" y="3" width="18" height="18" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.5" cy="6.5" r="0.8" fill="currentColor" stroke="none" /></>,
   youtube: <><rect x="2.5" y="6" width="19" height="12" rx="4" /><path d="m10 9.5 5 2.5-5 2.5v-5Z" /></>,
+  school: <><path d="M3 21h18" /><path d="M5 21V10l7-5 7 5v11" /><path d="M10 21v-5h4v5" /><path d="M12 2v3" /></>,
 };
 
 function Icon({ name }: { name: IconName }) {
@@ -471,6 +473,7 @@ export default function MetroDashboard() {
           </div>
           <div className={styles.commandActions}>
             <button type="button" className={styles.primaryButton} onClick={goAuth}><Icon name="bolt" />{authed ? "Buka Dashboard" : "Mulai Tryout"}</button>
+            <a className={styles.ghostButton} href="/daftar-sekolah"><Icon name="school" />Daftar Sekolah</a>
             <button type="button" className={styles.ghostButton} onClick={() => setOpenModal("kontak")}><Icon name="chat" />Konsultasi Gratis</button>
             <button type="button" className={styles.ghostButton} onClick={() => setCompact((value) => !value)}><Icon name="settings" />{compact ? "Tampilan Normal" : "Pengaturan Tampilan"}</button>
           </div>
