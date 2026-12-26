@@ -434,6 +434,9 @@ export const api = {
   async adminSchoolRegistrations() {
     return (await http.get<{ registrations: SchoolRegistrationEntry[] }>("/admin/school-registrations")).data.registrations ?? [];
   },
+  async createSchool(input: { name: string; npsn: string; address: string; phone: string; email: string }) {
+    return (await http.post<{ school: { id: string; name: string } }>("/schools", input)).data.school;
+  },
   async setAdminSchoolSubscription(schoolID: string, input: SchoolSubscriptionInput) {
     await http.put(`/admin/school-subscriptions/${schoolID}`, input);
   },

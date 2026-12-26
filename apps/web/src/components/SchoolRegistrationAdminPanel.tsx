@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { api, SchoolRegistrationEntry } from "@/services/api";
 
 const statusLabel = (status: string) =>
@@ -19,6 +19,36 @@ export default function SchoolRegistrationAdminPanel({ onViewSubscriptions }: { 
   const [message, setMessage] = useState("");
   const [filter, setFilter] = useState<Filter>("pending");
   const [selected, setSelected] = useState<SchoolRegistrationEntry | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+
+  async function createSchool(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    const fields = new FormData(event.currentTarget);
+    const name = String(fields.get("name") ?? "").trim();
+    const npsn = String(fields.get("npsn") ?? "").trim();
+    if (!name) { setError("Nama sekolah wajib diisi."); return; }
+    if (npsn && !/^[0-9]{6,10}$/.test(npsn)) { setError("NPSN harus 6-10 digit angka."); return; }
+    setSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await api.createSchool({
+        name, npsn,
+        address: String(fields.get("address") ?? "").trim(),
+        phone: String(fields.get("phone") ?? "").trim(),
+        email: String(fields.get("email") ?? "").trim(),
+      });
+      setMessage(`Sekolah ${name} ditambahkan. Anda menjadi operatornya — atur paket di Langganan Sekolah, lalu sekolah bisa mengundang guru & siswa.`);
+      setShowCreate(false);
+      (event.currentTarget as HTMLFormElement).reset();
+      await reload();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Sekolah gagal ditambahkan.");
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const reload = async () => {
     try {
@@ -79,11 +109,25 @@ export default function SchoolRegistrationAdminPanel({ onViewSubscriptions }: { 
     <div className="admin-view-header"><div><p className="eyebrow">Sekolah</p><h2>Kelola Sekolah</h2>
       <p className="muted">Antrean pendaftaran sekolah mandiri lewat halaman /daftar-sekolah. Setujui untuk membuka portal sekolah, atau tolak bila data (NPSN, identitas) tidak valid. Paket &amp; invoice diatur di menu Langganan Sekolah. {pendingCount > 0 ? <b>{pendingCount} menunggu persetujuan.</b> : "Tidak ada antrean pending."}</p></div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <button className="button" type="button" onClick={() => { setShowCreate((v) => !v); setError(""); }}>+ Tambah Sekolah</button>
         <button className="button secondary" type="button" onClick={() => void reload()}>Muat ulang</button>
         {onViewSubscriptions && <button className="button secondary" type="button" onClick={onViewSubscriptions}>Langganan &amp; Invoice</button>}
       </div></div>
     {error && <p className="error" role="alert">{error}</p>}
     {message && <p role="status">{message}</p>}
+    {showCreate && <form className="card" onSubmit={createSchool}>
+      <h3>Tambah sekolah manual</h3>
+      <p className="muted">Untuk sekolah yang mendaftar lewat sales/kerja sama B2B (belum memakai formulir online). Administrator yang membuat akan menjadi operator sekolah, dan sekolah langsung berstatus aktif.</p>
+      <label>Nama sekolah<input name="name" maxLength={200} placeholder="Contoh: SMA Negeri 1 Bandung" required /></label>
+      <label>NPSN <span className="auth-optional">(opsional)</span><input name="npsn" inputMode="numeric" maxLength={10} placeholder="6-10 digit" /></label>
+      <label>Email sekolah <span className="auth-optional">(opsional)</span><input name="email" type="email" maxLength={320} /></label>
+      <label>Telepon <span className="auth-optional">(opsional)</span><input name="phone" maxLength={32} /></label>
+      <label>Alamat <span className="auth-optional">(opsional)</span><textarea name="address" rows={2} maxLength={500} /></label>
+      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+        <button className="button" disabled={saving}>{saving ? "Menyimpan..." : "Simpan"}</button>
+        <button className="button secondary" type="button" disabled={saving} onClick={() => setShowCreate(false)}>Batal</button>
+      </div>
+    </form>}
     <div className="full-auth-tabs">
       <button type="button" className={filter === "pending" ? "active" : ""} onClick={() => setFilter("pending")}>Menunggu ({pendingCount})</button>
       <button type="button" className={filter === "active" ? "active" : ""} onClick={() => setFilter("active")}>Diterima</button>
