@@ -65,7 +65,8 @@ const adminViewLabels: Record<AdminView, string> = { ringkasan:"Ringkasan", user
 const sidebarGroups: Array<{ name: string; views: AdminView[] }> = [
   { name: "Konten", views: ["katalog", "cbt", "cbt-pengaturan", "master"] },
   { name: "Interaksi", views: ["ranking", "testimoni", "video"] },
-  { name: "Pengguna", views: ["users", "verifikasi", "cbt-guru", "sekolah", "langganan-sekolah"] },
+  { name: "Pengguna", views: ["users", "verifikasi", "cbt-guru"] },
+  { name: "Sekolah", views: ["sekolah", "langganan-sekolah"] },
   { name: "Keuangan", views: ["finance", "transaksi", "pembayaran"] },
   { name: "Sistem", views: ["setting", "email", "backup", "audit", "monitoring"] },
 ];
@@ -214,7 +215,9 @@ export default function AdminDashboard({ user, onLogout, loggingOut, onUserUpdat
     setPkgExamPage(1);
     setPkgQuestionPage(1);
     const group = groupOfView(next);
+    // Sinkronkan accordion: hanya grup menu aktif yang terbuka.
     setOpenGroups(group ? new Set([group]) : new Set());
+    if (group) window.setTimeout(() => document.querySelector<HTMLButtonElement>('.admin-sidebar nav button.active')?.scrollIntoView({ block: "nearest" }), 0);
   };
 
   const reload = useCallback(async () => {
@@ -519,7 +522,9 @@ Masukkan alasan refund (wajib):`, "");
     const views = group.views.filter((key) => allowedViews.includes(key));
     if (views.length === 0) return null;
     const active = views.includes(effectiveView);
-    const open = openGroups.has(group.name) || active;
+    // Sekelompok terbuka hanya bila user membukanya (accordion tunggal);
+    // navigate() sudah membuka grup dari menu yang dipilih.
+    const open = openGroups.has(group.name);
     const renderSubMenu = views.map((key) => <button key={key} className={"sidebar-submenu" + (effectiveView===key ? " active" : "")} onClick={()=>navigate(key)}>{adminViewLabels[key]}</button>);
     return <div className="sidebar-group" key={group.name}><button type="button" className={"sidebar-group-head" + (active ? " active" : "")} aria-expanded={open} onClick={() => setOpenGroups((current) => { const next = new Set(current); if (next.has(group.name)) next.delete(group.name); else { next.clear(); next.add(group.name); } return next; })}>{group.name}<span className={"group-chevron" + (open ? " open" : "")}>{open ? "▲" : "▼"}</span></button>{open && renderSubMenu}</div>;
   })}
@@ -653,7 +658,7 @@ Masukkan alasan refund (wajib):`, "");
         <div className="pagination-row"><button className="table-action" disabled={verifications.page<=1||saving!==""} onClick={()=>setVerifPage((p)=>Math.max(1,p-1))}>‹ Sebelumnya</button><span className="muted">Hal {verifications.page} · {verifications.total} guru</span><button className="table-action" disabled={verifications.page*verifications.count>=verifications.total||saving!==""} onClick={()=>setVerifPage((p)=>p+1)}>Berikutnya ›</button></div>
       </section>}
       {effectiveView==="cbt-guru" && <CBTAccessAdminPanel/>}
-      {effectiveView==="sekolah" && <SchoolRegistrationAdminPanel onViewSubscriptions={()=>setView("langganan-sekolah")}/>}
+      {effectiveView==="sekolah" && <SchoolRegistrationAdminPanel onViewSubscriptions={()=>navigate("langganan-sekolah")}/>}
       {effectiveView==="langganan-sekolah" && <SchoolSubscriptionAdminPanel/>}
       {effectiveView==="monitoring" && <section className="admin-view"><div className="admin-view-header"><div><p className="eyebrow">Monitoring</p><h2>Status server & aplikasi</h2><p className="muted">Data diperbarui tiap 10 detik dari backend.</p></div></div><div className="admin-stats"><Stat label="Total request" value={Number(monitoringData?.requests_total ?? 0)} /><Stat label="Error 5xx" value={Number(monitoringData?.errors_5xx_total ?? 0)} /><Stat label="In-flight" value={Number(monitoringData?.in_flight ?? 0)} /><Stat label="Goroutine" value={Number(monitoringData?.goroutines ?? 0)} /></div><div className="card"><p className="muted">Memori sistem: {monitoringData?.sys_memory_used_bytes ? `${(Number(monitoringData.sys_memory_used_bytes)/1024/1024/1024).toFixed(2)} GB terpakai / ${(Number(monitoringData.sys_memory_total_bytes)/1024/1024/1024).toFixed(2)} GB total (bebas ${(Number(monitoringData.sys_memory_free_bytes)/1024/1024/1024).toFixed(2)} GB)` : "-"} · Memori backend: {monitoringData?.memory_bytes ? `${(Number(monitoringData.memory_bytes)/1024/1024).toFixed(1)} MB` : "-"}</p><p className="muted">CPU total: {monitoringData?.cpu_seconds_total ? Number(monitoringData.cpu_seconds_total).toFixed(1) : "-"}s · Goroutine: {String(monitoringData?.goroutines ?? "-")}</p><p className="muted">DB: {Number(monitoringData?.db_acquired_conns ?? 0)}/{Number(monitoringData?.db_max_conns ?? 0)} koneksi aktif (idle {Number(monitoringData?.db_idle_conns ?? 0)}) · Redis: {String(monitoringData?.redis_ping ?? "-")}</p><p className="muted">Disk: {monitoringData?.disk_free_bytes ? `${(Number(monitoringData.disk_free_bytes)/1024/1024/1024).toFixed(2)} GB bebas` : "-"}</p><p className="muted">Untuk grafik detail, gunakan Grafana (stack observability).</p>{process.env.NEXT_PUBLIC_GRAFANA_URL && <iframe src={`${process.env.NEXT_PUBLIC_GRAFANA_URL}/d/tka-monitoring/tka-monitoring-ujian?orgId=1&kiosk`} title="Grafana" style={{width:"100%",height:600,border:0,borderRadius:12,marginTop:12}}/>}</div></section>}
       {effectiveView==="profil" && <section className="admin-view"><div className="admin-view-header"><div><p className="eyebrow">Profil</p><h2>Informasi akun</h2></div></div><ProfileEditor user={user} onUpdated={onUserUpdate} /></section>}
