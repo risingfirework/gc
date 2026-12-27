@@ -328,6 +328,9 @@ export type AttendanceStatus = "present" | "sick" | "permission" | "absent";
 export type AttendanceEntry = { student_user_id: string; name: string; email?: string; status: AttendanceStatus | ""; note: string };
 export type AttendanceSheet = { class_id: string; date: string; entries: AttendanceEntry[] };
 export type AttendanceSummaryRow = { student_user_id: string; name: string; present: number; sick: number; permission: number; absent: number; recorded: number };
+export type ClassAssignmentOption = { class_id: string; class_name: string; school_id: string; school_name: string; subject_id: string; subject_name: string };
+export type TeachingJournal = { id: string; class_id: string; class_name: string; subject_id: string; subject_name: string; teacher_user_id: string; teacher_name?: string; lesson_date: string; period_start: number; period_count: number; material: string; activity: string; note: string; absent_students: number; created_at: string };
+export type TeachingJournalInput = { class_id: string; subject_id: string; lesson_date: string; period_start: number; period_count: number; material: string; activity: string; note: string };
 export type SchoolSubscriptionInput = { plan_name: string; student_limit: number; teacher_limit: number; expires_at: string };
 export type SchoolSubscriptionEvent = { id: string; school_id: string; action: "configured" | "removed"; plan_name: string; student_limit: number | null; teacher_limit: number | null; expires_at: string | null; changed_at: string };
 export type SchoolInvoice = { id: string; school_id: string; school_name: string; invoice_number: string; plan_name: string; student_limit: number; teacher_limit: number; amount_idr: number; period_end: string; status: "issued" | "paid" | "void"; payment_reference: string; note: string; issued_at: string; reconciled_at?: string | null };
@@ -473,6 +476,24 @@ export const api = {
   async attendanceSummary(schoolID: string, classID: string, start: string, end: string) {
     const { data } = await http.get<{ summary: AttendanceSummaryRow[] }>(`/schools/${schoolID}/attendance/summary`, { params: { class_id: classID, start, end } });
     return data.summary ?? [];
+  },
+  async journalAssignments() {
+    return (await http.get<{ assignments: ClassAssignmentOption[] }>("/teacher/journal-assignments")).data.assignments ?? [];
+  },
+  async myJournals(params: { class_id?: string; subject_id?: string; start?: string; end?: string } = {}) {
+    return (await http.get<{ journals: TeachingJournal[] }>("/teacher/journals", { params })).data.journals ?? [];
+  },
+  async createJournal(input: TeachingJournalInput) {
+    return (await http.post<{ journal: TeachingJournal }>("/teacher/journals", input)).data.journal;
+  },
+  async updateJournal(id: string, input: TeachingJournalInput) {
+    return (await http.patch<{ journal: TeachingJournal }>(`/teacher/journals/${id}`, input)).data.journal;
+  },
+  async deleteJournal(id: string) {
+    await http.delete(`/teacher/journals/${id}`);
+  },
+  async schoolJournals(schoolID: string, params: { class_id?: string; start?: string; end?: string } = {}) {
+    return (await http.get<{ journals: TeachingJournal[] }>(`/schools/${schoolID}/journals`, { params })).data.journals ?? [];
   },
   async createSchool(input: { name: string; npsn: string; address: string; phone: string; email: string }) {
     return (await http.post<{ school: { id: string; name: string } }>("/schools", input)).data.school;

@@ -51,6 +51,7 @@ type RouterOptions struct {
 	SchoolImport             domain.SchoolImportService
 	SchoolBilling            domain.SchoolBillingService
 	Attendance               domain.AttendanceService
+	TeachingJournal          domain.TeachingJournalService
 	EReport                  domain.ReportService
 	EReportCard              domain.ReportCardService
 	EReportGrade             domain.ReportGradeService
@@ -364,6 +365,10 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 					router.Put("/attendance", attendanceHandler.Upsert)
 					router.Get("/attendance/summary", attendanceHandler.Summary)
 				}
+				if opts.TeachingJournal != nil {
+					journalHandler := handler.NewTeachingJournalHandler(opts.TeachingJournal, logger)
+					router.Get("/journals", journalHandler.SchoolList)
+				}
 				router.Get("/domains", schoolHandler.ListDomains)
 				router.Get("/onboarding", schoolHandler.OnboardingStatus)
 				router.Post("/domains", schoolHandler.AddDomain)
@@ -477,6 +482,14 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 		router.Route("/api/v1/teacher", func(router chi.Router) {
 			router.Use(middleware.RequireAuth(auth))
 			router.Use(middleware.RequireTeacher)
+			if opts.TeachingJournal != nil {
+				journalHandler := handler.NewTeachingJournalHandler(opts.TeachingJournal, logger)
+				router.Get("/journal-assignments", journalHandler.Assignments)
+				router.Get("/journals", journalHandler.MyList)
+				router.Post("/journals", journalHandler.Create)
+				router.Patch("/journals/{id}", journalHandler.Update)
+				router.Delete("/journals/{id}", journalHandler.Delete)
+			}
 			router.Get("/dashboard", teacherHandler.Dashboard)
 			router.Post("/appeal", teacherHandler.Appeal)
 			router.Put("/payout-account", teacherHandler.UpdatePayoutAccount)
