@@ -320,6 +320,10 @@ export type SchoolSubjectInput = Pick<SchoolSubject, "code" | "name">;
 export type SchoolMember = { id: string; user_id: string; role: "operator" | "principal" | "teacher" | "student"; status: string; name?: string; email?: string };
 export type SchoolSubscription = { school_id: string; school_name: string; status: string; branding_locked?: boolean; configured: boolean; plan_name: string; student_limit: number; teacher_limit: number; expires_at: string | null; students: number; teachers: number };
 export type SchoolRegistrationEntry = { school_id: string; school_name: string; npsn: string; slug: string; address: string; phone: string; school_email: string; school_level: string; status: string; created_at: string; operator_id: string; operator_name: string; operator_email: string; operator_phone: string; students: number; teachers: number; subscription_configured: boolean };
+export type SchoolPackage = { id: string; name: string; description: string; price_amount: number; currency: string; validity_days: number; student_limit: number; teacher_limit: number; active: boolean; sort_order: number; created_at: string; updated_at: string };
+export type SchoolPackageInput = { name: string; description: string; price_amount: number; currency: string; validity_days: number; student_limit: number; teacher_limit: number; active?: boolean; sort_order: number };
+export type SchoolBillingStatus = { school_id: string; school_status: string; plan_name: string; student_limit: number; teacher_limit: number; expires_at: string | null; students: number; teachers: number; active: boolean };
+export type SchoolOrder = { id: string; school_id: string; package_id?: string; package_name: string; invoice_number: string; amount: number; currency: string; validity_days: number; status: "pending" | "paid" | "cancelled" | "expired"; payment_url?: string; expires_at?: string | null; paid_at?: string | null; period_start?: string | null; period_end?: string | null; created_at: string };
 export type SchoolSubscriptionInput = { plan_name: string; student_limit: number; teacher_limit: number; expires_at: string };
 export type SchoolSubscriptionEvent = { id: string; school_id: string; action: "configured" | "removed"; plan_name: string; student_limit: number | null; teacher_limit: number | null; expires_at: string | null; changed_at: string };
 export type SchoolInvoice = { id: string; school_id: string; school_name: string; invoice_number: string; plan_name: string; student_limit: number; teacher_limit: number; amount_idr: number; period_end: string; status: "issued" | "paid" | "void"; payment_reference: string; note: string; issued_at: string; reconciled_at?: string | null };
@@ -433,6 +437,27 @@ export const api = {
   },
   async adminSchoolRegistrations() {
     return (await http.get<{ registrations: SchoolRegistrationEntry[] }>("/admin/school-registrations")).data.registrations ?? [];
+  },
+  async adminSchoolPackages() {
+    return (await http.get<{ packages: SchoolPackage[] }>("/admin/school-packages")).data.packages ?? [];
+  },
+  async createAdminSchoolPackage(input: SchoolPackageInput) {
+    return (await http.post<{ package: SchoolPackage }>("/admin/school-packages", input)).data.package;
+  },
+  async updateAdminSchoolPackage(id: string, input: SchoolPackageInput) {
+    return (await http.put<{ package: SchoolPackage }>(`/admin/school-packages/${id}`, input)).data.package;
+  },
+  async schoolPackages() {
+    return (await http.get<{ packages: SchoolPackage[] }>("/schools/packages")).data.packages ?? [];
+  },
+  async schoolBillingStatus(schoolID: string) {
+    return (await http.get<{ status: SchoolBillingStatus }>(`/schools/${schoolID}/billing`)).data.status;
+  },
+  async schoolBillingOrders(schoolID: string) {
+    return (await http.get<{ orders: SchoolOrder[] }>(`/schools/${schoolID}/billing/orders`)).data.orders ?? [];
+  },
+  async schoolBillingCheckout(schoolID: string, packageID: string) {
+    return (await http.post<{ order: SchoolOrder }>(`/schools/${schoolID}/billing/checkout`, { package_id: packageID })).data.order;
   },
   async createSchool(input: { name: string; npsn: string; address: string; phone: string; email: string }) {
     return (await http.post<{ school: { id: string; name: string } }>("/schools", input)).data.school;

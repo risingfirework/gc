@@ -40,6 +40,12 @@ var (
 	ErrSchoolBrandingLocked      = errors.New("branding sekolah dikunci oleh platform")
 	ErrInvalidSchoolDomain       = errors.New("domain sekolah tidak valid atau sudah digunakan")
 	ErrSchoolDomainNotFound      = errors.New("domain sekolah tidak ditemukan")
+	ErrSchoolPackageNotFound     = errors.New("paket langganan tidak ditemukan")
+	ErrSchoolPackageInactive     = errors.New("paket langganan tidak aktif")
+	ErrInvalidSchoolPackage      = errors.New("data paket langganan tidak valid")
+	ErrSchoolOrderNotFound       = errors.New("pesanan langganan sekolah tidak ditemukan")
+	ErrSchoolOrderNotPending     = errors.New("pesanan langganan sekolah tidak lagi berstatus menunggu")
+	ErrSchoolRegistrationPending = errors.New("sekolah masih menunggu persetujuan admin")
 )
 
 const (
@@ -238,6 +244,97 @@ type SchoolRegistrationRecord struct {
 type SchoolRegistrationResult struct {
 	SchoolID string `json:"school_id"`
 	Status   string `json:"status"`
+}
+
+// SchoolPackage adalah paket langganan yang dapat dibeli sendiri oleh
+// operator sekolah (alur B2C).
+type SchoolPackage struct {
+	ID           string    `json:"id"`
+	Name         string    `json:"name"`
+	Description  string    `json:"description"`
+	PriceAmount  int64     `json:"price_amount"`
+	Currency     string    `json:"currency"`
+	ValidityDays int       `json:"validity_days"`
+	StudentLimit int       `json:"student_limit"`
+	TeacherLimit int       `json:"teacher_limit"`
+	Active       bool      `json:"active"`
+	SortOrder    int       `json:"sort_order"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type SchoolPackageInput struct {
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	PriceAmount  int64  `json:"price_amount"`
+	Currency     string `json:"currency"`
+	ValidityDays int    `json:"validity_days"`
+	StudentLimit int    `json:"student_limit"`
+	TeacherLimit int    `json:"teacher_limit"`
+	Active       *bool  `json:"active"`
+	SortOrder    int    `json:"sort_order"`
+}
+
+// SchoolOrder adalah transaksi pembelian/perpanjangan langganan sekolah.
+type SchoolOrder struct {
+	ID                string     `json:"id"`
+	SchoolID          string     `json:"school_id"`
+	PackageID         string     `json:"package_id,omitempty"`
+	ActorUserID       string     `json:"actor_user_id"`
+	PackageName       string     `json:"package_name"`
+	InvoiceNumber     string     `json:"invoice_number"`
+	Amount            int64      `json:"amount"`
+	Currency          string     `json:"currency"`
+	ValidityDays      int        `json:"validity_days"`
+	Status            string     `json:"status"`
+	PaymentURL        string     `json:"payment_url,omitempty"`
+	ProviderSessionID string     `json:"-"`
+	PaymentMethod     string     `json:"payment_method,omitempty"`
+	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
+	PaidAt            *time.Time `json:"paid_at,omitempty"`
+	PeriodStart       *time.Time `json:"period_start,omitempty"`
+	PeriodEnd         *time.Time `json:"period_end,omitempty"`
+	CreatedAt         time.Time  `json:"created_at"`
+}
+
+type SchoolBillingStatus struct {
+	SchoolID     string     `json:"school_id"`
+	SchoolStatus string     `json:"school_status"`
+	PlanName     string     `json:"plan_name"`
+	StudentLimit int        `json:"student_limit"`
+	TeacherLimit int        `json:"teacher_limit"`
+	ExpiresAt    *time.Time `json:"expires_at"`
+	Students     int        `json:"students"`
+	Teachers     int        `json:"teachers"`
+	Active       bool       `json:"active"`
+}
+
+// SchoolBillingRepository memisahkan akses data modul billing sekolah.
+type SchoolBillingRepository interface {
+	ListPackages(ctx context.Context, activeOnly bool) ([]SchoolPackage, error)
+	GetPackage(ctx context.Context, id string) (*SchoolPackage, error)
+	CreatePackage(ctx context.Context, input SchoolPackageInput) (*SchoolPackage, error)
+	UpdatePackage(ctx context.Context, id string, input SchoolPackageInput) (*SchoolPackage, error)
+	CreateOrder(ctx context.Context, order SchoolOrder) (*SchoolOrder, error)
+	GetOrder(ctx context.Context, id string) (*SchoolOrder, error)
+	GetOrderByInvoice(ctx context.Context, invoice string) (*SchoolOrder, error)
+	ListOrders(ctx context.Context, schoolID string) ([]SchoolOrder, error)
+	AttachOrderSession(ctx context.Context, id, url, sessionID string, expiresAt time.Time) (*SchoolOrder, error)
+	SetOrderStatus(ctx context.Context, invoice string, amount int64, status string, paidAt time.Time) (*SchoolOrder, bool, error)
+	RecordOrderEvent(ctx context.Context, eventID, orderID, invoice, payloadSHA, status string) (bool, error)
+	GetBillingStatus(ctx context.Context, actorID, schoolID string) (*SchoolBillingStatus, error)
+}
+
+// SchoolBillingService menangani pembelian langganan mandiri oleh sekolah.
+type SchoolBillingService interface {
+	ListPackages(ctx context.Context) ([]SchoolPackage, error)
+	ListAdminPackages(ctx context.Context) ([]SchoolPackage, error)
+	CreatePackage(ctx context.Context, input SchoolPackageInput) (*SchoolPackage, error)
+	UpdatePackage(ctx context.Context, id string, input SchoolPackageInput) (*SchoolPackage, error)
+	Status(ctx context.Context, actorID, schoolID string) (*SchoolBillingStatus, error)
+	ListOrders(ctx context.Context, actorID, schoolID string) ([]SchoolOrder, error)
+	Checkout(ctx context.Context, actorID, schoolID string, packageID string) (*SchoolOrder, error)
+	HandleGatewayPayment(ctx context.Context, event PaymentWebhookRequest) (bool, error)
 }
 
 // SchoolRegistrationEntry adalah baris antrean pendaftaran sekolah untuk

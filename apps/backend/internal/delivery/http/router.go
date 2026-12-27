@@ -49,6 +49,7 @@ type RouterOptions struct {
 	Backup                   domain.BackupService
 	School                   domain.SchoolService
 	SchoolImport             domain.SchoolImportService
+	SchoolBilling            domain.SchoolBillingService
 	EReport                  domain.ReportService
 	EReportCard              domain.ReportCardService
 	EReportGrade             domain.ReportGradeService
@@ -153,6 +154,9 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 		if cbtAccessHandler != nil {
 			paymentHandler.ConfigureCBTAccess(opts.CBTAccess)
 		}
+		if opts.SchoolBilling != nil {
+			paymentHandler.ConfigureSchoolBilling(opts.SchoolBilling)
+		}
 		router.With(middleware.OptionalAuth(auth)).Get("/api/v1/packages", paymentHandler.ListPackages)
 		// Pembatasan per-IP mencegah penghitungan view katalog di-inflate
 		// dengan membuat visitor_key baru terus-menerus.
@@ -225,6 +229,12 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 					schoolAdminHandler := handler.NewSchoolHandler(opts.School, logger)
 					router.Get("/school-subscriptions", schoolAdminHandler.ListSubscriptions)
 					router.Get("/school-registrations", schoolAdminHandler.ListRegistrations)
+					if opts.SchoolBilling != nil {
+						schoolBillingAdminHandler := handler.NewSchoolBillingHandler(opts.SchoolBilling, logger)
+						router.Get("/school-packages", schoolBillingAdminHandler.AdminPackages)
+						router.Post("/school-packages", schoolBillingAdminHandler.AdminCreatePackage)
+						router.Put("/school-packages/{id}", schoolBillingAdminHandler.AdminUpdatePackage)
+					}
 					router.Put("/school-subscriptions/{schoolID}", schoolAdminHandler.SetSubscription)
 					router.Patch("/schools/{schoolID}/status", schoolAdminHandler.SetSchoolStatus)
 					router.Patch("/schools/{schoolID}/branding-lock", schoolAdminHandler.SetSchoolBrandingLock)
@@ -329,6 +339,10 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 		router.Route("/api/v1/schools", func(router chi.Router) {
 			router.Use(middleware.RequireAuth(auth))
 			router.Get("/", schoolHandler.List)
+			if opts.SchoolBilling != nil {
+				schoolBillingCatalog := handler.NewSchoolBillingHandler(opts.SchoolBilling, logger)
+				router.Get("/packages", schoolBillingCatalog.SchoolPackages)
+			}
 			router.Group(func(router chi.Router) {
 				router.Use(middleware.RequireRoles(domain.RoleOwner, domain.RoleAdmin))
 				router.Post("/", schoolHandler.Create)
@@ -337,6 +351,12 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 				router.Use(middleware.RequireSchoolMembership(opts.School, logger))
 				router.Put("/branding", schoolHandler.UpdateBranding)
 				router.Put("/question-bank-mode", schoolHandler.SetQuestionBankMode)
+				if opts.SchoolBilling != nil {
+					schoolBillingHandler := handler.NewSchoolBillingHandler(opts.SchoolBilling, logger)
+					router.Get("/billing", schoolBillingHandler.Status)
+					router.Get("/billing/orders", schoolBillingHandler.Orders)
+					router.Post("/billing/checkout", schoolBillingHandler.Checkout)
+				}
 				router.Get("/domains", schoolHandler.ListDomains)
 				router.Get("/onboarding", schoolHandler.OnboardingStatus)
 				router.Post("/domains", schoolHandler.AddDomain)

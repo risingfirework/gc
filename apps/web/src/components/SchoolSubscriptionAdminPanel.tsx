@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { api, SchoolInvoice, SchoolSubscription, SchoolSubscriptionEvent } from "@/services/api";
+import SchoolPackageAdminPanel from "./SchoolPackageAdminPanel";
 
 function localDateTime(value: string | null) {
   if (!value) return "";
@@ -191,6 +192,7 @@ export default function SchoolSubscriptionAdminPanel() {
   }
 
   return <section className="admin-view">
+    <SchoolPackageAdminPanel />
     <div className="admin-view-header"><div><p className="eyebrow">Sekolah</p><h2>Langganan sekolah</h2>
       <p className="muted">Pengaturan manual. Sekolah tanpa paket tetap tanpa batas. Paket berakhir tidak menghapus data atau akses, tetapi penambahan siswa dan guru ditolak.</p></div></div>
     {error && <p className="error" role="alert">{error}</p>}

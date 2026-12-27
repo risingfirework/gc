@@ -16,12 +16,17 @@ import (
 )
 
 type PaymentHandler struct {
-	service   domain.PaymentService
-	logger    *slog.Logger
-	cbtAccess domain.CBTAccessService
+	service       domain.PaymentService
+	logger        *slog.Logger
+	cbtAccess     domain.CBTAccessService
+	schoolBilling domain.SchoolBillingService
 }
 
 func (h *PaymentHandler) ConfigureCBTAccess(service domain.CBTAccessService) { h.cbtAccess = service }
+
+func (h *PaymentHandler) ConfigureSchoolBilling(service domain.SchoolBillingService) {
+	h.schoolBilling = service
+}
 
 func NewPaymentHandler(service domain.PaymentService, logger *slog.Logger) *PaymentHandler {
 	return &PaymentHandler{service: service, logger: logger}
@@ -286,15 +291,31 @@ func (h *PaymentHandler) Webhook(w http.ResponseWriter, r *http.Request) {
 	// Pembayaran akses CBT menggunakan gateway yang sama tetapi tidak berada di
 	// tabel transaksi paket siswa. Verifikasi callback tetap dilakukan oleh
 	// PaymentService sebelum status entitlement diubah.
-	if h.cbtAccess != nil {
+	// Pembayaran akses CBT & langganan sekolah memakai gateway yang sama tetapi
+	// tidak berada di tabel transaksi paket siswa. Verifikasi callback tetap
+	// dilakukan oleh PaymentService sebelum status entitlement diubah.
+	if h.cbtAccess != nil || h.schoolBilling != nil {
 		event, parseErr := h.service.ParseWebhook(r.Context(), rawBody, auth)
-		if parseErr == nil && strings.HasPrefix(event.InvoiceNumber, "CBT-") {
+		if parseErr == nil && h.cbtAccess != nil && strings.HasPrefix(event.InvoiceNumber, "CBT-") {
 			processed, err := h.cbtAccess.HandleGatewayPayment(r.Context(), *event)
 			if err == nil {
 				writeJSON(w, http.StatusOK, map[string]bool{"received": true, "processed": processed})
 				return
 			}
 			if errors.Is(err, domain.ErrCBTPaymentNotFound) {
+				writeError(w, http.StatusNotFound, err.Error())
+				return
+			}
+			writeError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if parseErr == nil && h.schoolBilling != nil && strings.HasPrefix(event.InvoiceNumber, "SCH-") {
+			processed, err := h.schoolBilling.HandleGatewayPayment(r.Context(), *event)
+			if err == nil {
+				writeJSON(w, http.StatusOK, map[string]bool{"received": true, "processed": processed})
+				return
+			}
+			if errors.Is(err, domain.ErrSchoolOrderNotFound) {
 				writeError(w, http.StatusNotFound, err.Error())
 				return
 			}
