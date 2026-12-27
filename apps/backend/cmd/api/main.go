@@ -196,6 +196,7 @@ func main() {
 	schoolBillingRepository := postgresrepo.NewSchoolBillingRepository(db)
 	schoolBillingService := service.NewSchoolBillingService(schoolBillingRepository, schoolRepository)
 	schoolBillingService.ConfigurePaymentGateway(paymentService)
+	attendanceService := service.NewAttendanceService(postgresrepo.NewAttendanceRepository(db))
 	eReportService := service.NewEReportService(postgresrepo.NewEReportRepository(db))
 	eReportCardService := service.NewEReportCardService(postgresrepo.NewEReportCardRepository(db))
 	eReportGradeService := service.NewEReportGradeService(postgresrepo.NewEReportGradeRepository(db))
@@ -287,7 +288,7 @@ func main() {
 				TrustProxy:               cfg.TrustProxy,
 				ViewRateLimit:            cfg.PaymentViewRateLimit,
 				ViewRateWindow:           cfg.PaymentViewRateWindow,
-				Admin:                    adminService, Teacher: teacherService, School: schoolService, SchoolImport: schoolImportService, SchoolBilling: schoolBillingService, EReport: eReportService, EReportCard: eReportCardService, EReportGrade: eReportGradeService, EReportApproval: eReportApprovalService, EReportCommon: eReportCommonService, Document: documentService, Testimonial: testimonialService, Notification: notificationService, Affiliate: affiliateService, CBTAccess: cbtAccessService, Media: mediaService, MediaMaxUploadBytes: mediaMaxUploadBytes,
+				Admin:                    adminService, Teacher: teacherService, School: schoolService, SchoolImport: schoolImportService, SchoolBilling: schoolBillingService, Attendance: attendanceService, EReport: eReportService, EReportCard: eReportCardService, EReportGrade: eReportGradeService, EReportApproval: eReportApprovalService, EReportCommon: eReportCommonService, Document: documentService, Testimonial: testimonialService, Notification: notificationService, Affiliate: affiliateService, CBTAccess: cbtAccessService, Media: mediaService, MediaMaxUploadBytes: mediaMaxUploadBytes,
 				Email:  emailService,
 				Backup: backupService,
 				Readiness: func(ctx context.Context) error {

@@ -324,6 +324,10 @@ export type SchoolPackage = { id: string; name: string; description: string; pri
 export type SchoolPackageInput = { name: string; description: string; price_amount: number; currency: string; validity_days: number; student_limit: number; teacher_limit: number; active?: boolean; sort_order: number };
 export type SchoolBillingStatus = { school_id: string; school_status: string; plan_name: string; student_limit: number; teacher_limit: number; expires_at: string | null; students: number; teachers: number; active: boolean };
 export type SchoolOrder = { id: string; school_id: string; package_id?: string; package_name: string; invoice_number: string; amount: number; currency: string; validity_days: number; status: "pending" | "paid" | "cancelled" | "expired"; payment_url?: string; expires_at?: string | null; paid_at?: string | null; period_start?: string | null; period_end?: string | null; created_at: string };
+export type AttendanceStatus = "present" | "sick" | "permission" | "absent";
+export type AttendanceEntry = { student_user_id: string; name: string; email?: string; status: AttendanceStatus | ""; note: string };
+export type AttendanceSheet = { class_id: string; date: string; entries: AttendanceEntry[] };
+export type AttendanceSummaryRow = { student_user_id: string; name: string; present: number; sick: number; permission: number; absent: number; recorded: number };
 export type SchoolSubscriptionInput = { plan_name: string; student_limit: number; teacher_limit: number; expires_at: string };
 export type SchoolSubscriptionEvent = { id: string; school_id: string; action: "configured" | "removed"; plan_name: string; student_limit: number | null; teacher_limit: number | null; expires_at: string | null; changed_at: string };
 export type SchoolInvoice = { id: string; school_id: string; school_name: string; invoice_number: string; plan_name: string; student_limit: number; teacher_limit: number; amount_idr: number; period_end: string; status: "issued" | "paid" | "void"; payment_reference: string; note: string; issued_at: string; reconciled_at?: string | null };
@@ -458,6 +462,17 @@ export const api = {
   },
   async schoolBillingCheckout(schoolID: string, packageID: string) {
     return (await http.post<{ order: SchoolOrder }>(`/schools/${schoolID}/billing/checkout`, { package_id: packageID })).data.order;
+  },
+  async attendanceSheet(schoolID: string, classID: string, date: string) {
+    const { data } = await http.get<{ sheet: AttendanceSheet; can_record: boolean }>(`/schools/${schoolID}/attendance`, { params: { class_id: classID, date } });
+    return { sheet: data.sheet, canRecord: data.can_record };
+  },
+  async saveAttendance(schoolID: string, input: { class_id: string; date: string; entries: { student_user_id: string; status: AttendanceStatus; note: string }[] }) {
+    return (await http.put<{ saved: number }>(`/schools/${schoolID}/attendance`, input)).data.saved;
+  },
+  async attendanceSummary(schoolID: string, classID: string, start: string, end: string) {
+    const { data } = await http.get<{ summary: AttendanceSummaryRow[] }>(`/schools/${schoolID}/attendance/summary`, { params: { class_id: classID, start, end } });
+    return data.summary ?? [];
   },
   async createSchool(input: { name: string; npsn: string; address: string; phone: string; email: string }) {
     return (await http.post<{ school: { id: string; name: string } }>("/schools", input)).data.school;

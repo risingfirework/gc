@@ -50,6 +50,7 @@ type RouterOptions struct {
 	School                   domain.SchoolService
 	SchoolImport             domain.SchoolImportService
 	SchoolBilling            domain.SchoolBillingService
+	Attendance               domain.AttendanceService
 	EReport                  domain.ReportService
 	EReportCard              domain.ReportCardService
 	EReportGrade             domain.ReportGradeService
@@ -356,6 +357,12 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 					router.Get("/billing", schoolBillingHandler.Status)
 					router.Get("/billing/orders", schoolBillingHandler.Orders)
 					router.Post("/billing/checkout", schoolBillingHandler.Checkout)
+				}
+				if opts.Attendance != nil {
+					attendanceHandler := handler.NewAttendanceHandler(opts.Attendance, logger)
+					router.Get("/attendance", attendanceHandler.Sheet)
+					router.Put("/attendance", attendanceHandler.Upsert)
+					router.Get("/attendance/summary", attendanceHandler.Summary)
 				}
 				router.Get("/domains", schoolHandler.ListDomains)
 				router.Get("/onboarding", schoolHandler.OnboardingStatus)
