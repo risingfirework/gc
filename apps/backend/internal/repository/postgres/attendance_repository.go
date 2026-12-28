@@ -173,4 +173,127 @@ func (r *AttendanceRepository) Summary(ctx context.Context, actorID, schoolID, c
 	return items, rows.Err()
 }
 
+// TeacherSheet daftar guru aktif + status absensi hari itu. Boleh dicatat
+// oleh operator/principal; guru melihat miliknya sendiri.
+func (r *AttendanceRepository) TeacherSheet(ctx context.Context, actorID, schoolID, date string) (*domain.TeacherAttendanceSheet, bool, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT m.user_id::text, u.name, m.role, COALESCE(a.status, ''), COALESCE(a.note, '')
+		FROM school_memberships m
+		JOIN users u ON u.id = m.user_id
+		LEFT JOIN teacher_attendance a ON a.teacher_user_id = m.user_id AND a.school_id = m.school_id AND a.attendance_date = $2::date
+		WHERE m.school_id = $1 AND m.role = 'teacher' AND m.status = 'active'
+		ORDER BY u.name`, schoolID, date)
+	if err != nil {
+		return nil, false, fmt.Errorf("teacher attendance sheet: %w", err)
+	}
+	defer rows.Close()
+	sheet := &domain.TeacherAttendanceSheet{Date: date, Entries: make([]domain.TeacherAttendanceEntry, 0)}
+	for rows.Next() {
+		var entry domain.TeacherAttendanceEntry
+		if err := rows.Scan(&entry.TeacherUserID, &entry.Name, &entry.Role, &entry.Status, &entry.Note); err != nil {
+			return nil, false, fmt.Errorf("scan teacher attendance: %w", err)
+		}
+		sheet.Entries = append(sheet.Entries, entry)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	var can bool
+	if err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM school_memberships
+			WHERE user_id=$1 AND school_id=$2 AND status='active' AND role IN ('operator','principal'))`,
+		actorID, schoolID).Scan(&can); err != nil {
+		return nil, false, fmt.Errorf("check teacher attendance writer: %w", err)
+	}
+	return sheet, can, nil
+}
+
+func (r *AttendanceRepository) TeacherUpsert(ctx context.Context, actorID, schoolID string, input domain.TeacherAttendanceUpsertRequest) (int, error) {
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	var allowed bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM school_memberships
+			WHERE user_id=$1 AND school_id=$2 AND status='active' AND role IN ('operator','principal'))`,
+		actorID, schoolID).Scan(&allowed); err != nil {
+		return 0, fmt.Errorf("check teacher attendance permission: %w", err)
+	}
+	if !allowed {
+		return 0, domain.ErrSchoolAccessDenied
+	}
+	count := 0
+	for _, entry := range input.Entries {
+		tag, err := tx.Exec(ctx, `
+			INSERT INTO teacher_attendance (school_id, teacher_user_id, attendance_date, status, note, recorded_by)
+			SELECT $1, m.user_id, $2::date, $4, $5, $6
+			FROM school_memberships m
+			WHERE m.school_id=$1 AND m.user_id=$3::uuid AND m.role='teacher' AND m.status='active'
+			ON CONFLICT (school_id, teacher_user_id, attendance_date)
+			DO UPDATE SET status=EXCLUDED.status, note=EXCLUDED.note, recorded_by=EXCLUDED.recorded_by, updated_at=NOW()`,
+			schoolID, input.Date, entry.TeacherUserID, entry.Status, entry.Note, actorID)
+		if err != nil {
+			var pgErr *pgconn.PgError
+			if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+				return count, domain.ErrAttendanceInvalid
+			}
+			return count, fmt.Errorf("upsert teacher attendance: %w", err)
+		}
+		count += int(tag.RowsAffected())
+	}
+	if count > 0 {
+		if err := insertTenantAuditLog(ctx, tx, schoolID, actorID, "teacher_attendance_recorded", "school", schoolID, map[string]any{
+			"date": input.Date, "entries": count,
+		}); err != nil {
+			return count, err
+		}
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return count, err
+	}
+	return count, nil
+}
+
+func (r *AttendanceRepository) TeacherSummary(ctx context.Context, actorID, schoolID, start, end string) ([]domain.TeacherAttendanceSummaryRow, error) {
+	var allowed bool
+	if err := r.db.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM school_memberships
+			WHERE user_id=$1 AND school_id=$2 AND status='active' AND role IN ('operator','principal'))`,
+		actorID, schoolID).Scan(&allowed); err != nil {
+		return nil, fmt.Errorf("check teacher summary permission: %w", err)
+	}
+	if !allowed {
+		return nil, domain.ErrSchoolAccessDenied
+	}
+	rows, err := r.db.Query(ctx, `
+		SELECT m.user_id::text, u.name,
+		       COUNT(*) FILTER (WHERE a.status='present'),
+		       COUNT(*) FILTER (WHERE a.status='sick'),
+		       COUNT(*) FILTER (WHERE a.status='permission'),
+		       COUNT(*) FILTER (WHERE a.status='absent'),
+		       COUNT(a.id)
+		FROM school_memberships m
+		JOIN users u ON u.id = m.user_id
+		LEFT JOIN teacher_attendance a ON a.teacher_user_id = m.user_id AND a.school_id = m.school_id
+		       AND a.attendance_date BETWEEN $2::date AND $3::date
+		WHERE m.school_id = $1 AND m.role = 'teacher' AND m.status = 'active'
+		GROUP BY m.user_id, u.name
+		ORDER BY u.name`, schoolID, start, end)
+	if err != nil {
+		return nil, fmt.Errorf("teacher attendance summary: %w", err)
+	}
+	defer rows.Close()
+	items := make([]domain.TeacherAttendanceSummaryRow, 0)
+	for rows.Next() {
+		var item domain.TeacherAttendanceSummaryRow
+		if err := rows.Scan(&item.TeacherUserID, &item.Name, &item.Present, &item.Sick, &item.Permission, &item.Absent, &item.Recorded); err != nil {
+			return nil, fmt.Errorf("scan teacher summary: %w", err)
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
 var _ domain.AttendanceService = (*AttendanceRepository)(nil)

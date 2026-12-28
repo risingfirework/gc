@@ -25,6 +25,7 @@ export default function SchoolIdentity({ school }: { school?: School }) {
         <Link className="button secondary" href={`/sekolah/kelas?school_id=${encodeURIComponent(school.id)}`}>Kelas / rombel</Link>
         <Link className="button secondary" href={`/sekolah/anggota?school_id=${encodeURIComponent(school.id)}`}>Anggota sekolah</Link>
         <Link className="button secondary" href={`/sekolah/absensi?school_id=${encodeURIComponent(school.id)}`}>Absensi siswa</Link>
+        <Link className="button secondary" href={`/sekolah/absensi-guru?school_id=${encodeURIComponent(school.id)}`}>Absensi guru</Link>
         <Link className="button secondary" href={`/sekolah/jurnal?school_id=${encodeURIComponent(school.id)}`}>Jurnal mengajar</Link>
         <Link className="button secondary" href={`/sekolah/jadwal?school_id=${encodeURIComponent(school.id)}`}>Jadwal KBM</Link>
         <Link className="button secondary" href={`/sekolah/panduan?school_id=${encodeURIComponent(school.id)}`}>Panduan mulai</Link>

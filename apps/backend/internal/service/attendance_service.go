@@ -84,4 +84,48 @@ func (s *AttendanceService) Summary(ctx context.Context, actorID, schoolID, clas
 		startDate.Format(attendanceDateLayout), endDate.Format(attendanceDateLayout))
 }
 
+func (s *AttendanceService) TeacherSheet(ctx context.Context, actorID, schoolID, date string) (*domain.TeacherAttendanceSheet, bool, error) {
+	normalized, err := normalizeAttendanceDate(date)
+	if err != nil {
+		return nil, false, err
+	}
+	return s.repository.TeacherSheet(ctx, actorID, schoolID, normalized)
+}
+
+func (s *AttendanceService) TeacherUpsert(ctx context.Context, actorID, schoolID string, input domain.TeacherAttendanceUpsertRequest) (int, error) {
+	normalized, err := normalizeAttendanceDate(input.Date)
+	if err != nil {
+		return 0, err
+	}
+	input.Date = normalized
+	if len(input.Entries) == 0 || len(input.Entries) > 500 {
+		return 0, domain.ErrAttendanceInvalid
+	}
+	for i := range input.Entries {
+		entry := &input.Entries[i]
+		entry.Status = strings.ToLower(strings.TrimSpace(entry.Status))
+		entry.Note = strings.TrimSpace(entry.Note)
+		if !domain.ValidAttendanceStatus(entry.Status) || !validUUID(entry.TeacherUserID) || len([]rune(entry.Note)) > 500 {
+			return 0, domain.ErrAttendanceInvalid
+		}
+	}
+	return s.repository.TeacherUpsert(ctx, actorID, schoolID, input)
+}
+
+func (s *AttendanceService) TeacherSummary(ctx context.Context, actorID, schoolID, start, end string) ([]domain.TeacherAttendanceSummaryRow, error) {
+	startDate, err := time.Parse(attendanceDateLayout, strings.TrimSpace(start))
+	if err != nil {
+		return nil, domain.ErrAttendanceInvalid
+	}
+	endDate, err := time.Parse(attendanceDateLayout, strings.TrimSpace(end))
+	if err != nil {
+		return nil, domain.ErrAttendanceInvalid
+	}
+	if endDate.Before(startDate) || endDate.Sub(startDate) > 366*24*time.Hour {
+		return nil, domain.ErrAttendanceInvalid
+	}
+	return s.repository.TeacherSummary(ctx, actorID, schoolID,
+		startDate.Format(attendanceDateLayout), endDate.Format(attendanceDateLayout))
+}
+
 var _ domain.AttendanceService = (*AttendanceService)(nil)

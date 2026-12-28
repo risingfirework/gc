@@ -115,3 +115,74 @@ func (h *AttendanceHandler) Summary(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"summary": items})
 }
+
+// TeacherSheet merender daftar guru + status absensi hari itu.
+func (h *AttendanceHandler) TeacherSheet(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	date := r.URL.Query().Get("date")
+	if date == "" {
+		writeError(w, http.StatusBadRequest, "parameter date wajib diisi")
+		return
+	}
+	sheet, can, err := h.service.TeacherSheet(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), date)
+	if err != nil {
+		if writeAttendanceError(w, err) {
+			return
+		}
+		h.logger.ErrorContext(r.Context(), "teacher attendance sheet", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sheet": sheet, "can_record": can})
+}
+
+func (h *AttendanceHandler) TeacherUpsert(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	var input domain.TeacherAttendanceUpsertRequest
+	if decodeJSON(w, r, &input) != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON request")
+		return
+	}
+	count, err := h.service.TeacherUpsert(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), input)
+	if err != nil {
+		if writeAttendanceError(w, err) {
+			return
+		}
+		h.logger.ErrorContext(r.Context(), "teacher attendance upsert", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"saved": count})
+}
+
+func (h *AttendanceHandler) TeacherSummary(w http.ResponseWriter, r *http.Request) {
+	claims, ok := middleware.ClaimsFromContext(r.Context())
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication required")
+		return
+	}
+	start := r.URL.Query().Get("start")
+	end := r.URL.Query().Get("end")
+	if start == "" || end == "" {
+		writeError(w, http.StatusBadRequest, "parameter start dan end wajib diisi")
+		return
+	}
+	items, err := h.service.TeacherSummary(r.Context(), claims.UserID, chi.URLParam(r, "schoolID"), start, end)
+	if err != nil {
+		if writeAttendanceError(w, err) {
+			return
+		}
+		h.logger.ErrorContext(r.Context(), "teacher attendance summary", "error", err)
+		writeError(w, http.StatusInternalServerError, "internal server error")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"summary": items})
+}

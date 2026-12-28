@@ -365,6 +365,9 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 					router.Get("/attendance", attendanceHandler.Sheet)
 					router.Put("/attendance", attendanceHandler.Upsert)
 					router.Get("/attendance/summary", attendanceHandler.Summary)
+					router.Get("/teacher-attendance", attendanceHandler.TeacherSheet)
+					router.Put("/teacher-attendance", attendanceHandler.TeacherUpsert)
+					router.Get("/teacher-attendance/summary", attendanceHandler.TeacherSummary)
 				}
 				if opts.TeachingJournal != nil {
 					journalHandler := handler.NewTeachingJournalHandler(opts.TeachingJournal, logger)
