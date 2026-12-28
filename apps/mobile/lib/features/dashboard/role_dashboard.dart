@@ -9,8 +9,12 @@ import '../eraport/school_report_screen.dart';
 import '../platform/platform_repository.dart';
 import '../platform/platform_screens.dart';
 import '../school/school_admin_screens.dart';
+import '../school/school_attendance_screens.dart';
+import '../school/school_billing_screen.dart';
 import '../school/school_import_screen.dart';
+import '../school/schedule_admin_screen.dart';
 import '../teacher/cbt_access_screen.dart';
+import '../teacher/journal_screens.dart';
 import '../teacher/teacher_screens.dart';
 import '../teacher/teacher_verification_screen.dart';
 import 'student_dashboard.dart';
@@ -300,6 +304,18 @@ class _TeacherTab extends StatelessWidget {
         screen: TeacherCBTMonitorScreen(),
       ),
       _DashboardTile(
+        title: 'Jurnal Mengajar',
+        subtitle: 'Catat materi, kegiatan, dan jam mengajar per kelas',
+        icon: Icons.menu_book_outlined,
+        screen: TeachingJournalScreen(),
+      ),
+      _DashboardTile(
+        title: 'Jadwal Mengajar',
+        subtitle: 'Lihat slot KBM milik Anda per hari',
+        icon: Icons.schedule_outlined,
+        screen: TeacherScheduleScreen(),
+      ),
+      _DashboardTile(
         title: 'Akses CBT saya',
         subtitle: 'Paket, pembayaran, dan riwayat verifikasi',
         icon: Icons.workspace_premium_outlined,
@@ -418,6 +434,34 @@ class _SchoolTab extends StatelessWidget {
             subtitle: 'Riwayat perubahan sekolah',
             icon: Icons.fact_check_outlined,
             screen: SchoolAuditScreen(schoolId: school.id),
+          ),
+        if (isManager)
+          _DashboardTile(
+            title: 'Absensi Siswa',
+            subtitle: 'Catat kehadiran harian dan rekap per kelas',
+            icon: Icons.how_to_reg_outlined,
+            screen: StudentAttendanceScreen(schoolId: school.id),
+          ),
+        if (isManager)
+          _DashboardTile(
+            title: 'Absensi Guru',
+            subtitle: 'Catat kehadiran guru dan rekap rentang tanggal',
+            icon: Icons.badge_outlined,
+            screen: TeacherAttendanceScreen(schoolId: school.id),
+          ),
+        if (school.roles.contains('operator'))
+          _DashboardTile(
+            title: 'Jadwal KBM',
+            subtitle: 'Atur slot pelajaran per kelas',
+            icon: Icons.calendar_today_outlined,
+            screen: ScheduleAdminScreen(schoolId: school.id),
+          ),
+        if (school.roles.contains('operator'))
+          _DashboardTile(
+            title: 'Langganan',
+            subtitle: 'Status paket, beli/perpanjang, riwayat order',
+            icon: Icons.credit_card_outlined,
+            screen: SchoolBillingScreen(schoolId: school.id),
           ),
         _DashboardTile(
           title: 'e-Rapor',

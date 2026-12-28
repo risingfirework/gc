@@ -161,6 +161,12 @@ void main() {
     // Buka tab Guru lalu pastikan menu guru tampil.
     await tester.tap(find.text('Guru').last);
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Verifikasi guru'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Verifikasi guru'), findsOneWidget);
     expect(find.text('Bank soal'), findsOneWidget);
     // Tab Akun berisi profil.
