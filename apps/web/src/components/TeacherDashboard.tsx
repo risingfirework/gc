@@ -16,9 +16,10 @@ import CBTSettingsPanel from "./CBTSettingsPanel";
 import QuestionShuffleSettings from "./QuestionShuffleSettings";
 import { TeacherCBTAccessBanner, TeacherCBTAccessModal } from "./TeacherCBTAccess";
 import TeachingJournalsPanel from "./TeachingJournalsPanel";
+import TeacherSchedulePanel from "./TeacherSchedulePanel";
 import OrderHistory from "./OrderHistory";
 
-type TeacherView = "ringkasan" | "katalog" | "cbt" | "jurnal" | "komisi" | "pencairan" | "pesanan" | "profil";
+type TeacherView = "ringkasan" | "katalog" | "cbt" | "jurnal" | "jadwal" | "komisi" | "pencairan" | "pesanan" | "profil";
 type Dialog = { kind: "package"; item?: AdminPackage; defaultExamType?: "sell" | "cbt" } | { kind: "question"; item?: AdminQuestion } | null;
 type DialogSubmit = { form: FormData } | { bundle: PackageBundleCreate } | { update: { form: FormData; exam: ExamEntry } };
 const money = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 });
@@ -163,7 +164,7 @@ export default function TeacherDashboard({ user, onLogout, loggingOut, onUserUpd
     finally { setSaving(""); }
   }
 
-  const menus: Array<[TeacherView, string]> = [["ringkasan", "Ringkasan"], ["katalog", "Bank Soal Saya"], ["cbt", "Bank Soal CBT"], ["jurnal", "Jurnal Mengajar"], ["komisi", "Komisi Saya"], ["pencairan", "Pencairan Dana"], ["pesanan", "Pesanan Saya"], ["profil", "Profil"]];
+  const menus: Array<[TeacherView, string]> = [["ringkasan", "Ringkasan"], ["katalog", "Bank Soal Saya"], ["cbt", "Bank Soal CBT"], ["jurnal", "Jurnal Mengajar"], ["jadwal", "Jadwal Mengajar"], ["komisi", "Komisi Saya"], ["pencairan", "Pencairan Dana"], ["pesanan", "Pesanan Saya"], ["profil", "Profil"]];
   const allPackages = data?.packages ?? [];
   const catalogQueryLower = catalogQuery.trim().toLowerCase();
   const visiblePackages = allPackages.filter((item) => (view === "cbt" ? item.exam_type === "cbt" : item.exam_type !== "cbt") && item.status === catalogStatusTab && (!catalogQueryLower || item.kode.toLowerCase().includes(catalogQueryLower) || item.title.toLowerCase().includes(catalogQueryLower)));
@@ -244,6 +245,7 @@ export default function TeacherDashboard({ user, onLogout, loggingOut, onUserUpd
       {error && <p className="error">{error}</p>}{!data && !error && <div className="card">Memuat data guru...</div>}
       {view === "cbt" && cbtAccess && <TeacherCBTAccessBanner access={cbtAccess} onOpen={() => setCbtAccessModal(true)} />}
       {view === "jurnal" && <TeachingJournalsPanel />}
+      {view === "jadwal" && <TeacherSchedulePanel />}
 
       {data && view === "ringkasan" && <div className="admin-view"><div className="admin-stats"><Stat label="Paket Saya" value={data.overview.total_packages} /><Stat label="Ujian" value={data.overview.total_exams} /><Stat label="Soal" value={data.overview.total_questions} /><Stat label="Penjualan" value={data.overview.total_sales} /><Stat label="Pendapatan" value={data.overview.total_revenue} money /></div><section className="teacher-sales-summary"><div className="admin-view-header"><div><p className="eyebrow">Aktivitas terbaru</p><h2>Ringkasan penjualan</h2><p className="muted">Transaksi siswa yang telah berhasil dibayar.</p></div></div><AdminTable headers={["Nomor invoice", "Tanggal transaksi"]}>{recentSales.length ? recentSales.map((item) => <tr key={item.id}><td><strong>{item.invoice_number}</strong></td><td>{new Date(item.created_at).toLocaleDateString("id-ID", { day: "2-digit", month: "long", year: "numeric" })}</td></tr>) : <tr><td colSpan={2} className="empty-state">Belum ada transaksi penjualan.</td></tr>}</AdminTable></section></div>}
 

@@ -52,6 +52,7 @@ type RouterOptions struct {
 	SchoolBilling            domain.SchoolBillingService
 	Attendance               domain.AttendanceService
 	TeachingJournal          domain.TeachingJournalService
+	LessonSchedule           domain.LessonScheduleService
 	EReport                  domain.ReportService
 	EReportCard              domain.ReportCardService
 	EReportGrade             domain.ReportGradeService
@@ -369,6 +370,12 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 					journalHandler := handler.NewTeachingJournalHandler(opts.TeachingJournal, logger)
 					router.Get("/journals", journalHandler.SchoolList)
 				}
+				if opts.LessonSchedule != nil {
+					scheduleHandler := handler.NewLessonScheduleHandler(opts.LessonSchedule, logger)
+					router.Get("/schedule", scheduleHandler.ClassList)
+					router.Get("/schedule/all", scheduleHandler.SchoolList)
+					router.Put("/schedule", scheduleHandler.Replace)
+				}
 				router.Get("/domains", schoolHandler.ListDomains)
 				router.Get("/onboarding", schoolHandler.OnboardingStatus)
 				router.Post("/domains", schoolHandler.AddDomain)
@@ -489,6 +496,10 @@ func NewRouter(auth domain.AuthService, cbt domain.CBTService, payment domain.Pa
 				router.Post("/journals", journalHandler.Create)
 				router.Patch("/journals/{id}", journalHandler.Update)
 				router.Delete("/journals/{id}", journalHandler.Delete)
+			}
+			if opts.LessonSchedule != nil {
+				scheduleHandler := handler.NewLessonScheduleHandler(opts.LessonSchedule, logger)
+				router.Get("/schedule", scheduleHandler.Mine)
 			}
 			router.Get("/dashboard", teacherHandler.Dashboard)
 			router.Post("/appeal", teacherHandler.Appeal)
