@@ -70,6 +70,32 @@ export default function ReportCardDetailPage() {
     } finally { setSaving(false); }
   }
 
+  //fillFromDailyAttendance menarik rekap absensi harian siswa pada rentang
+  //tanggal periode rapor ke form kehadiran (belum disimpan).
+  async function fillFromDailyAttendance() {
+    const schoolID = searchParams.get("school_id");
+    if (!schoolID || !card) return;
+    setSaving(true);
+    setError("");
+    try {
+      const periods = await api.reportPeriods(schoolID);
+      const period = periods.find((item) => item.id === card.report_period_id);
+      if (!period?.starts_on || !period?.ends_on) {
+        setError("Periode rapor ini tidak memiliki rentang tanggal, jadi rekap harian tidak dapat diambil.");
+        return;
+      }
+      const rows = await api.attendanceSummary(schoolID, card.class_id, period.starts_on, period.ends_on);
+      const row = rows.find((item) => item.student_user_id === card.student_id);
+      if (!row || row.recorded === 0) {
+        setError("Belum ada absensi harian siswa ini pada rentang periode tersebut.");
+        return;
+      }
+      setAttendanceForm((current) => ({ ...current, sick_days: row.sick, permission_days: row.permission, absent_days: row.absent }));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Rekap absensi harian gagal dimuat.");
+    } finally { setSaving(false); }
+  }
+
   async function saveGrade(subjectID: string) {
     const schoolID = searchParams.get("school_id");
     const draft = gradeDrafts[subjectID];
@@ -192,7 +218,10 @@ export default function ReportCardDetailPage() {
               {card.can_edit_components && <><div className="grid">
                 {(["sick_days", "permission_days", "absent_days"] as const).map((field) => <label key={field}>{field === "sick_days" ? "Sakit" : field === "permission_days" ? "Izin" : "Alpa"}<input type="number" min="0" value={attendanceForm[field]} onChange={(event) => setAttendanceForm((current) => ({ ...current, [field]: Number(event.target.value) }))} /></label>)}
               </div>
-              <button className="button" disabled={saving} onClick={saveAttendance}>Simpan kehadiran</button></>}
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button className="button" disabled={saving} onClick={saveAttendance}>Simpan kehadiran</button>
+                <button className="button secondary" type="button" disabled={saving} onClick={() => void fillFromDailyAttendance()}>Isi dari absensi harian</button>
+              </div></>}
             </section>
             <section>
               <h2>Ekstrakurikuler</h2>

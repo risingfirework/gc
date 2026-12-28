@@ -342,7 +342,7 @@ export type ClassAssignments = {
   students: { id: string; user_id: string; name: string; email: string; status: string }[];
   teachers: { id: string; user_id: string; name: string; email: string; subject_id: string; subject_name: string }[];
 };
-export type ReportPeriod = { id: string; school_id: string; academic_year_id: string; name: string; semester: "ganjil" | "genap"; status: string };
+export type ReportPeriod = { id: string; school_id: string; academic_year_id: string; name: string; semester: "ganjil" | "genap"; status: string; starts_on?: string; ends_on?: string };
 export type ReportGradeSummary = { period_id: string; period_name: string; class_id: string; class_name: string; subject_id: string; subject_name: string; teacher_id: string; teacher_name: string; count: number; average_score: number };
 export type SchoolCBTSummary = { period: string; exam_id: string; exam_name: string; class_id: string; class_name: string; subject_id: string; subject_name: string; teacher_id: string; teacher_name: string; count: number; average_score: number };
 export type ReportCardSummary = { id: string; report_period_id: string; period_name: string; semester: string; student_id: string; student_name: string; nisn?: string; class_id: string; class_name: string; status: string; created_at: string; updated_at: string; editable_subjects: { id: string; name: string }[]; can_edit_components: boolean; can_approve_teacher: boolean; can_approve_principal: boolean; can_issue_document: boolean };
