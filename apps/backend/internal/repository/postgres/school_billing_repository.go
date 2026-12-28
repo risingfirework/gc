@@ -23,12 +23,12 @@ func NewSchoolBillingRepository(db *pgxpool.Pool) *SchoolBillingRepository {
 }
 
 const schoolPackageColumns = `id, name, description, price_amount, currency, validity_days,
-	student_limit, teacher_limit, active, sort_order, created_at, updated_at`
+	student_limit, teacher_limit, package_kind, active, sort_order, created_at, updated_at`
 
 func scanSchoolPackage(row pgx.Row) (*domain.SchoolPackage, error) {
 	var item domain.SchoolPackage
 	err := row.Scan(&item.ID, &item.Name, &item.Description, &item.PriceAmount, &item.Currency,
-		&item.ValidityDays, &item.StudentLimit, &item.TeacherLimit, &item.Active, &item.SortOrder,
+		&item.ValidityDays, &item.StudentLimit, &item.TeacherLimit, &item.PackageKind, &item.Active, &item.SortOrder,
 		&item.CreatedAt, &item.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, domain.ErrSchoolPackageNotFound
@@ -54,7 +54,7 @@ func (r *SchoolBillingRepository) ListPackages(ctx context.Context, activeOnly b
 	for rows.Next() {
 		var item domain.SchoolPackage
 		if err := rows.Scan(&item.ID, &item.Name, &item.Description, &item.PriceAmount, &item.Currency,
-			&item.ValidityDays, &item.StudentLimit, &item.TeacherLimit, &item.Active, &item.SortOrder,
+			&item.ValidityDays, &item.StudentLimit, &item.TeacherLimit, &item.PackageKind, &item.Active, &item.SortOrder,
 			&item.CreatedAt, &item.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("scan school package row: %w", err)
 		}
@@ -70,13 +70,17 @@ func (r *SchoolBillingRepository) GetPackage(ctx context.Context, id string) (*d
 
 func (r *SchoolBillingRepository) CreatePackage(ctx context.Context, input domain.SchoolPackageInput) (*domain.SchoolPackage, error) {
 	active := input.Active == nil || *input.Active
+	kind := input.PackageKind
+	if kind != "addon" {
+		kind = "base"
+	}
 	return scanSchoolPackage(r.db.QueryRow(ctx, `
 		INSERT INTO school_packages (name, description, price_amount, currency, validity_days,
-			student_limit, teacher_limit, active, sort_order)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+			student_limit, teacher_limit, package_kind, active, sort_order)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING `+schoolPackageColumns,
 		input.Name, input.Description, input.PriceAmount, input.Currency, input.ValidityDays,
-		input.StudentLimit, input.TeacherLimit, active, input.SortOrder))
+		input.StudentLimit, input.TeacherLimit, kind, active, input.SortOrder))
 }
 
 func (r *SchoolBillingRepository) UpdatePackage(ctx context.Context, id string, input domain.SchoolPackageInput) (*domain.SchoolPackage, error) {
@@ -84,24 +88,28 @@ func (r *SchoolBillingRepository) UpdatePackage(ctx context.Context, id string, 
 	if input.Active != nil {
 		active = *input.Active
 	}
+	kind := input.PackageKind
+	if kind != "addon" {
+		kind = "base"
+	}
 	return scanSchoolPackage(r.db.QueryRow(ctx, `
 		UPDATE school_packages SET name=$2, description=$3, price_amount=$4, currency=$5,
-			validity_days=$6, student_limit=$7, teacher_limit=$8, active=CASE WHEN $9 THEN $10 ELSE active END,
-			sort_order=$11, updated_at=NOW()
+			validity_days=$6, student_limit=$7, teacher_limit=$8, package_kind=$9, active=CASE WHEN $10 THEN $11 ELSE active END,
+			sort_order=$12, updated_at=NOW()
 		WHERE id=$1
 		RETURNING `+schoolPackageColumns,
 		id, input.Name, input.Description, input.PriceAmount, input.Currency, input.ValidityDays,
-		input.StudentLimit, input.TeacherLimit, active, input.Active, input.SortOrder))
+		input.StudentLimit, input.TeacherLimit, kind, active, input.Active, input.SortOrder))
 }
 
 const schoolOrderColumns = `id, school_id, COALESCE(package_id::text, ''), actor_user_id, package_name,
-	invoice_number, amount, currency, validity_days, status, payment_url, provider_session_id,
+	COALESCE(package_kind, 'base'), invoice_number, amount, currency, validity_days, status, payment_url, provider_session_id,
 	payment_method, expires_at, paid_at, period_start, period_end, created_at`
 
 func scanSchoolOrder(row pgx.Row) (*domain.SchoolOrder, error) {
 	var item domain.SchoolOrder
 	err := row.Scan(&item.ID, &item.SchoolID, &item.PackageID, &item.ActorUserID, &item.PackageName,
-		&item.InvoiceNumber, &item.Amount, &item.Currency, &item.ValidityDays, &item.Status,
+		&item.PackageKind, &item.InvoiceNumber, &item.Amount, &item.Currency, &item.ValidityDays, &item.Status,
 		&item.PaymentURL, &item.ProviderSessionID, &item.PaymentMethod,
 		&item.ExpiresAt, &item.PaidAt, &item.PeriodStart, &item.PeriodEnd, &item.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -114,12 +122,16 @@ func scanSchoolOrder(row pgx.Row) (*domain.SchoolOrder, error) {
 }
 
 func (r *SchoolBillingRepository) CreateOrder(ctx context.Context, order domain.SchoolOrder) (*domain.SchoolOrder, error) {
+	kind := order.PackageKind
+	if kind != "addon" {
+		kind = "base"
+	}
 	return scanSchoolOrder(r.db.QueryRow(ctx, `
-		INSERT INTO school_orders (school_id, package_id, actor_user_id, package_name, invoice_number,
+		INSERT INTO school_orders (school_id, package_id, actor_user_id, package_name, package_kind, invoice_number,
 			amount, currency, validity_days, status, expires_at)
-		VALUES ($1, NULLIF($2, '')::uuid, $3, $4, $5, $6, $7, $8, 'pending', $9)
+		VALUES ($1, NULLIF($2, '')::uuid, $3, $4, $5, $6, $7, $8, $9, 'pending', $10)
 		RETURNING `+schoolOrderColumns,
-		order.SchoolID, order.PackageID, order.ActorUserID, order.PackageName, order.InvoiceNumber,
+		order.SchoolID, order.PackageID, order.ActorUserID, order.PackageName, kind, order.InvoiceNumber,
 		order.Amount, order.Currency, order.ValidityDays, order.ExpiresAt))
 }
 
@@ -145,7 +157,7 @@ func (r *SchoolBillingRepository) ListOrders(ctx context.Context, schoolID strin
 	for rows.Next() {
 		var item domain.SchoolOrder
 		if err := rows.Scan(&item.ID, &item.SchoolID, &item.PackageID, &item.ActorUserID, &item.PackageName,
-			&item.InvoiceNumber, &item.Amount, &item.Currency, &item.ValidityDays, &item.Status,
+			&item.PackageKind, &item.InvoiceNumber, &item.Amount, &item.Currency, &item.ValidityDays, &item.Status,
 			&item.PaymentURL, &item.ProviderSessionID, &item.PaymentMethod,
 			&item.ExpiresAt, &item.PaidAt, &item.PeriodStart, &item.PeriodEnd, &item.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan school order row: %w", err)
@@ -187,17 +199,17 @@ func (r *SchoolBillingRepository) SetOrderStatus(ctx context.Context, invoice st
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var id, schoolID, actorID, packageName, current, pkgID string
+	var id, schoolID, actorID, packageName, kind, current, pkgID string
 	var validity, studentLimit, teacherLimit int
 	var expected int64
 	err = tx.QueryRow(ctx, `
-		SELECT o.id::text, o.school_id::text, o.actor_user_id::text, o.package_name, o.status, o.validity_days,
+		SELECT o.id::text, o.school_id::text, o.actor_user_id::text, o.package_name, o.package_kind, o.status, o.validity_days,
 		       o.amount, COALESCE(o.package_id::text, ''),
 		       COALESCE(p.student_limit, 0), COALESCE(p.teacher_limit, 0)
 		FROM school_orders o
 		LEFT JOIN school_packages p ON p.id = o.package_id
 		WHERE o.invoice_number=$1 FOR UPDATE OF o`, invoice).Scan(
-		&id, &schoolID, &actorID, &packageName, &current, &validity, &expected, &pkgID, &studentLimit, &teacherLimit)
+		&id, &schoolID, &actorID, &packageName, &kind, &current, &validity, &expected, &pkgID, &studentLimit, &teacherLimit)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, domain.ErrSchoolOrderNotFound
 	}
@@ -216,7 +228,8 @@ func (r *SchoolBillingRepository) SetOrderStatus(ctx context.Context, invoice st
 			return nil, false, err
 		}
 		var currentExpiry *time.Time
-		err = tx.QueryRow(ctx, `SELECT expires_at FROM school_subscriptions WHERE school_id=$1`, schoolID).Scan(&currentExpiry)
+		var currentPlan, currentStudents, currentTeachers any
+		err = tx.QueryRow(ctx, `SELECT plan_name, student_limit, teacher_limit, expires_at FROM school_subscriptions WHERE school_id=$1`, schoolID).Scan(&currentPlan, &currentStudents, &currentTeachers, &currentExpiry)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, false, fmt.Errorf("read school subscription: %w", err)
 		}
@@ -225,6 +238,15 @@ func (r *SchoolBillingRepository) SetOrderStatus(ctx context.Context, invoice st
 			start = *currentExpiry
 		}
 		end := start.AddDate(0, 0, validity)
+		// Add-on menambah kuota guru (dan siswa, bila paket dasarnya terbatas)
+		// di atas langganan aktif; paket dasar menimpa seperti biasa.
+		if kind == "addon" {
+			studentLimit = intFrom(currentStudents) + studentLimit
+			teacherLimit = intFrom(currentTeachers) + teacherLimit
+			if name, ok := currentPlan.(string); ok && name != "" {
+				packageName = name + " + add-on"
+			}
+		}
 		if _, err := tx.Exec(ctx, `
 			UPDATE school_orders SET status='paid', paid_at=$2, period_start=$3, period_end=$4, updated_at=NOW()
 			WHERE id=$1`, id, paidAt, start, end); err != nil {
@@ -299,3 +321,15 @@ func (r *SchoolBillingRepository) GetBillingStatus(ctx context.Context, actorID,
 }
 
 var _ domain.SchoolBillingRepository = (*SchoolBillingRepository)(nil)
+
+// intFrom mengonversi nilai BIGINT hasil scan (int64/nil) menjadi int.
+func intFrom(value any) int {
+	switch typed := value.(type) {
+	case int64:
+		return int(typed)
+	case int32:
+		return int(typed)
+	default:
+		return 0
+	}
+}

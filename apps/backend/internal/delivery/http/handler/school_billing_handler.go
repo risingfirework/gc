@@ -138,7 +138,7 @@ func (h *SchoolBillingHandler) Checkout(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusForbidden, "hanya operator sekolah yang dapat mengelola langganan")
 	case errors.Is(err, domain.ErrSchoolRegistrationPending):
 		writeError(w, http.StatusForbidden, "sekolah masih menunggu persetujuan admin")
-	case errors.Is(err, domain.ErrSchoolPackageNotFound), errors.Is(err, domain.ErrSchoolPackageInactive):
+	case errors.Is(err, domain.ErrSchoolPackageNotFound), errors.Is(err, domain.ErrSchoolPackageInactive), errors.Is(err, domain.ErrInvalidSchoolPackage):
 		writeError(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, domain.ErrInvalidPayment):
 		writeError(w, http.StatusUnprocessableEntity, "pembayaran sedang tidak tersedia, hubungi administrator")

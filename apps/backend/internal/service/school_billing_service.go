@@ -46,13 +46,20 @@ func (s *SchoolBillingService) validatePackage(input *domain.SchoolPackageInput)
 	input.Name = strings.TrimSpace(input.Name)
 	input.Description = strings.TrimSpace(input.Description)
 	input.Currency = strings.ToUpper(strings.TrimSpace(input.Currency))
+	input.PackageKind = strings.ToLower(strings.TrimSpace(input.PackageKind))
 	if input.Currency == "" {
 		input.Currency = "IDR"
+	}
+	if input.PackageKind != "addon" {
+		input.PackageKind = "base"
 	}
 	if input.Name == "" || len(input.Name) > 120 || len(input.Description) > 2000 ||
 		input.PriceAmount <= 0 || input.PriceAmount > 1_000_000_000_000 ||
 		input.ValidityDays < 1 || input.ValidityDays > 3650 ||
 		input.StudentLimit < 0 || input.TeacherLimit < 0 || len(input.Currency) != 3 {
+		return domain.ErrInvalidSchoolPackage
+	}
+	if input.PackageKind == "addon" && input.TeacherLimit <= 0 {
 		return domain.ErrInvalidSchoolPackage
 	}
 	return nil
@@ -112,6 +119,9 @@ func (s *SchoolBillingService) Checkout(ctx context.Context, actorID, schoolID s
 	if !pkg.Active {
 		return nil, domain.ErrSchoolPackageInactive
 	}
+	if pkg.PackageKind == "addon" && !status.Active {
+		return nil, domain.ErrInvalidSchoolPackage
+	}
 	// Lanjutkan order pending yang masih berlaku untuk paket sama (hindari
 	// invoice ganda saat operator membuka ulang halaman pembayaran).
 	if existing, e := s.repository.ListOrders(ctx, schoolID); e == nil {
@@ -127,6 +137,7 @@ func (s *SchoolBillingService) Checkout(ctx context.Context, actorID, schoolID s
 	expires := now.Add(30 * time.Minute)
 	order, err := s.repository.CreateOrder(ctx, domain.SchoolOrder{
 		SchoolID: schoolID, PackageID: pkg.ID, ActorUserID: actorID, PackageName: pkg.Name,
+		PackageKind: pkg.PackageKind,
 		InvoiceNumber: "SCH-" + now.Format("20060102-150405") + "-" + strings.ToUpper(uuid.NewString()[:8]),
 		Amount:        pkg.PriceAmount, Currency: pkg.Currency, ValidityDays: pkg.ValidityDays,
 		ExpiresAt: &expires, CreatedAt: now,

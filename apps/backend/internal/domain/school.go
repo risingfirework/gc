@@ -247,7 +247,8 @@ type SchoolRegistrationResult struct {
 }
 
 // SchoolPackage adalah paket langganan yang dapat dibeli sendiri oleh
-// operator sekolah (alur B2C).
+// operator sekolah (alur B2C). "Akun" dalam model harga = akun guru;
+// kind addon menambah kuota guru paket dasar.
 type SchoolPackage struct {
 	ID           string    `json:"id"`
 	Name         string    `json:"name"`
@@ -257,6 +258,7 @@ type SchoolPackage struct {
 	ValidityDays int       `json:"validity_days"`
 	StudentLimit int       `json:"student_limit"`
 	TeacherLimit int       `json:"teacher_limit"`
+	PackageKind  string  `json:"package_kind"`
 	Active       bool      `json:"active"`
 	SortOrder    int       `json:"sort_order"`
 	CreatedAt    time.Time `json:"created_at"`
@@ -271,6 +273,7 @@ type SchoolPackageInput struct {
 	ValidityDays int    `json:"validity_days"`
 	StudentLimit int    `json:"student_limit"`
 	TeacherLimit int    `json:"teacher_limit"`
+	PackageKind  string `json:"package_kind"`
 	Active       *bool  `json:"active"`
 	SortOrder    int    `json:"sort_order"`
 }
@@ -282,6 +285,7 @@ type SchoolOrder struct {
 	PackageID         string     `json:"package_id,omitempty"`
 	ActorUserID       string     `json:"actor_user_id"`
 	PackageName       string     `json:"package_name"`
+	PackageKind       string     `json:"package_kind"`
 	InvoiceNumber     string     `json:"invoice_number"`
 	Amount            int64      `json:"amount"`
 	Currency          string     `json:"currency"`

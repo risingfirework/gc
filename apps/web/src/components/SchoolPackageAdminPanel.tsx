@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api, SchoolPackage, SchoolPackageInput } from "@/services/api";
 
-const emptyDraft = { name: "", description: "", price_amount: "", validity_days: "365", student_limit: "200", teacher_limit: "20", sort_order: "10" };
+const emptyDraft = { name: "", description: "", price_amount: "", validity_days: "182", student_limit: "999999", teacher_limit: "12", sort_order: "10", package_kind: "base" };
 
 const rupiah = (value: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
 
@@ -11,7 +11,7 @@ function toInput(row: SchoolPackage): typeof emptyDraft {
   return {
     name: row.name, description: row.description, price_amount: String(row.price_amount),
     validity_days: String(row.validity_days), student_limit: String(row.student_limit),
-    teacher_limit: String(row.teacher_limit), sort_order: String(row.sort_order),
+    teacher_limit: String(row.teacher_limit), sort_order: String(row.sort_order), package_kind: row.package_kind,
   };
 }
 
@@ -61,6 +61,7 @@ export default function SchoolPackageAdminPanel() {
     return {
       name, description: String(fields.get("description") ?? "").trim(), price_amount: price,
       currency: "IDR", validity_days: validity, student_limit: students, teacher_limit: teachers,
+      package_kind: String(fields.get("package_kind") ?? "base"),
       sort_order: Number.isInteger(order) ? order : 0,
     };
   }
@@ -101,7 +102,7 @@ export default function SchoolPackageAdminPanel() {
       await api.updateAdminSchoolPackage(item.id, {
         name: item.name, description: item.description, price_amount: item.price_amount, currency: item.currency,
         validity_days: item.validity_days, student_limit: item.student_limit, teacher_limit: item.teacher_limit,
-        sort_order: item.sort_order, active: !item.active,
+        package_kind: item.package_kind, sort_order: item.sort_order, active: !item.active,
       });
       await load();
     } catch (reason) {
@@ -116,9 +117,13 @@ export default function SchoolPackageAdminPanel() {
       <label>Nama paket<input name="name" maxLength={120} defaultValue={initial.name} required /></label>
       <label>Deskripsi<textarea name="description" rows={2} maxLength={2000} defaultValue={initial.description} /></label>
       <label>Harga (IDR)<input name="price_amount" type="number" min="1" step="1" defaultValue={initial.price_amount} required /></label>
+      <label>Jenis<select name="package_kind" defaultValue={initial.package_kind}>
+        <option value="base">Paket dasar</option>
+        <option value="addon">Add-on (tambah kuota guru; butuh paket dasar aktif)</option>
+      </select></label>
       <label>Masa berlaku (hari)<input name="validity_days" type="number" min="1" max="3650" step="1" defaultValue={initial.validity_days} required /></label>
-      <label>Batas siswa<input name="student_limit" type="number" min="0" step="1" defaultValue={initial.student_limit} required /></label>
-      <label>Batas guru<input name="teacher_limit" type="number" min="0" step="1" defaultValue={initial.teacher_limit} required /></label>
+      <label>Batas siswa<input name="student_limit" type="number" min="0" step="1" defaultValue={initial.student_limit} required /><span className="muted">999999 = tidak dibatasi</span></label>
+      <label>Batas guru (&quot;akun&quot;)<input name="teacher_limit" type="number" min="0" step="1" defaultValue={initial.teacher_limit} required /></label>
       <label>Urutan<input name="sort_order" type="number" min="0" step="1" defaultValue={initial.sort_order} /></label>
     </>
   );
@@ -136,13 +141,13 @@ export default function SchoolPackageAdminPanel() {
     </form>}
     {loading ? <p>Memuat...</p> : items.length === 0 ? <p>Belum ada paket. Tambahkan agar sekolah bisa berlangganan mandiri.</p> :
       <div className="ranking-table-wrap"><table className="ranking-table">
-        <thead><tr><th>Paket</th><th>Harga</th><th>Masa aktif</th><th>Siswa</th><th>Guru</th><th>Status</th><th>Aksi</th></tr></thead>
+        <thead><tr><th>Paket</th><th>Jenis</th><th>Harga</th><th>Masa aktif</th><th>Akun guru</th><th>Status</th><th>Aksi</th></tr></thead>
         <tbody>{items.map((item) => <tr key={item.id}>
-          <td>{item.name}{item.description && <><br /><span className="muted">{item.description.slice(0, 80)}</span></>}</td>
+          <td><b>{item.name}</b>{item.description && <><br /><span className="muted">{item.description.slice(0, 80)}</span></>}</td>
+          <td>{item.package_kind === "addon" ? "Add-on" : "Dasar"}</td>
           <td>{rupiah(item.price_amount)}</td>
           <td>{item.validity_days} hari</td>
-          <td>{item.student_limit}</td>
-          <td>{item.teacher_limit}</td>
+          <td>{item.teacher_limit}{item.package_kind === "addon" ? " (+)" : ""}</td>
           <td>{item.active ? <span className="status-pill paid">Aktif</span> : <span className="status-pill">Nonaktif</span>}</td>
           <td>
             <button className="table-action" type="button" onClick={() => { setEditing(item); setShowCreate(false); setDraft(toInput(item)); setError(""); }}>Edit</button>{" "}
