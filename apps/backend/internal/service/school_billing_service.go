@@ -137,7 +137,7 @@ func (s *SchoolBillingService) Checkout(ctx context.Context, actorID, schoolID s
 	expires := now.Add(30 * time.Minute)
 	order, err := s.repository.CreateOrder(ctx, domain.SchoolOrder{
 		SchoolID: schoolID, PackageID: pkg.ID, ActorUserID: actorID, PackageName: pkg.Name,
-		PackageKind: pkg.PackageKind,
+		PackageKind:   pkg.PackageKind,
 		InvoiceNumber: "SCH-" + now.Format("20060102-150405") + "-" + strings.ToUpper(uuid.NewString()[:8]),
 		Amount:        pkg.PriceAmount, Currency: pkg.Currency, ValidityDays: pkg.ValidityDays,
 		ExpiresAt: &expires, CreatedAt: now,

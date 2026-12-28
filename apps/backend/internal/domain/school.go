@@ -258,7 +258,7 @@ type SchoolPackage struct {
 	ValidityDays int       `json:"validity_days"`
 	StudentLimit int       `json:"student_limit"`
 	TeacherLimit int       `json:"teacher_limit"`
-	PackageKind  string  `json:"package_kind"`
+	PackageKind  string    `json:"package_kind"`
 	Active       bool      `json:"active"`
 	SortOrder    int       `json:"sort_order"`
 	CreatedAt    time.Time `json:"created_at"`
